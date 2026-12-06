@@ -414,7 +414,7 @@ Action KickPlayer(Handle timer, any param1)
 {
     int client = GetClientOfUserId(param1);
 
-    if (IsClientInGame(client) == true)
+    if (client > 0 && IsClientInGame(client) == true)
     {
         GetClientName(client, g_clientName, sizeof(g_clientName));
         KickClient(client, "%t", "Player disagrees to rules");
@@ -508,7 +508,7 @@ void PanelHandler(Handle menu, MenuAction action, int param1, int param2)
         {
             GetClientName(param1, g_clientName, sizeof(g_clientName));
             PrintToChatAll("[SM] %s %t", g_clientName, "Player disagreed public");
-            CreateTimer(0.5, KickPlayer, param1);
+            CreateTimer(0.5, KickPlayer, GetClientUserId(param1));
         }
     }
     else if (action == MenuAction_Cancel)
