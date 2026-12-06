@@ -20,14 +20,14 @@
 #define PLUGIN_DESC          "Display menu of rules to clients when they join a server, or by console command."
 
 // CVar handles, defined in OnPluginStart().
-Handle  g_CvarEnabled;
-Handle  g_CvarMenuTime;
-Handle  g_CvarShowOnJoin;
-Handle  g_CvarShowToAdmins;
-Handle  g_CvarDisplayAttempts;
-Handle  g_CvarDisplayFailureKick;
-Handle  g_CvarShowMenuOptions;
-Handle  g_CvarExpiration;
+ConVar  g_CvarEnabled;
+ConVar  g_CvarMenuTime;
+ConVar  g_CvarShowOnJoin;
+ConVar  g_CvarShowToAdmins;
+ConVar  g_CvarDisplayAttempts;
+ConVar  g_CvarDisplayFailureKick;
+ConVar  g_CvarShowMenuOptions;
+ConVar  g_CvarExpiration;
 
 // Variables used to change CVar handle values after AutoExecConfig()
 bool    g_displayFailureKick;                   // Maps to g_CvarDisplayFailureKick.
@@ -40,8 +40,8 @@ int     g_expiration;                           // Maps to g_CvarExpiration
 int     g_menuTime;                             // Maps to g_CvarMenuTime.
 
 // Player data
-bool    g_CookieExists[MAXPLAYERS];             // Tracks if the timer cookie exists for the player.
-bool    g_CookiesCached[MAXPLAYERS];            // Tracks if the players cookies have been cached.
+bool    g_CookieExists[MAXPLAYERS +1];             // Tracks if the timer cookie exists for the player.
+bool    g_CookiesCached[MAXPLAYERS + 1];            // Tracks if the players cookies have been cached.
 bool    g_IntermissionCalled;                   // Tracks if a player is intermission i.e. after a player has died and is waiting to spawn.
 char    g_clientName[MAX_NAME_LENGTH];          // Tracks player display name. Used for messages to the server chat.
 Handle  g_cookie;                               // The read-only client cookie that sets an expiration time stamp.
