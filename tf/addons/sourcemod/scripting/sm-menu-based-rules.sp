@@ -145,6 +145,10 @@ public void OnPluginStart()
         HookUserMessage(g_VGUIMenu, UserMsg_VGUIMenu);
     }
 
+    // Resets g_IntermissionCalled on multistage maps round start.
+    HookEvent("teamplay_round_start", Event_RoundStart, EventHookMode_PostNoCopy);
+
+
     // Execute the configuration
     AutoExecConfig(true);
     LogMessage("[INFO] Plugin loaded.");
@@ -277,6 +281,11 @@ public void OnMapEnd()
 
 Action CheckForMenu(Handle timer, int userid)
 {
+    if (g_IntermissionCalled)
+    {
+        return Plugin_Stop;
+    }
+
     int client = GetClientOfUserId(userid);
 
     // Stop the repeating timer if the player disconnected.
@@ -313,24 +322,18 @@ Action CheckForMenu(Handle timer, int userid)
 
 Action UserMsg_VGUIMenu(UserMsg msg_id, Handle bf, const int[] players, int playersNum, bool reliable, bool init)
 {
-    if (g_IntermissionCalled == true)
+    if (g_IntermissionCalled)
     {
         return Plugin_Continue;
     }
 
-    char type[4];
-    int strSize = BfReadString(bf, type, 4);
+    char type[16];
+    BfReadString(bf, type, sizeof(type));
 
-    // Check for a valid menu handle string.
-    if (strSize < 0)
-    {
-        return Plugin_Continue;
-    }
-
-    if (BfReadByte(bf) == 1 || BfReadByte(bf) == 0 || (strcmp(type, "scores", false) == 0))
+    // Read the 'show' flag once so the buffer cursor only advances once.
+    if (BfReadByte(bf) == 1 && strcmp(type, "scores", false) == 0)
     {
         g_IntermissionCalled = true;
-
     }
 
     return Plugin_Continue;
@@ -487,6 +490,17 @@ Action Show_Rules(int client)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+// EVENTS
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
+{
+    g_IntermissionCalled = false;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+//
 // LOCAL FUNCTIONS
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -516,7 +530,7 @@ void PanelHandler(Handle menu, MenuAction action, int param1, int param2)
     else if (action == MenuAction_Cancel)
     {
         // -1 = Client disconnected
-        if (param2 == -1)
+        if (param2 == -1 || g_IntermissionCalled)
         {
             return;
         }
