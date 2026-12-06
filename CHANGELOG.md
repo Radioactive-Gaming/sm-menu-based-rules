@@ -1,3 +1,28 @@
+## [2.1.0] 2026-12-05
+
+### Changed
+
+- Bumped the version to 2.1.0.
+- Updated the CVars to use the specific ConVar handle instead of a generic handle.
+- Simplified the logic for processing the SM admin command for the plugin.
+- Improved cookie management logic.
+
+### Fixed
+
+- A bug where the VGUI menu may not appear.
+- Improved logic and performance evaluating CVar setting changes.
+- An issue where some CVars were missing from setting change evaluation.
+- Multiple instances where the client index was incorrectly being passed to a timer, potentially resulting in incorrect client attribution and memory issues.
+- An issue where a passed invalid client index could result in a plugin crash.
+- An issue where an orphaned client index could result in an incorrect player being kicked.
+- A buffer sizing issue cutting strings short.
+- An issue where intermission would not be reset on round change in multi-stage maps.
+-A bug where a player could get kicked unintentionally for a non-selection menu option.
+
+### Removed
+- Deprecated CVar flags.
+- Legacy global variables.
+
 ## [2.0.2] 2026-09-05
 
 ### Changed
