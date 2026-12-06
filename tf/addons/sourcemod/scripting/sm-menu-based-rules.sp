@@ -165,92 +165,75 @@ public void OnConfigsExecuted()
 public void OnClientPostAdminCheck(int client)
 {
     // Skip everything if the plugin is set to disabled.
-    if (g_pluginEnabled == true)
-    {
-        // Skip automatic rule display if disabled.
-        if (g_showOnJoin ==  true)
-        {
-            /*
-            Check for a race condition with OnClientCookiesCached().
-
-            This is unlikely as the client cookies on modern servers are typically
-            cached far faster than the admin check completes. However, it is good to
-            catch it regardless.
-            */
-            for (int i = 0; i < 50; i++)
-            {
-                if (g_CookiesCached[client] == false)
-                {
-                    OnClientCookiesCached(client);
-                }
-                else if (g_CookiesCached[client] == true)
-                {
-                    i = 50;
-                }
-            }
-
-            // Skip if it's a bot.
-            if (IsFakeClient(client) == true)
-            {
-                return;
-            }
-            else if (IsFakeClient(client) == false)
-            {
-                // Skip if the player is an admin.
-                if (g_showToAdmins == false)
-                {
-                    AdminId adminID = GetUserAdmin(client);
-
-                    if (adminID != INVALID_ADMIN_ID)
-                    {
-                        bool isAdmin = GetAdminFlag(adminID, Admin_Generic, Access_Effective);
-
-                        if (isAdmin == true)
-                        {
-                            return;
-                        }
-                    }
-                }
-
-                if (g_CookieExists[client] == true)
-                {
-                    char cookie[255];
-                    GetClientCookie(client, g_cookie, cookie, sizeof(cookie));
-                    int cookieTimeStamp = StringToInt(cookie);
-                    int cookieAge = GetTime() - cookieTimeStamp;
-
-                    if (cookieAge < g_expiration)
-                    {
-                        return;
-                    }
-                    else if (cookieAge >= g_expiration)
-                    {
-                        CreateTimer(3.0, CheckForMenu, client, TIMER_REPEAT);
-                    }
-                }
-            }
-            else
-            {
-                LogMessage("[ERROR] Unexpected result in OnClientPostAdminCheck(): IsFakeClient() must return a boolean result.");
-            }
-        }
-        else if (g_showOnJoin ==  false)
-        {
-            return;
-        }
-        else
-        {
-            LogMessage("[ERROR] Unexpected result in OnClientPostAdminCheck(): g_showOnJoin must be a boolean value.");
-        }
-    }
-    else if (g_pluginEnabled == false)
+    if (g_pluginEnabled == false)
     {
         return;
     }
-    else
+
+    // Skip automatic rule display if disabled.
+    if (g_showOnJoin ==  false)
     {
-        LogMessage("[ERROR] Unexpected result in OnClientPostAdminCheck(): g_pluginEnabled must be a boolean value.");
+        return;
     }
+
+    // Skip if it's a bot.
+    if (IsFakeClient(client) == true)
+    {
+        return;
+    }
+
+
+    /*
+    Check for a race condition with OnClientCookiesCached().
+
+    This is unlikely as the client cookies on modern servers are typically
+    cached far faster than the admin check completes. However, it is good to
+    catch it regardless.
+    */
+    for (int i = 0; i < 50; i++)
+    {
+        if (g_CookiesCached[client] == false)
+        {
+            OnClientCookiesCached(client);
+        }
+        else if (g_CookiesCached[client] == true)
+        {
+            i = 50;
+        }
+    }
+
+    // Skip if the player is an admin.
+    if (g_showToAdmins == false)
+    {
+        AdminId adminID = GetUserAdmin(client);
+
+        if (adminID != INVALID_ADMIN_ID)
+        {
+            bool isAdmin = GetAdminFlag(adminID, Admin_Generic, Access_Effective);
+
+            if (isAdmin == true)
+            {
+                return;
+            }
+        }
+    }
+
+    // Check if the cookie hasn't expired.
+    if (g_CookieExists[client] == true)
+    {
+        char cookie[255];
+        GetClientCookie(client, g_cookie, cookie, sizeof(cookie));
+        int cookieTimeStamp = StringToInt(cookie);
+        int cookieAge = GetTime() - cookieTimeStamp;
+
+        if (cookieAge < g_expiration)
+        {
+            return;
+        }
+    }
+
+    CreateTimer(3.0, CheckForMenu, client, TIMER_REPEAT);
+
 }
 
 public void OnClientCookiesCached(int client)
