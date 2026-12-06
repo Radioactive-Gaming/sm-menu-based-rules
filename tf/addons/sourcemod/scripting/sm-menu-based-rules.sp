@@ -541,82 +541,62 @@ void OnSettingChanged(ConVar convar, const char[] oldValue, const char[] newValu
 {
     if (convar == g_CvarMenuTime)
     {
-        g_menuTime = StringToInt(newValue);
+        g_menuTime = convar.IntValue;
 
         return;
     }
 
     if (convar == g_CvarDisplayAttempts)
     {
-        g_displayAttempts = StringToInt(newValue);
+        g_displayAttempts = convar.IntValue;
 
         return;
     }
 
     if (convar == g_CvarExpiration)
     {
-        g_expiration = StringToInt(newValue) * 3600;
+        g_expiration = convar.IntValue * 3600;
 
         return;
     }
 
     if (convar == g_CvarEnabled)
     {
-        if (newValue[0] == '1')
-        {
-            g_pluginEnabled = true;
 
-            LogMessage("[INFO] Plugin enabled, executing.");
-        }
-        else if (newValue[0] == '0')
-        {
-            g_showMenuOptions = false;
-            LogMessage("[INFO] Menu options disabled.");
-        }
-        else
-        {
-            LogMessage("[ERROR] Unexpected value for sm_showrules_showmenuoptions.");
-        }
+        g_pluginEnabled = convar.BoolValue;
+        LogMessage("[INFO] Plugin %s.", g_pluginEnabled ? "enabled" : "disabled");
 
         return;
     }
 
     if (convar == g_CvarShowOnJoin)
     {
-        if (newValue[0] == '1')
-        {
-            g_showOnJoin = true;
-            LogMessage("[INFO] Rules on join enabled.");
-        }
-        else if (newValue[0] == '0')
-        {
-            g_showOnJoin = false;
-            LogMessage("[INFO] Rules on join disabled.");
-        }
-        else
-        {
-            LogMessage("[ERROR] Unexpected value for sm_showrules_showonjoin.");
-        }
+        g_showOnJoin = convar.BoolValue;
+        LogMessage("[INFO] Rules on join %s.", g_showOnJoin ? "enabled" : "disabled");
 
         return;
     }
 
     if (convar == g_CvarShowToAdmins)
     {
-        if (newValue[0] == '1')
-        {
-            g_showToAdmins = true;
-            LogMessage("[INFO] Rules to admins enabled.");
-        }
-        else if (newValue[0] == '0')
-        {
-            g_showToAdmins = false;
-            LogMessage("[INFO] Rules to admins disabled.");
-        }
-        else
-        {
-            LogMessage("[ERROR] Unexpected value for sm_showrules_showtoadmins.");
-        }
+        g_showToAdmins = convar.BoolValue;
+        LogMessage("[INFO] Rules to admins %s.", g_showToAdmins ? "enabled" : "disabled");
+
+        return;
+    }
+
+    if (convar == g_CvarDisplayFailureKick)
+    {
+        g_displayFailureKick = convar.BoolValue;
+        LogMessage("[INFO] Display failure kick %s.", g_displayFailureKick ? "enabled" : "disabled");
+
+        return;
+    }
+
+    if (convar == g_CvarShowMenuOptions)
+    {
+        g_showMenuOptions = convar.BoolValue;
+        LogMessage("[INFO] Menu options %s.", g_showMenuOptions ? "enabled" : "disabled");
 
         return;
     }
