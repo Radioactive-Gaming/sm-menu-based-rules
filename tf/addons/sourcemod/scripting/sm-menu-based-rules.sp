@@ -234,7 +234,7 @@ public void OnClientPostAdminCheck(int client)
     }
 
     g_displayCount[client] = 0;
-    CreateTimer(3.0, CheckForMenu, client, TIMER_REPEAT);
+    CreateTimer(3.0, CheckForMenu, GetClientUserId(client), TIMER_REPEAT);
 
 }
 
@@ -391,7 +391,8 @@ Action Command_rules(int client, int args)
                     }
                     else
                     {
-                        CreateTimer(3.0, CheckForMenu, target_list[i], TIMER_REPEAT);
+                        g_displayCount[target_list[i]] = 0;
+                        CreateTimer(3.0, CheckForMenu, GetClientUserId(target_list[i]), TIMER_REPEAT);
                     }
 
                     ReplyToCommand(client,"[SM] %t %s", "Client Command Success", target_name);
@@ -419,10 +420,12 @@ Action Command_rules(int client, int args)
 
 Action KickPlayer(Handle timer, any param1)
 {
-    if (IsClientInGame(param1) == true)
+    int client = GetClientOfUserId(param1);
+
+    if (IsClientInGame(client) == true)
     {
-        GetClientName(param1, g_clientName, sizeof(g_clientName));
-        KickClient(param1, "%t", "Player disagrees to rules");
+        GetClientName(client, g_clientName, sizeof(g_clientName));
+        KickClient(client, "%t", "Player disagrees to rules");
         LogMessage("%t %s", "Log kick message", g_clientName);
     }
 
@@ -526,12 +529,14 @@ void PanelHandler(Handle menu, MenuAction action, int param1, int param2)
         // -5 = Menu Timeout
         else if (param2 == -5)
         {
-            CreateTimer(0.5, KickPlayer, param1);
+            g_displayCount[param1] = 0;
+            CreateTimer(0.5, KickPlayer, GetClientUserId(param1));
         }
         // -4 = Unable to display panel | -2 = Interrupted by another menu
         else if ((param2 == -4 || param2 == -2))
         {
-            CreateTimer(3.0, CheckForMenu, param1, TIMER_REPEAT);
+            g_displayCount[param1] = 0;
+            CreateTimer(3.0, CheckForMenu, GetClientUserId(param1), TIMER_REPEAT);
         }
     }
 }
