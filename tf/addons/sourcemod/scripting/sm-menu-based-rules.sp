@@ -14,8 +14,8 @@
 #define LANGUAGE_LENGTH      3
 #define LANGUAGE_CODE_LENGTH 3
 #define PLUGIN_NAME          "Menu Based Rules"
-#define PLUGIN_AUTHOR        "XARiUS, X8ETr1x, CaptainUndies"
-#define PLUGIN_VERSION       "2.0.2"
+#define PLUGIN_AUTHOR        "XARiUS, X8ETr1x, TheOGCaptainUndies"
+#define PLUGIN_VERSION       "2.1.0"
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
 #define PLUGIN_DESC          "Display menu of rules to clients when they join a server, or by console command."
 
@@ -43,7 +43,6 @@ int     g_menuTime;                             // Maps to g_CvarMenuTime.
 bool    g_CookieExists[MAXPLAYERS +1];             // Tracks if the timer cookie exists for the player.
 bool    g_CookiesCached[MAXPLAYERS + 1];            // Tracks if the players cookies have been cached.
 bool    g_IntermissionCalled;                   // Tracks if a player is intermission i.e. after a player has died and is waiting to spawn.
-char    g_clientName[MAX_NAME_LENGTH];          // Tracks player display name. Used for messages to the server chat.
 int     g_displayCount[MAXPLAYERS + 1];         // Tracks menu display retry attempts per client.
 Handle  g_cookie;                               // The read-only client cookie that sets an expiration time stamp.
 
@@ -108,7 +107,7 @@ public void OnPluginStart()
     }
 
     // Set CVars
-    CreateConVar("sm_showrules_version", PLUGIN_VERSION, "Menu Rules Version", FCVAR_PLUGIN|FCVAR_SPONLY|FCVAR_REPLICATED|FCVAR_NOTIFY|FCVAR_DONTRECORD);
+    CreateConVar("sm_showrules_version", PLUGIN_VERSION, "Menu Rules Version", FCVAR_SPONLY|FCVAR_REPLICATED|FCVAR_NOTIFY|FCVAR_DONTRECORD);
     g_CvarEnabled = CreateConVar("sm_showrules_enabled", "1", "Enable this plugin.  0 = Disabled.");
     g_CvarMenuTime = CreateConVar("sm_showrules_menutime", "120", "Time to display rules menu to client before dissolving (and kicking them).");
     g_CvarShowOnJoin = CreateConVar("sm_showrules_showonjoin", "1", "Display Rules menu to clients automatically upon joining the server.");
@@ -195,16 +194,9 @@ public void OnClientPostAdminCheck(int client)
     cached far faster than the admin check completes. However, it is good to
     catch it regardless.
     */
-    for (int i = 0; i < 50; i++)
+    if (!g_CookiesCached[client] && AreClientCookiesCached(client))
     {
-        if (g_CookiesCached[client] == false)
-        {
-            OnClientCookiesCached(client);
-        }
-        else if (g_CookiesCached[client] == true)
-        {
-            i = 50;
-        }
+        OnClientCookiesCached(client);
     }
 
     // Skip if the player is an admin.
@@ -417,13 +409,14 @@ Action Command_rules(int client, int args)
 
 Action KickPlayer(Handle timer, any param1)
 {
+    char clientName[MAX_NAME_LENGTH];
     int client = GetClientOfUserId(param1);
 
     if (client > 0 && IsClientInGame(client) == true)
     {
-        GetClientName(client, g_clientName, sizeof(g_clientName));
+        GetClientName(client, clientName, sizeof(clientName));
         KickClient(client, "%t", "Player disagrees to rules");
-        LogMessage("%t %s", "Log kick message", g_clientName);
+        LogMessage("%t %s", "Log kick message", clientName);
     }
 
     return Plugin_Handled;
@@ -511,43 +504,48 @@ void PanelHandler(Handle menu, MenuAction action, int param1, int param2)
     {
         if (param2 == 1)
         {
+            // Save the timestamp cookie whether they clicked "Yes" or "Close"
+            char timestamp[64];
+            IntToString(GetTime(), timestamp, sizeof(timestamp));
+            SetClientCookie(param1, g_cookie, timestamp);
+
             if (g_showMenuOptions)
             {
-                char timestamp[64];
-
-                IntToString(GetTime(), timestamp, sizeof(timestamp));
-                SetClientCookie(param1, g_cookie, timestamp);
-                PrintToChat(param1,"[SM] %t", "Player agrees to rules");
+                PrintToChat(param1, "[SM] %t", "Player agrees to rules");
             }
         }
-        else
+        else if (g_showMenuOptions)
         {
-            GetClientName(param1, g_clientName, sizeof(g_clientName));
-            PrintToChatAll("[SM] %s %t", g_clientName, "Player disagreed public");
+            // Only treat other selections as "Disagree" when options are enabled
+            char clientName[MAX_NAME_LENGTH];
+            GetClientName(param1, clientName, sizeof(clientName));
+            PrintToChatAll("[SM] %s %t", clientName, "Player disagreed public");
             CreateTimer(0.5, KickPlayer, GetClientUserId(param1));
         }
     }
-    else if (action == MenuAction_Cancel)
+
+    if (action == MenuAction_Cancel)
     {
         // -1 = Client disconnected
         if (param2 == -1 || g_IntermissionCalled)
         {
             return;
         }
-        // -5 = Menu Timeout
-        else if (param2 == -5)
+        // -5 = Menu Timeout (only kick if Agree/Disagree options are enabled)
+        else if (param2 == -5 && g_showMenuOptions)
         {
             g_displayCount[param1] = 0;
             CreateTimer(0.5, KickPlayer, GetClientUserId(param1));
         }
         // -4 = Unable to display panel | -2 = Interrupted by another menu
-        else if ((param2 == -4 || param2 == -2))
+        else if (param2 == -4 || param2 == -2)
         {
             g_displayCount[param1] = 0;
             CreateTimer(3.0, CheckForMenu, GetClientUserId(param1), TIMER_REPEAT);
         }
     }
 }
+
 
 void OnSettingChanged(ConVar convar, const char[] oldValue, const char[] newValue)
 {
