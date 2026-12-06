@@ -314,33 +314,26 @@ Action UserMsg_VGUIMenu(UserMsg msg_id, Handle bf, const int[] players, int play
 {
     if (g_IntermissionCalled == true)
     {
-        return Plugin_Handled;
+        return Plugin_Continue;
     }
-    else if (g_IntermissionCalled == false)
-    {
-        char type[4];
-        int strSize = BfReadString(bf, type, 4);
 
-        // Check for a valid menu handle string.
-        if (strSize < 0)
-        {
-            return Plugin_Handled;
-        }
-        else if (BfReadByte(bf) == 1 || BfReadByte(bf) == 0 || (strcmp(type, "scores", false) == 0))
-        {
-            g_IntermissionCalled = true;
+    char type[4];
+    int strSize = BfReadString(bf, type, 4);
 
-            return Plugin_Handled;
-        }
-        else
-        {
-            return Plugin_Handled;
-        }
-    }
-    else
+    // Check for a valid menu handle string.
+    if (strSize < 0)
     {
-        return Plugin_Handled;
+        return Plugin_Continue;
     }
+
+    if (BfReadByte(bf) == 1 || BfReadByte(bf) == 0 || (strcmp(type, "scores", false) == 0))
+    {
+        g_IntermissionCalled = true;
+
+    }
+
+    return Plugin_Continue;
+
 }
 
 Action Command_rules(int client, int args)
