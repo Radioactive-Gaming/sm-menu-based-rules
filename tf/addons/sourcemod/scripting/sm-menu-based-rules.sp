@@ -542,16 +542,25 @@ void OnSettingChanged(ConVar convar, const char[] oldValue, const char[] newValu
     if (convar == g_CvarMenuTime)
     {
         g_menuTime = StringToInt(newValue);
+
+        return;
     }
-    else if (convar == g_CvarDisplayAttempts)
+
+    if (convar == g_CvarDisplayAttempts)
     {
         g_displayAttempts = StringToInt(newValue);
+
+        return;
     }
-    else if (convar == g_CvarExpiration)
+
+    if (convar == g_CvarExpiration)
     {
         g_expiration = StringToInt(newValue) * 3600;
+
+        return;
     }
-    else if (convar == g_CvarEnabled)
+
+    if (convar == g_CvarEnabled)
     {
         if (newValue[0] == '1')
         {
@@ -568,8 +577,11 @@ void OnSettingChanged(ConVar convar, const char[] oldValue, const char[] newValu
         {
             LogMessage("[ERROR] Unexpected value for sm_showrules_showmenuoptions.");
         }
+
+        return;
     }
-    else if (convar == g_CvarShowOnJoin)
+
+    if (convar == g_CvarShowOnJoin)
     {
         if (newValue[0] == '1')
         {
@@ -585,8 +597,11 @@ void OnSettingChanged(ConVar convar, const char[] oldValue, const char[] newValu
         {
             LogMessage("[ERROR] Unexpected value for sm_showrules_showonjoin.");
         }
+
+        return;
     }
-    else if (convar == g_CvarShowToAdmins)
+
+    if (convar == g_CvarShowToAdmins)
     {
         if (newValue[0] == '1')
         {
@@ -602,9 +617,7 @@ void OnSettingChanged(ConVar convar, const char[] oldValue, const char[] newValu
         {
             LogMessage("[ERROR] Unexpected value for sm_showrules_showtoadmins.");
         }
-    }
-    else
-    {
-        LogMessage("[WARN] Unexpected CVar, skipping.");
+
+        return;
     }
 }
