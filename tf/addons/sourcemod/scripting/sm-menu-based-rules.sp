@@ -259,6 +259,8 @@ public void OnClientCookiesCached(int client)
 
 public void OnClientDisconnect(int client)
 {
+    g_CookieExists[client] = false;
+    g_CookiesCached[client] = false;
     g_displayCount[client] = 0;
 }
 
