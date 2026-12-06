@@ -44,6 +44,7 @@ bool    g_CookieExists[MAXPLAYERS +1];             // Tracks if the timer cookie
 bool    g_CookiesCached[MAXPLAYERS + 1];            // Tracks if the players cookies have been cached.
 bool    g_IntermissionCalled;                   // Tracks if a player is intermission i.e. after a player has died and is waiting to spawn.
 char    g_clientName[MAX_NAME_LENGTH];          // Tracks player display name. Used for messages to the server chat.
+int     g_displayCount[MAXPLAYERS + 1];         // Tracks menu display retry attempts per client.
 Handle  g_cookie;                               // The read-only client cookie that sets an expiration time stamp.
 
 // Menu and language settings
@@ -232,6 +233,7 @@ public void OnClientPostAdminCheck(int client)
         }
     }
 
+    g_displayCount[client] = 0;
     CreateTimer(3.0, CheckForMenu, client, TIMER_REPEAT);
 
 }
@@ -255,6 +257,11 @@ public void OnClientCookiesCached(int client)
     }
 }
 
+public void OnClientDisconnect(int client)
+{
+    g_displayCount[client] = 0;
+}
+
 public void OnMapEnd()
 {
     g_IntermissionCalled = false;
@@ -266,48 +273,40 @@ public void OnMapEnd()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Action CheckForMenu(Handle timer, int client)
+Action CheckForMenu(Handle timer, int userid)
 {
-    // Ensure the player is valid
-    if ((IsClientConnected(client) == true) && (IsClientInGame(client) == true))
+    int client = GetClientOfUserId(userid);
+
+    // Stop the repeating timer if the player disconnected.
+    if (client == 0 || !IsClientInGame(client))
     {
-        // Try to display the menu up to the maximum tries.
-        for (int i; i <= g_displayAttempts; i++)
+        return Plugin_Stop;
+    }
+
+    // If no menu is currently open, show the rules and stop retrying.
+    if (GetClientMenu(client) == MenuSource_None)
+    {
+        g_displayCount[client] = 0;
+        Show_Rules(client);
+        return Plugin_Stop;
+    }
+
+    // Increment attempts for this 3-second tick.
+    g_displayCount[client]++;
+
+    if (g_displayCount[client] >= g_displayAttempts)
+    {
+        g_displayCount[client] = 0;
+
+        if (g_displayFailureKick)
         {
-            MenuSource menuSrc = GetClientMenu(client);
-
-            if (menuSrc == MenuSource_None)
-            {
-                Show_Rules(client);
-                i = g_displayAttempts + 1;
-
-                return Plugin_Stop;
-            }
-            else
-            {
-                if (i == g_displayAttempts)
-                {
-                    // Kick the player upon failure.
-                    if (g_displayFailureKick == true)
-                    {
-                        CreateTimer(0.5, KickPlayer, client);
-
-                        return Plugin_Stop;
-                    }
-                    else
-                    {
-                        return Plugin_Continue;
-                    }
-                }
-            }
+            CreateTimer(0.5, KickPlayer, userid);
         }
 
-        return Plugin_Continue;
+        return Plugin_Stop;
     }
-    else
-    {
-        return Plugin_Continue;
-    }
+
+    return Plugin_Continue;
 }
 
 Action UserMsg_VGUIMenu(UserMsg msg_id, Handle bf, const int[] players, int playersNum, bool reliable, bool init)
