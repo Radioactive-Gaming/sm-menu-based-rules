@@ -344,78 +344,70 @@ Action Command_rules(int client, int args)
 
         return Plugin_Handled;
     }
-    else if (args >= 1)
+
+    // Grab the first argument.
+    char arg[65];
+    GetCmdArg(1, arg, sizeof(arg));
+
+    // Search for the player(s) based on the provided string.
+    char target_name[MAX_TARGET_LENGTH];
+    int target_list[MAXPLAYERS];
+    bool tn_is_ml;
+
+    int target_count = ProcessTargetString(
+        arg,
+        client,
+        target_list,
+        sizeof(target_list),
+        COMMAND_FILTER_CONNECTED | COMMAND_FILTER_NO_BOTS,
+        target_name,
+        sizeof(target_name),
+        tn_is_ml
+    );
+
+    // Return if there's no pattern match.
+    if (target_count <= 0)
     {
-        // Grab the entire argument string.
-        char Arguments[256];
-        char arg[65];
-
-        GetCmdArgString(Arguments, 256);
-        BreakString(Arguments, arg, 65);
-
-        // Search for the player based on the provided string.
-        char target_name[MAX_TARGET_LENGTH];
-        int target_list[MAXPLAYERS];
-        int target_count;
-        bool tn_is_ml;
-
-        target_count = ProcessTargetString(arg, client, target_list, MAXPLAYERS, COMMAND_FILTER_CONNECTED, target_name, MAX_TARGET_LENGTH, tn_is_ml);
-
-        // Return if there's no pattern match.
-        if (target_count <= 0)
-        {
-            ReplyToTargetError(client, target_count);
-
-            return Plugin_Handled;
-        }
-        else if (target_count > 0)
-        {
-            // Loop through the results.
-            for (int i = 0; i < target_count; i++)
-            {
-                // Abort if the client is a bot or not yet in game.
-                if ((IsClientConnected(target_list[i]) == false) || (IsFakeClient(target_list[i]) == true) || (IsClientInGame(target_list[i]) == false))
-                {
-                    ReplyToCommand(client, "[SM] Client %s has not finished connecting or is timing out.  Please try again.", target_name);
-
-                    return Plugin_Handled;
-                }
-                else
-                {
-                    // Check the current menu status.
-                    MenuSource menuSrc = GetClientMenu(client);
-
-                    if (menuSrc == MenuSource_None)
-                    {
-                        Show_Rules(target_list[i]);
-                    }
-                    else
-                    {
-                        g_displayCount[target_list[i]] = 0;
-                        CreateTimer(3.0, CheckForMenu, GetClientUserId(target_list[i]), TIMER_REPEAT);
-                    }
-
-                    ReplyToCommand(client,"[SM] %t %s", "Client Command Success", target_name);
-
-                    return Plugin_Handled;
-                }
-            }
-
-            return Plugin_Handled;
-        }
-        else
-        {
-            LogMessage("[ERROR] Command_rules(): unexpected value in int 'target_count'.");
-
-            return Plugin_Handled;
-        }
-    }
-    else
-    {
-        LogMessage("[ERROR] Command_rules(): unexpected value in int 'args'.");
+        ReplyToTargetError(client, target_count);
 
         return Plugin_Handled;
     }
+
+    int successCount = 0;
+
+
+    // Loop through the results.
+    for (int i = 0; i < target_count; i++)
+    {
+
+        int target = target_list[i];
+
+        if (!IsClientInGame(target))
+        {
+            continue;
+        }
+
+        // Check the current menu status.
+        if (GetClientMenu(target) == MenuSource_None)
+        {
+            Show_Rules(target);
+        }
+        else
+        {
+            g_displayCount[target] = 0;
+            CreateTimer(3.0, CheckForMenu, GetClientUserId(target), TIMER_REPEAT);
+        }
+
+        successCount++;
+    }
+
+    if (successCount > 0)
+    {
+        ReplyToCommand(client, "[SM] %t %s", "Client Command Success", target_name);
+    }
+
+    return Plugin_Handled;
+
 }
 
 Action KickPlayer(Handle timer, any param1)
