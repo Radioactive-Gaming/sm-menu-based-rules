@@ -14,20 +14,20 @@
 #define LANGUAGE_LENGTH      3
 #define LANGUAGE_CODE_LENGTH 3
 #define PLUGIN_NAME          "Menu Based Rules"
-#define PLUGIN_AUTHOR        "XARiUS, X8ETr1x, CaptainUndies"
-#define PLUGIN_VERSION       "2.0.2"
+#define PLUGIN_AUTHOR        "XARiUS, X8ETr1x, TheOGCaptainUndies"
+#define PLUGIN_VERSION       "2.1.0"
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
 #define PLUGIN_DESC          "Display menu of rules to clients when they join a server, or by console command."
 
 // CVar handles, defined in OnPluginStart().
-Handle  g_CvarEnabled;
-Handle  g_CvarMenuTime;
-Handle  g_CvarShowOnJoin;
-Handle  g_CvarShowToAdmins;
-Handle  g_CvarDisplayAttempts;
-Handle  g_CvarDisplayFailureKick;
-Handle  g_CvarShowMenuOptions;
-Handle  g_CvarExpiration;
+ConVar  g_CvarEnabled;
+ConVar  g_CvarMenuTime;
+ConVar  g_CvarShowOnJoin;
+ConVar  g_CvarShowToAdmins;
+ConVar  g_CvarDisplayAttempts;
+ConVar  g_CvarDisplayFailureKick;
+ConVar  g_CvarShowMenuOptions;
+ConVar  g_CvarExpiration;
 
 // Variables used to change CVar handle values after AutoExecConfig()
 bool    g_displayFailureKick;                   // Maps to g_CvarDisplayFailureKick.
@@ -40,10 +40,10 @@ int     g_expiration;                           // Maps to g_CvarExpiration
 int     g_menuTime;                             // Maps to g_CvarMenuTime.
 
 // Player data
-bool    g_CookieExists[MAXPLAYERS];             // Tracks if the timer cookie exists for the player.
-bool    g_CookiesCached[MAXPLAYERS];            // Tracks if the players cookies have been cached.
+bool    g_CookieExists[MAXPLAYERS +1];             // Tracks if the timer cookie exists for the player.
+bool    g_CookiesCached[MAXPLAYERS + 1];            // Tracks if the players cookies have been cached.
 bool    g_IntermissionCalled;                   // Tracks if a player is intermission i.e. after a player has died and is waiting to spawn.
-char    g_clientName[MAX_NAME_LENGTH];          // Tracks player display name. Used for messages to the server chat.
+int     g_displayCount[MAXPLAYERS + 1];         // Tracks menu display retry attempts per client.
 Handle  g_cookie;                               // The read-only client cookie that sets an expiration time stamp.
 
 // Menu and language settings
@@ -107,7 +107,7 @@ public void OnPluginStart()
     }
 
     // Set CVars
-    CreateConVar("sm_showrules_version", PLUGIN_VERSION, "Menu Rules Version", FCVAR_PLUGIN|FCVAR_SPONLY|FCVAR_REPLICATED|FCVAR_NOTIFY|FCVAR_DONTRECORD);
+    CreateConVar("sm_showrules_version", PLUGIN_VERSION, "Menu Rules Version", FCVAR_SPONLY|FCVAR_REPLICATED|FCVAR_NOTIFY|FCVAR_DONTRECORD);
     g_CvarEnabled = CreateConVar("sm_showrules_enabled", "1", "Enable this plugin.  0 = Disabled.");
     g_CvarMenuTime = CreateConVar("sm_showrules_menutime", "120", "Time to display rules menu to client before dissolving (and kicking them).");
     g_CvarShowOnJoin = CreateConVar("sm_showrules_showonjoin", "1", "Display Rules menu to clients automatically upon joining the server.");
@@ -143,6 +143,10 @@ public void OnPluginStart()
     {
         HookUserMessage(g_VGUIMenu, UserMsg_VGUIMenu);
     }
+
+    // Resets g_IntermissionCalled on multistage maps round start.
+    HookEvent("teamplay_round_start", Event_RoundStart, EventHookMode_PostNoCopy);
+
 
     // Execute the configuration
     AutoExecConfig(true);
@@ -190,16 +194,9 @@ public void OnClientPostAdminCheck(int client)
     cached far faster than the admin check completes. However, it is good to
     catch it regardless.
     */
-    for (int i = 0; i < 50; i++)
+    if (!g_CookiesCached[client] && AreClientCookiesCached(client))
     {
-        if (g_CookiesCached[client] == false)
-        {
-            OnClientCookiesCached(client);
-        }
-        else if (g_CookiesCached[client] == true)
-        {
-            i = 50;
-        }
+        OnClientCookiesCached(client);
     }
 
     // Skip if the player is an admin.
@@ -232,7 +229,8 @@ public void OnClientPostAdminCheck(int client)
         }
     }
 
-    CreateTimer(3.0, CheckForMenu, client, TIMER_REPEAT);
+    g_displayCount[client] = 0;
+    CreateTimer(3.0, CheckForMenu, GetClientUserId(client), TIMER_REPEAT);
 
 }
 
@@ -255,6 +253,13 @@ public void OnClientCookiesCached(int client)
     }
 }
 
+public void OnClientDisconnect(int client)
+{
+    g_CookieExists[client] = false;
+    g_CookiesCached[client] = false;
+    g_displayCount[client] = 0;
+}
+
 public void OnMapEnd()
 {
     g_IntermissionCalled = false;
@@ -266,81 +271,65 @@ public void OnMapEnd()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Action CheckForMenu(Handle timer, int client)
+Action CheckForMenu(Handle timer, int userid)
 {
-    // Ensure the player is valid
-    if ((IsClientConnected(client) == true) && (IsClientInGame(client) == true))
+    if (g_IntermissionCalled)
     {
-        // Try to display the menu up to the maximum tries.
-        for (int i; i <= g_displayAttempts; i++)
+        return Plugin_Stop;
+    }
+
+    int client = GetClientOfUserId(userid);
+
+    // Stop the repeating timer if the player disconnected.
+    if (client == 0 || !IsClientInGame(client))
+    {
+        return Plugin_Stop;
+    }
+
+    // If no menu is currently open, show the rules and stop retrying.
+    if (GetClientMenu(client) == MenuSource_None)
+    {
+        g_displayCount[client] = 0;
+        Show_Rules(client);
+        return Plugin_Stop;
+    }
+
+    // Increment attempts for this 3-second tick.
+    g_displayCount[client]++;
+
+    if (g_displayCount[client] >= g_displayAttempts)
+    {
+        g_displayCount[client] = 0;
+
+        if (g_displayFailureKick)
         {
-            MenuSource menuSrc = GetClientMenu(client);
-
-            if (menuSrc == MenuSource_None)
-            {
-                Show_Rules(client);
-                i = g_displayAttempts + 1;
-
-                return Plugin_Stop;
-            }
-            else
-            {
-                if (i == g_displayAttempts)
-                {
-                    // Kick the player upon failure.
-                    if (g_displayFailureKick == true)
-                    {
-                        CreateTimer(0.5, KickPlayer, client);
-
-                        return Plugin_Stop;
-                    }
-                    else
-                    {
-                        return Plugin_Continue;
-                    }
-                }
-            }
+            CreateTimer(0.5, KickPlayer, userid);
         }
 
-        return Plugin_Continue;
+        return Plugin_Stop;
     }
-    else
-    {
-        return Plugin_Continue;
-    }
+
+    return Plugin_Continue;
 }
 
 Action UserMsg_VGUIMenu(UserMsg msg_id, Handle bf, const int[] players, int playersNum, bool reliable, bool init)
 {
-    if (g_IntermissionCalled == true)
+    if (g_IntermissionCalled)
     {
-        return Plugin_Handled;
+        return Plugin_Continue;
     }
-    else if (g_IntermissionCalled == false)
-    {
-        char type[4];
-        int strSize = BfReadString(bf, type, 4);
 
-        // Check for a valid menu handle string.
-        if (strSize < 0)
-        {
-            return Plugin_Handled;
-        }
-        else if (BfReadByte(bf) == 1 || BfReadByte(bf) == 0 || (strcmp(type, "scores", false) == 0))
-        {
-            g_IntermissionCalled = true;
+    char type[16];
+    BfReadString(bf, type, sizeof(type));
 
-            return Plugin_Handled;
-        }
-        else
-        {
-            return Plugin_Handled;
-        }
-    }
-    else
+    // Read the 'show' flag once so the buffer cursor only advances once.
+    if (BfReadByte(bf) == 1 && strcmp(type, "scores", false) == 0)
     {
-        return Plugin_Handled;
+        g_IntermissionCalled = true;
     }
+
+    return Plugin_Continue;
+
 }
 
 Action Command_rules(int client, int args)
@@ -352,86 +341,82 @@ Action Command_rules(int client, int args)
 
         return Plugin_Handled;
     }
-    else if (args >= 1)
+
+    // Grab the first argument.
+    char arg[65];
+    GetCmdArg(1, arg, sizeof(arg));
+
+    // Search for the player(s) based on the provided string.
+    char target_name[MAX_TARGET_LENGTH];
+    int target_list[MAXPLAYERS];
+    bool tn_is_ml;
+
+    int target_count = ProcessTargetString(
+        arg,
+        client,
+        target_list,
+        sizeof(target_list),
+        COMMAND_FILTER_CONNECTED | COMMAND_FILTER_NO_BOTS,
+        target_name,
+        sizeof(target_name),
+        tn_is_ml
+    );
+
+    // Return if there's no pattern match.
+    if (target_count <= 0)
     {
-        // Grab the entire argument string.
-        char Arguments[256];
-        char arg[65];
-
-        GetCmdArgString(Arguments, 256);
-        BreakString(Arguments, arg, 65);
-
-        // Search for the player based on the provided string.
-        char target_name[MAX_TARGET_LENGTH];
-        int target_list[MAXPLAYERS];
-        int target_count;
-        bool tn_is_ml;
-
-        target_count = ProcessTargetString(arg, client, target_list, MAXPLAYERS, COMMAND_FILTER_CONNECTED, target_name, MAX_TARGET_LENGTH, tn_is_ml);
-
-        // Return if there's no pattern match.
-        if (target_count <= 0)
-        {
-            ReplyToTargetError(client, target_count);
-
-            return Plugin_Handled;
-        }
-        else if (target_count > 0)
-        {
-            // Loop through the results.
-            for (int i = 0; i < target_count; i++)
-            {
-                // Abort if the client is a bot or not yet in game.
-                if ((IsClientConnected(target_list[i]) == false) || (IsFakeClient(target_list[i]) == true) || (IsClientInGame(target_list[i]) == false))
-                {
-                    ReplyToCommand(client, "[SM] Client %s has not finished connecting or is timing out.  Please try again.", target_name);
-
-                    return Plugin_Handled;
-                }
-                else
-                {
-                    // Check the current menu status.
-                    MenuSource menuSrc = GetClientMenu(client);
-
-                    if (menuSrc == MenuSource_None)
-                    {
-                        Show_Rules(target_list[i]);
-                    }
-                    else
-                    {
-                        CreateTimer(3.0, CheckForMenu, target_list[i], TIMER_REPEAT);
-                    }
-
-                    ReplyToCommand(client,"[SM] %t %s", "Client Command Success", target_name);
-
-                    return Plugin_Handled;
-                }
-            }
-
-            return Plugin_Handled;
-        }
-        else
-        {
-            LogMessage("[ERROR] Command_rules(): unexpected value in int 'target_count'.");
-
-            return Plugin_Handled;
-        }
-    }
-    else
-    {
-        LogMessage("[ERROR] Command_rules(): unexpected value in int 'args'.");
+        ReplyToTargetError(client, target_count);
 
         return Plugin_Handled;
     }
+
+    int successCount = 0;
+
+
+    // Loop through the results.
+    for (int i = 0; i < target_count; i++)
+    {
+
+        int target = target_list[i];
+
+        if (!IsClientInGame(target))
+        {
+            continue;
+        }
+
+        // Check the current menu status.
+        if (GetClientMenu(target) == MenuSource_None)
+        {
+            Show_Rules(target);
+        }
+        else
+        {
+            g_displayCount[target] = 0;
+            CreateTimer(3.0, CheckForMenu, GetClientUserId(target), TIMER_REPEAT);
+        }
+
+        successCount++;
+    }
+
+    if (successCount > 0)
+    {
+        ReplyToCommand(client, "[SM] %t %s", "Client Command Success", target_name);
+    }
+
+    return Plugin_Handled;
+
 }
 
 Action KickPlayer(Handle timer, any param1)
 {
-    if (IsClientInGame(param1) == true)
+    char clientName[MAX_NAME_LENGTH];
+    int client = GetClientOfUserId(param1);
+
+    if (client > 0 && IsClientInGame(client) == true)
     {
-        GetClientName(param1, g_clientName, sizeof(g_clientName));
-        KickClient(param1, "%t", "Player disagrees to rules");
-        LogMessage("%t %s", "Log kick message", g_clientName);
+        GetClientName(client, clientName, sizeof(clientName));
+        KickClient(client, "%t", "Player disagrees to rules");
+        LogMessage("%t %s", "Log kick message", clientName);
     }
 
     return Plugin_Handled;
@@ -498,6 +483,17 @@ Action Show_Rules(int client)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+// EVENTS
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
+{
+    g_IntermissionCalled = false;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+//
 // LOCAL FUNCTIONS
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -508,110 +504,110 @@ void PanelHandler(Handle menu, MenuAction action, int param1, int param2)
     {
         if (param2 == 1)
         {
+            // Save the timestamp cookie whether they clicked "Yes" or "Close"
+            char timestamp[64];
+            IntToString(GetTime(), timestamp, sizeof(timestamp));
+            SetClientCookie(param1, g_cookie, timestamp);
+
             if (g_showMenuOptions)
             {
-                char timestamp[64];
-
-                IntToString(GetTime(), timestamp, sizeof(timestamp));
-                SetClientCookie(param1, g_cookie, timestamp);
-                PrintToChat(param1,"[SM] %t", "Player agrees to rules");
+                PrintToChat(param1, "[SM] %t", "Player agrees to rules");
             }
         }
-        else
+        else if (g_showMenuOptions)
         {
-            GetClientName(param1, g_clientName, sizeof(g_clientName));
-            PrintToChatAll("[SM] %s %t", g_clientName, "Player disagreed public");
-            CreateTimer(0.5, KickPlayer, param1);
+            // Only treat other selections as "Disagree" when options are enabled
+            char clientName[MAX_NAME_LENGTH];
+            GetClientName(param1, clientName, sizeof(clientName));
+            PrintToChatAll("[SM] %s %t", clientName, "Player disagreed public");
+            CreateTimer(0.5, KickPlayer, GetClientUserId(param1));
         }
     }
-    else if (action == MenuAction_Cancel)
+
+    if (action == MenuAction_Cancel)
     {
         // -1 = Client disconnected
-        if (param2 == -1)
+        if (param2 == -1 || g_IntermissionCalled)
         {
             return;
         }
-        // -5 = Menu Timeout
-        else if (param2 == -5)
+        // -5 = Menu Timeout (only kick if Agree/Disagree options are enabled)
+        else if (param2 == -5 && g_showMenuOptions)
         {
-            CreateTimer(0.5, KickPlayer, param1);
+            g_displayCount[param1] = 0;
+            CreateTimer(0.5, KickPlayer, GetClientUserId(param1));
         }
         // -4 = Unable to display panel | -2 = Interrupted by another menu
-        else if ((param2 == -4 || param2 == -2))
+        else if (param2 == -4 || param2 == -2)
         {
-            CreateTimer(3.0, CheckForMenu, param1, TIMER_REPEAT);
+            g_displayCount[param1] = 0;
+            CreateTimer(3.0, CheckForMenu, GetClientUserId(param1), TIMER_REPEAT);
         }
     }
 }
+
 
 void OnSettingChanged(ConVar convar, const char[] oldValue, const char[] newValue)
 {
     if (convar == g_CvarMenuTime)
     {
-        g_menuTime = StringToInt(newValue);
-    }
-    else if (convar == g_CvarDisplayAttempts)
-    {
-        g_displayAttempts = StringToInt(newValue);
-    }
-    else if (convar == g_CvarExpiration)
-    {
-        g_expiration = StringToInt(newValue) * 3600;
-    }
-    else if (convar == g_CvarEnabled)
-    {
-        if (newValue[0] == '1')
-        {
-            g_pluginEnabled = true;
+        g_menuTime = convar.IntValue;
 
-            LogMessage("[INFO] Plugin enabled, executing.");
-        }
-        else if (newValue[0] == '0')
-        {
-            g_showMenuOptions = false;
-            LogMessage("[INFO] Menu options disabled.");
-        }
-        else
-        {
-            LogMessage("[ERROR] Unexpected value for sm_showrules_showmenuoptions.");
-        }
+        return;
     }
-    else if (convar == g_CvarShowOnJoin)
+
+    if (convar == g_CvarDisplayAttempts)
     {
-        if (newValue[0] == '1')
-        {
-            g_showOnJoin = true;
-            LogMessage("[INFO] Rules on join enabled.");
-        }
-        else if (newValue[0] == '0')
-        {
-            g_showOnJoin = false;
-            LogMessage("[INFO] Rules on join disabled.");
-        }
-        else
-        {
-            LogMessage("[ERROR] Unexpected value for sm_showrules_showonjoin.");
-        }
+        g_displayAttempts = convar.IntValue;
+
+        return;
     }
-    else if (convar == g_CvarShowToAdmins)
+
+    if (convar == g_CvarExpiration)
     {
-        if (newValue[0] == '1')
-        {
-            g_showToAdmins = true;
-            LogMessage("[INFO] Rules to admins enabled.");
-        }
-        else if (newValue[0] == '0')
-        {
-            g_showToAdmins = false;
-            LogMessage("[INFO] Rules to admins disabled.");
-        }
-        else
-        {
-            LogMessage("[ERROR] Unexpected value for sm_showrules_showtoadmins.");
-        }
+        g_expiration = convar.IntValue * 3600;
+
+        return;
     }
-    else
+
+    if (convar == g_CvarEnabled)
     {
-        LogMessage("[WARN] Unexpected CVar, skipping.");
+
+        g_pluginEnabled = convar.BoolValue;
+        LogMessage("[INFO] Plugin %s.", g_pluginEnabled ? "enabled" : "disabled");
+
+        return;
+    }
+
+    if (convar == g_CvarShowOnJoin)
+    {
+        g_showOnJoin = convar.BoolValue;
+        LogMessage("[INFO] Rules on join %s.", g_showOnJoin ? "enabled" : "disabled");
+
+        return;
+    }
+
+    if (convar == g_CvarShowToAdmins)
+    {
+        g_showToAdmins = convar.BoolValue;
+        LogMessage("[INFO] Rules to admins %s.", g_showToAdmins ? "enabled" : "disabled");
+
+        return;
+    }
+
+    if (convar == g_CvarDisplayFailureKick)
+    {
+        g_displayFailureKick = convar.BoolValue;
+        LogMessage("[INFO] Display failure kick %s.", g_displayFailureKick ? "enabled" : "disabled");
+
+        return;
+    }
+
+    if (convar == g_CvarShowMenuOptions)
+    {
+        g_showMenuOptions = convar.BoolValue;
+        LogMessage("[INFO] Menu options %s.", g_showMenuOptions ? "enabled" : "disabled");
+
+        return;
     }
 }
