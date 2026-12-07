@@ -1,3 +1,15 @@
+## [2.2.0] 2026-12-06
+
+### Added
+
+- Logic to wait until a player joins a team to start the menu timer.
+- A new player command to show the rules.
+
+### Fixed
+
+- An issue where rules may not be displayed during missing game end events.
+- An issue where an empty server can result in a plugin crash.
+
 ## [2.1.0] 2026-12-05
 
 ### Changed
