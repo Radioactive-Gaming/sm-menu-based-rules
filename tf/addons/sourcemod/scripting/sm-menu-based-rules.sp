@@ -15,7 +15,7 @@
 #define LANGUAGE_CODE_LENGTH 3
 #define PLUGIN_NAME          "Menu Based Rules"
 #define PLUGIN_AUTHOR        "XARiUS, X8ETr1x, TheOGCaptainUndies"
-#define PLUGIN_VERSION       "2.1.0"
+#define PLUGIN_VERSION       "2.2.0"
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
 #define PLUGIN_DESC          "Display menu of rules to clients when they join a server, or by console command."
 
@@ -44,12 +44,13 @@ bool    g_CookieExists[MAXPLAYERS +1];             // Tracks if the timer cookie
 bool    g_CookiesCached[MAXPLAYERS + 1];            // Tracks if the players cookies have been cached.
 bool    g_IntermissionCalled;                   // Tracks if a player is intermission i.e. after a player has died and is waiting to spawn.
 int     g_displayCount[MAXPLAYERS + 1];         // Tracks menu display retry attempts per client.
+bool    g_VoluntaryView[MAXPLAYERS + 1];        // Tracks if the player opened the rules voluntarily.
+Handle  g_RetryTimer[MAXPLAYERS + 1];           // Tracks active mandatory
 Handle  g_cookie;                               // The read-only client cookie that sets an expiration time stamp.
 
 // Menu and language settings
 char    language[LANGUAGE_LENGTH];              // The language code of the server.
 char    languageCode[LANGUAGE_CODE_LENGTH];     // Follows ISO 639 https://en.wikipedia.org/wiki/List_of_ISO_639_language_codes
-UserMsg g_VGUIMenu;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
@@ -90,20 +91,12 @@ public void OnPluginStart()
     // Late load support to ensure cookies are loaded for all players.
     for (int i = MaxClients; i > 0; --i)
     {
-        if (AreClientCookiesCached(i) == false)
+        if (!IsClientInGame(i) || IsFakeClient(i) || !AreClientCookiesCached(i))
         {
             continue;
         }
-        else if (AreClientCookiesCached(i) == true)
-        {
-            OnClientCookiesCached(i);
-        }
-        else
-        {
-            LogMessage("[ERROR] OnPluginStart(): AreClientCookiesCached contains a non-boolean value.");
 
-            continue;
-        }
+        OnClientCookiesCached(i);
     }
 
     // Set CVars
@@ -118,7 +111,7 @@ public void OnPluginStart()
     g_CvarExpiration = CreateConVar("sm_showrules_expiration", "24", "Number of hours before the previous terms agreement expires.");
 
     // Register server commands
-    RegAdminCmd("sm_showrules", Command_rules, ADMFLAG_KICK, "sm_showrules <#userid|name>");
+    RegAdminCmd("sm_showrules", Command_AdminShowRules, ADMFLAG_KICK, "sm_showrules <#userid|name>");
 
     // Create hooks for custom CVar values
     HookConVarChange(g_CvarEnabled, OnSettingChanged);
@@ -130,23 +123,14 @@ public void OnPluginStart()
     HookConVarChange(g_CvarShowMenuOptions, OnSettingChanged);
     HookConVarChange(g_CvarExpiration, OnSettingChanged);
 
-    // Check for the VGUIMenu state
-    g_VGUIMenu = GetUserMessageId("VGUIMenu");
-
-    if (g_VGUIMenu == INVALID_MESSAGE_ID)
-    {
-        LogError("[CRITICAL] Cannot find VGUIMenu user message id.");
-        SetFailState("VGUIMenu Not Found");
-    }
-
-    else
-    {
-        HookUserMessage(g_VGUIMenu, UserMsg_VGUIMenu);
-    }
-
-    // Resets g_IntermissionCalled on multistage maps round start.
+    // Hook TF2 round/game state events
     HookEvent("teamplay_round_start", Event_RoundStart, EventHookMode_PostNoCopy);
+    HookEvent("teamplay_game_over", Event_GameOver, EventHookMode_PostNoCopy);
+    HookEvent("tf_game_over", Event_GameOver, EventHookMode_PostNoCopy);
 
+    // Listen for the rules command.
+    AddCommandListener(Command_PlayerShowRules, "say");
+    AddCommandListener(Command_PlayerShowRules, "say_team");
 
     // Execute the configuration
     AutoExecConfig(true);
@@ -229,8 +213,9 @@ public void OnClientPostAdminCheck(int client)
         }
     }
 
+    delete g_RetryTimer[client];
     g_displayCount[client] = 0;
-    CreateTimer(3.0, CheckForMenu, GetClientUserId(client), TIMER_REPEAT);
+    g_RetryTimer[client] = CreateTimer(3.0, CheckForMenu, GetClientUserId(client), TIMER_REPEAT);
 
 }
 
@@ -258,6 +243,9 @@ public void OnClientDisconnect(int client)
     g_CookieExists[client] = false;
     g_CookiesCached[client] = false;
     g_displayCount[client] = 0;
+    g_VoluntaryView[client] = false;
+
+    delete g_RetryTimer[client];
 }
 
 public void OnMapEnd()
@@ -273,24 +261,33 @@ public void OnMapEnd()
 
 Action CheckForMenu(Handle timer, int userid)
 {
-    if (g_IntermissionCalled)
+    int client = GetClientOfUserId(userid);
+
+    // Stop the repeating timer if the player disconnected.
+    if (client <= 0 || !IsClientInGame(client))
     {
         return Plugin_Stop;
     }
 
-    int client = GetClientOfUserId(userid);
-
-    // Stop the repeating timer if the player disconnected.
-    if (client == 0 || !IsClientInGame(client))
+    if (g_IntermissionCalled)
     {
+        g_RetryTimer[client] = INVALID_HANDLE;
+
         return Plugin_Stop;
+    }
+
+    // Wait until the player joins a team.
+    if (GetClientTeam(client) <= 1)
+    {
+        return Plugin_Continue;
     }
 
     // If no menu is currently open, show the rules and stop retrying.
     if (GetClientMenu(client) == MenuSource_None)
     {
         g_displayCount[client] = 0;
-        Show_Rules(client);
+        Show_Rules(client, false);
+        g_RetryTimer[client] = INVALID_HANDLE;
         return Plugin_Stop;
     }
 
@@ -306,33 +303,15 @@ Action CheckForMenu(Handle timer, int userid)
             CreateTimer(0.5, KickPlayer, userid);
         }
 
+        g_RetryTimer[client] = INVALID_HANDLE;
+
         return Plugin_Stop;
     }
 
     return Plugin_Continue;
 }
 
-Action UserMsg_VGUIMenu(UserMsg msg_id, Handle bf, const int[] players, int playersNum, bool reliable, bool init)
-{
-    if (g_IntermissionCalled)
-    {
-        return Plugin_Continue;
-    }
-
-    char type[16];
-    BfReadString(bf, type, sizeof(type));
-
-    // Read the 'show' flag once so the buffer cursor only advances once.
-    if (BfReadByte(bf) == 1 && strcmp(type, "scores", false) == 0)
-    {
-        g_IntermissionCalled = true;
-    }
-
-    return Plugin_Continue;
-
-}
-
-Action Command_rules(int client, int args)
+Action Command_AdminShowRules(int client, int args)
 {
     // Check for the required number of arguments.
     if (args < 1)
@@ -387,12 +366,14 @@ Action Command_rules(int client, int args)
         // Check the current menu status.
         if (GetClientMenu(target) == MenuSource_None)
         {
-            Show_Rules(target);
+            delete g_RetryTimer[target];
+            Show_Rules(target, false);
         }
         else
         {
+            delete g_RetryTimer[target];
             g_displayCount[target] = 0;
-            CreateTimer(3.0, CheckForMenu, GetClientUserId(target), TIMER_REPEAT);
+            g_RetryTimer[target] = CreateTimer(3.0, CheckForMenu, GetClientUserId(target), TIMER_REPEAT);
         }
 
         successCount++;
@@ -405,6 +386,32 @@ Action Command_rules(int client, int args)
 
     return Plugin_Handled;
 
+}
+
+Action Command_PlayerShowRules(int client, const char[] command, int argc)
+{
+    if (!g_pluginEnabled || client <= 0 || !IsClientInGame(client) || argc < 1)
+    {
+        return Plugin_Continue;
+    }
+
+    char text[32];
+    GetCmdArg(1, text, sizeof(text));
+    TrimString(text);
+
+    if (StrEqual(text, "!rules", false) || StrEqual(text, "/rules", false))
+    {
+        // Block voluntary view if a menu is already open or mandatory rules are pending
+        if (GetClientMenu(client) != MenuSource_None || g_RetryTimer[client] != INVALID_HANDLE)
+        {
+            return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
+        }
+
+        Show_Rules(client, true);
+        return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
+    }
+
+    return Plugin_Continue;
 }
 
 Action KickPlayer(Handle timer, any param1)
@@ -422,7 +429,7 @@ Action KickPlayer(Handle timer, any param1)
     return Plugin_Handled;
 }
 
-Action Show_Rules(int client)
+Action Show_Rules(int client, bool voluntary = false)
 {
     char title[128];
     char question[128];
@@ -431,6 +438,7 @@ Action Show_Rules(int client)
     char close[128];
     char ruleData[10][512];
     Handle panel = CreatePanel();
+    g_VoluntaryView[client] = voluntary;
 
     // Format the content table for the menu.
     Format(title,       127, "%T", "Rules menu title", client);
@@ -463,7 +471,7 @@ Action Show_Rules(int client)
 
     DrawPanelItem(panel, " ", ITEMDRAW_SPACER|ITEMDRAW_RAWLINE);
 
-    if (g_showMenuOptions == true)
+    if (g_showMenuOptions == true && !voluntary)
     {
         DrawPanelText(panel, question);
         DrawPanelItem(panel, " ", ITEMDRAW_SPACER|ITEMDRAW_RAWLINE);
@@ -472,7 +480,7 @@ Action Show_Rules(int client)
     }
     else
     {
-        DrawPanelItem(panel,close);
+        DrawPanelItem(panel, close);
     }
 
     SendPanelToClient(panel, client, PanelHandler, g_menuTime);
@@ -492,6 +500,12 @@ void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
     g_IntermissionCalled = false;
 }
 
+void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
+{
+    g_IntermissionCalled = true;
+}
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 // LOCAL FUNCTIONS
@@ -500,6 +514,16 @@ void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 
 void PanelHandler(Handle menu, MenuAction action, int param1, int param2)
 {
+    if (g_VoluntaryView[param1])
+    {
+        if (action == MenuAction_Select || action == MenuAction_Cancel)
+        {
+            g_VoluntaryView[param1] = false;
+        }
+
+        return;
+    }
+
     if (action == MenuAction_Select)
     {
         if (param2 == 1)
@@ -540,8 +564,9 @@ void PanelHandler(Handle menu, MenuAction action, int param1, int param2)
         // -4 = Unable to display panel | -2 = Interrupted by another menu
         else if (param2 == -4 || param2 == -2)
         {
+            delete g_RetryTimer[param1];
             g_displayCount[param1] = 0;
-            CreateTimer(3.0, CheckForMenu, GetClientUserId(param1), TIMER_REPEAT);
+            g_RetryTimer[param1] = CreateTimer(3.0, CheckForMenu, GetClientUserId(param1), TIMER_REPEAT);
         }
     }
 }
