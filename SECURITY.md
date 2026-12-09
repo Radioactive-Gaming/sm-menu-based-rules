@@ -18,7 +18,7 @@ Only the latest major release of **Menu Based Rules (`sm-menu-based-rules`)** re
 If you discover a potential security issue (such as rules enforcement bypass, privilege/override bypass, cookie timestamp tampering, chat/log injection, or denial-of-service vectors), please report it privately using one of the following methods:
 
 1. **GitHub Private Vulnerability Reporting (Preferred):**
-   * Navigate to the [**Security** tab of this repository](https://github.com).
+   * Navigate to the [**Security** tab of this repository](https://github.com/Radioactive-Gaming/sm-menu-based-rules/).
    * Click **Report a vulnerability** to open a private security advisory with the maintainers.
 2. **Direct Maintainer Contact:**
    * If private vulnerability reporting is unavailable, reach out directly to the repository maintainers via GitHub or AlliedModders before disclosing any details publicly.
