@@ -1,6 +1,6 @@
 # Menu Based Rules (`sm-menu-based-rules`)
 
-*Originally created by XARiUS.*
+*Originally created by [XARiUS](https://forums.alliedmods.net/showthread.php?t=72788).*
 
 A SourceMod plugin that displays a configurable rules menu panel to players automatically upon joining a server or on demand via chat and admin commands, persisting agreement timestamps via ClientPrefs cookies.
 
