@@ -1,3 +1,12 @@
+# Change Log
+
+## [2.2.2] 2026-12-09
+
+### Fixed
+
+- A compile-time error (`undefined symbol "GetTeamCount"`) introduced in v2.2.1 by replacing `GetTeamCount()` with a dependency-free `GetClientTeam(client) == 0 || IsClientObserver(client)` check.
+
+
 ## [2.2.1] 2026-12-09
 
 ### Added
