@@ -19,7 +19,7 @@
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
-#define PLUGIN_VERSION       "2.2.1"
+#define PLUGIN_VERSION       "2.2.2"
 
 /* ============================================================================
  * Data Structures
@@ -866,7 +866,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    bool isWaitingForTeam = (GetTeamCount() > 2) ? (GetClientTeam(client) <= 1) : IsClientObserver(client);
+    bool isWaitingForTeam = (GetClientTeam(client) == 0 || IsClientObserver(client));
 
     if (!isWaitingForTeam && GetClientMenu(client) == MenuSource_None)
     {
@@ -891,6 +891,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
 
     return Plugin_Continue;
 }
+
 
 /**
  * Delayed timer callback that kicks a client who declined, timed out on, or

@@ -35,7 +35,7 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
 
 | ConVar | Default | Range / Values | Description |
 | :--- | :--- | :--- | :--- |
-| `sm_showrules_version` | `2.2.1` | Read-only | Displays the running version of Menu Based Rules. |
+| `sm_showrules_version` | `2.2.2` | Read-only | Displays the running version of Menu Based Rules. |
 | `sm_showrules_enabled` | `1` | `0` or `1` | Enables or disables the plugin (`1` = Enabled, `0` = Disabled). |
 | `sm_showrules_menutime` | `120` | `>= 1` | Time in seconds to display the rules menu before it times out and kicks the client. |
 | `sm_showrules_showonjoin` | `1` | `0` or `1` | Displays the rules menu automatically when clients join the server (`1` = Yes, `0` = No). |
