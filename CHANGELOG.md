@@ -1,3 +1,29 @@
+## [2.2.1] 2026-12-09
+
+### Added
+
+- Administrative audit logging via `LogAction()` when forcing the rules menu (`sm_showrules`) or kicking clients for non-agreement/timeout.
+- Support for the `sm_showrules_bypass` admin override via `CheckCommandAccess()` (defaults to `ADMFLAG_GENERIC`).
+- Support for single-team and deathmatch/coop mods by checking `GetTeamCount()` and `IsClientObserver()` when waiting for players to spawn.
+- UTF-8-safe display name sanitization (`SanitizeClientName()`) to strip ASCII control characters before chat broadcasts or server logging.
+
+### Changed
+
+- Modernized codebase for SourceMod 1.12 (`ConVar`, `Cookie`, and `Panel` methodmaps, `MenuCancel` enum constants, `FormatEx`, and `TIMER_FLAG_NO_MAPCHANGE`).
+- Refactored per-client tracking and global runtime settings into `Player` and `PluginState` `enum struct`s with clean `Reset()` lifecycle handling in `OnPluginEnd()`.
+- Updated `AutoExecConfig` to explicitly target `plugin.sm-menu-based-rules`.
+
+### Fixed
+
+- An issue where setting `sm_showrules_expiration` to `0` ("Never expires") caused returning players to be prompted on every join instead of exempting them.
+- An issue where unassigned or spectating players could permanently evade the rules or trigger infinite retry timer loops.
+- An issue where dismissing a mandatory rules panel via `MenuCancel_Exit` or `MenuCancel_ExitBack` bypassed rule acceptance without re-queuing the prompt.
+- An issue where disabling `sm_showrules_enabled` mid-game left active retry timers and pending menu handlers running.
+- A race condition between `OnClientPostAdminCheck()` and `OnClientCookiesCached()`, as well as missing join-rule evaluation on mid-map plugin late loads.
+- A cancellation race condition where closing or interrupting a voluntary `!rules` panel could interfere with a newly displayed mandatory prompt.
+- An issue where corrupt, zero, or future ClientPrefs timestamps could grant an indefinite rules bypass.
+- An issue where sending out-of-range `menuselect` commands in Close-only mode (`sm_showrules_showmenuoptions 0`) could dismiss a mandatory prompt without recording acceptance.
+
 ## [2.2.0] 2026-12-06
 
 ### Added
