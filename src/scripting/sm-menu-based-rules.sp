@@ -1031,20 +1031,7 @@ public Action Command_AdminShowRules(int client, int args)
     int adminUserId = 0;
     char safeAdminName[MAX_NAME_LENGTH];
     char adminAuth[32] = "STEAM_ID_PENDING";
-
-    if (client > 0 && IsClientInGame(client))
-    {
-        char rawAdminName[MAX_NAME_LENGTH];
-        adminUserId = (g_Player[client].userId > 0) ? g_Player[client].userId : GetClientUserId(client);
-        GetClientName(client, rawAdminName, sizeof(rawAdminName));
-        SanitizeClientName(rawAdminName, safeAdminName, sizeof(safeAdminName));
-        /* Require backend Steam authorization (validate = true) before recording
-         * an admin SteamID in server audit logs. */
-        if (!IsClientAuthorized(client) || !GetClientAuthId(client, AuthId_Steam2, adminAuth, sizeof(adminAuth), true))
-        {
-            strcopy(adminAuth, sizeof(adminAuth), "STEAM_ID_PENDING");
-        }
-    }
+    bool adminInfoReady = false;
 
     for (int i = 0; i < targetCount; i++)
     {
@@ -1081,6 +1068,23 @@ public Action Command_AdminShowRules(int client, int args)
         else
         {
             g_Player[target].StartRetryTimer();
+        }
+
+        /* Lazily resolve and sanitize invoking admin metadata only once at least
+         * one eligible target is processed, avoiding wasted native calls on no-ops. */
+        if (!adminInfoReady && client > 0 && IsClientInGame(client))
+        {
+            char rawAdminName[MAX_NAME_LENGTH];
+            adminUserId = (g_Player[client].userId > 0) ? g_Player[client].userId : GetClientUserId(client);
+            GetClientName(client, rawAdminName, sizeof(rawAdminName));
+            SanitizeClientName(rawAdminName, safeAdminName, sizeof(safeAdminName));
+            /* Require backend Steam authorization (validate = true) before recording
+             * an admin SteamID in server audit logs. */
+            if (!IsClientAuthorized(client) || !GetClientAuthId(client, AuthId_Steam2, adminAuth, sizeof(adminAuth), true))
+            {
+                strcopy(adminAuth, sizeof(adminAuth), "STEAM_ID_PENDING");
+            }
+            adminInfoReady = true;
         }
 
         char rawTargetName[MAX_NAME_LENGTH];
@@ -1197,6 +1201,26 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
 /* ============================================================================
  * Sanitization Helpers
  * ============================================================================ */
+
+/**
+ * @brief Lazily retrieves and sanitizes a client's display name on first error/log use.
+ *
+ * @param client    Client index.
+ * @param buffer    Output sanitized name buffer.
+ * @param maxlen    Maximum length of output buffer.
+ * @param ready     State flag preventing repeated native queries within a call.
+ * @return          None.
+ */
+void FormatSafeClientName(int client, char[] buffer, int maxlen, bool &ready)
+{
+    if (!ready)
+    {
+        char rawName[MAX_NAME_LENGTH];
+        GetClientName(client, rawName, sizeof(rawName));
+        SanitizeClientName(rawName, buffer, maxlen);
+        ready = true;
+    }
+}
 
 /**
  * @brief Copies and sanitizes an untrusted client display name in a single pass.
@@ -1462,6 +1486,17 @@ void ShowRulesMenu(int client, bool voluntary = false)
         return;
     }
 
+    /* Avoid allocating a Panel handle or formatting up to 13 translation phrases
+     * when a mandatory prompt cannot be displayed over an active competing menu. */
+    if (!voluntary && (GetClientTeam(client) == 0 || GetClientMenu(client) != MenuSource_None))
+    {
+        if (!g_PluginState.intermissionCalled)
+        {
+            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[client].forceOptions, g_Player[client].retryTimer == null);
+        }
+        return;
+    }
+
 #if BENCHMARK_PLUGIN
     Profiler prof = new Profiler();
     prof.Start();
@@ -1549,13 +1584,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
             baseReserved = reservedBytes;
         }
 
-        if (!clientNameReady)
-        {
-            char rawClientName[MAX_NAME_LENGTH];
-            GetClientName(client, rawClientName, sizeof(rawClientName));
-            SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
-            clientNameReady = true;
-        }
+        FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
         LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", reservedBytes, MAX_PANEL_PAYLOAD, safeClientName);
         remainingBytes = (MAX_PANEL_PAYLOAD > baseReserved) ? (MAX_PANEL_PAYLOAD - baseReserved) : 0;
     }
@@ -1569,13 +1598,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
         if (remainingBytes < 3)
         {
-            if (!clientNameReady)
-            {
-                char rawClientName[MAX_NAME_LENGTH];
-                GetClientName(client, rawClientName, sizeof(rawClientName));
-                SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
-                clientNameReady = true;
-            }
+            FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
             LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", i, safeClientName);
             break;
         }
@@ -1592,13 +1615,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
             int lineCost = lineLen + 2;
             if (lineCost > remainingBytes)
             {
-                if (!clientNameReady)
-                {
-                    char rawClientName[MAX_NAME_LENGTH];
-                    GetClientName(client, rawClientName, sizeof(rawClientName));
-                    SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
-                    clientNameReady = true;
-                }
+                FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
                 LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", i, safeClientName);
                 break;
             }
