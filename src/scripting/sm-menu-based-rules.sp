@@ -26,13 +26,12 @@
  *                                  .-----------:
  *                                     .-----:
  *
- * Menu Based Rules
-
+ * @file        src/scripting/sm-menu-based-rules.sp
+ * @brief       Menu Based Rules SourceMod Plugin
  * Displays a configurable rules menu panel to clients automatically upon
  * joining a server or on demand via chat/admin commands, persisting agreement
  * timestamps via ClientPrefs cookies.
  *
- * @file        sm-menu-based-rules.sp
  * @version     2.3.2
  * @copyright   Radioactive Gaming
  * @license     GPL-3.0-or-later
@@ -285,11 +284,11 @@ char g_RuleLinePhrase[MAX_RULE_LINES + 1][16];     /**< Pre-formatted translatio
  */
 public Plugin myinfo =
 {
-    name        = PLUGIN_NAME,
-    author      = PLUGIN_AUTHORS,
-    description = PLUGIN_DESCRIPTION,
-    version     = PLUGIN_VERSION,
-    url         = PLUGIN_URL
+    name        = PLUGIN_NAME,        /**< Human-readable plugin display name. */
+    author      = PLUGIN_AUTHORS,     /**< Plugin authors and maintainers. */
+    description = PLUGIN_DESCRIPTION, /**< Short summary of plugin functionality. */
+    version     = PLUGIN_VERSION,     /**< Semantic version string. */
+    url         = PLUGIN_URL          /**< Upstream project repository URL. */
 };
 
 /* ============================================================================
