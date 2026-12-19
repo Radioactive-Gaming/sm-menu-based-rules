@@ -1353,9 +1353,9 @@ void FormatSafeClientName(int client, char[] buffer, int maxlen, bool &ready)
  * Preserves UTF-8 character boundaries on truncation, replaces ASCII
  * control characters (0x01-0x1F, 0x7F), '"' (0x22), '%' (0x25), '\' (0x5C),
  * illegal UTF-8 lead bytes (0xC0-0xC1, 0xF5-0xFF), and orphaned UTF-8
- * continuation bytes (0x80-0xBF), while neutralizing UTF-8 zero-width
- * characters (U+180E, U+200B-U+200F, U+2060-U+2064, U+FEFF), blank fillers
- * (U+2800, U+3164, U+FFA0), and bidirectional formatting overrides
+ * continuation bytes (0x80-0xBF), while neutralizing UTF-8 non-breaking spaces
+ * (U+00A0), zero-width characters (U+180E, U+200B-U+200F, U+2060-U+2064, U+FEFF),
+ * blank fillers (U+2800, U+3164, U+FFA0), and bidirectional formatting overrides
  * (U+202A-U+202E, U+2066-U+2069) with spaces to prevent chat color spoofing,
  * invisible name spoofing, text reversal, log delimiter spoofing, escape
  * sequence injection, malformed UTF-8 sequences, and format-string injection.
@@ -1413,6 +1413,18 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
         {
             if ((i + 1) < maxInput && (src[i + 1] & 0xC0) == 0x80)
             {
+                /* Neutralize UTF-8 Non-Breaking Space (U+00A0 = 0xC2 0xA0) into a
+                 * coalesced ASCII space so names containing only U+00A0 cannot
+                 * bypass !seenNonSpace and spoof blank names in chat or logs. */
+                if (b0 == 0xC2 && (src[i + 1] & 0xFF) == 0xA0)
+                {
+                    if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                    {
+                        dest[writeIdx++] = ' ';
+                    }
+                    i += 1;
+                    continue;
+                }
                 dest[writeIdx++] = src[i];
                 dest[writeIdx++] = src[i + 1];
                 seenNonSpace = true;
