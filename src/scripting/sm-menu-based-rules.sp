@@ -691,10 +691,15 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
         {
             for (int i = 1; i <= MaxClients; i++)
             {
-                if (!g_Player[i].forceOptions && g_Player[i].retryTimer != null)
+                if (!g_Player[i].forceOptions)
                 {
-                    delete g_Player[i].retryTimer;
-                    g_Player[i].displayCount = 0;
+                    if (g_Player[i].retryTimer != null)
+                    {
+                        delete g_Player[i].retryTimer;
+                        g_Player[i].displayCount = 0;
+                    }
+                    g_Player[i].mandatoryActive = false;
+                    g_Player[i].panelHasOptions = false;
                     g_Player[i].joinRulesEvaluated = false;
                 }
             }
