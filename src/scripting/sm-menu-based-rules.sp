@@ -685,7 +685,12 @@ public void OnClientCookiesCached(int client)
         }
         else
         {
-            g_PluginState.cookie.SetInt(client, 0);
+            /* Avoid mutating persistent ClientPrefs storage while the plugin
+             * is disabled via sm_showrules_enabled 0. */
+            if (g_PluginState.enabled)
+            {
+                g_PluginState.cookie.SetInt(client, 0);
+            }
         }
     }
 
