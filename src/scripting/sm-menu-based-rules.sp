@@ -748,7 +748,45 @@ public Action Command_AdminShowRules(int client, int args)
             g_Player[target].StartRetryTimer();
         }
 
-        LogAction(client, target, "\"%L\" forced rules menu on \"%L\"", client, target);
+        char rawTargetName[MAX_NAME_LENGTH];
+        char safeTargetName[MAX_NAME_LENGTH];
+        char targetAuth[32];
+        GetClientName(target, rawTargetName, sizeof(rawTargetName));
+        SanitizeClientName(rawTargetName, safeTargetName, sizeof(safeTargetName));
+        GetClientAuthId(target, AuthId_Steam2, targetAuth, sizeof(targetAuth), false);
+
+        if (client > 0 && IsClientInGame(client))
+        {
+            char rawAdminName[MAX_NAME_LENGTH];
+            char safeAdminName[MAX_NAME_LENGTH];
+            char adminAuth[32];
+            GetClientName(client, rawAdminName, sizeof(rawAdminName));
+            SanitizeClientName(rawAdminName, safeAdminName, sizeof(safeAdminName));
+            GetClientAuthId(client, AuthId_Steam2, adminAuth, sizeof(adminAuth), false);
+
+            LogAction(
+                client,
+                target,
+                "\"%s<%d><%s>\" forced rules menu on \"%s<%d><%s>\"",
+                safeAdminName,
+                GetClientUserId(client),
+                adminAuth,
+                safeTargetName,
+                g_Player[target].userId,
+                targetAuth
+            );
+        }
+        else
+        {
+            LogAction(
+                0,
+                target,
+                "\"Console<0><Console>\" forced rules menu on \"%s<%d><%s>\"",
+                safeTargetName,
+                g_Player[target].userId,
+                targetAuth
+            );
+        }
         successCount++;
     }
 
@@ -1196,7 +1234,9 @@ public Action Timer_KickPlayer(Handle timer, int userid)
             GetClientName(client, rawClientName, sizeof(rawClientName));
             SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
 
-            LogAction(0, client, "Kicked \"%L\" (rules agreement declined or timed out)", client);
+            char authId[32];
+            GetClientAuthId(client, AuthId_Steam2, authId, sizeof(authId), false);
+            LogAction(0, client, "Kicked \"%s<%d><%s>\" (rules agreement declined or timed out)", safeClientName, userid, authId);
             SetGlobalTransTarget(client);
             KickClient(client, "%t", "Player disagrees to rules");
             SetGlobalTransTarget(LANG_SERVER);
