@@ -1924,17 +1924,17 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         g_Player[param1].mandatoryActive = false;
         g_Player[param1].panelHasOptions = false;
 
-        if (!hadOptions)
+        if (!hadOptions && param2 == 4)
         {
             /* Informational panels (sm_showrules_showmenuoptions 0) have no Agree/Disagree
-             * requirement; selecting Close (slot 4) or dismissing via an unmapped radio slot
-             * completes the prompt cleanly without counting as a failed display attempt. */
+             * requirement; selecting the explicit Close key (slot 4) completes the prompt
+             * cleanly, whereas unmapped console `menuselect` slots fall through to reprompt. */
             g_Player[param1].forceOptions = false;
             delete g_Player[param1].retryTimer;
             g_Player[param1].displayCount = 0;
             return 0;
         }
-        else if (param2 == 4)
+        else if (hadOptions && param2 == 4)
         {
             g_Player[param1].forceOptions = false;
             delete g_Player[param1].retryTimer;
