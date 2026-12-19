@@ -185,9 +185,10 @@ enum struct Player
         if (this.displayCount >= maxAttempts)
         {
             this.ClearRetryTimerRef();
+            bool wasForced = this.forceOptions;
             this.forceOptions = false;
 
-            if (kickOnFailure)
+            if (kickOnFailure && (!wasForced || g_PluginState.showMenuOptions))
             {
                 this.ScheduleKick();
             }
