@@ -1035,7 +1035,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
 
     if (GetClientTeam(client) != 0 && GetClientMenu(client) == MenuSource_None)
     {
-        g_Player[client].retryTimer = null;
+        g_Player[client].ClearRetryTimerRef(false);
         ShowRulesMenu(client, false);
         return Plugin_Stop;
     }
