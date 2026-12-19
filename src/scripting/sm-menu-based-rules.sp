@@ -265,6 +265,9 @@ PluginState g_PluginState;       /**< Global cached ConVar settings and runtime 
  * Plugin Metadata
  * ============================================================================ */
 
+/**
+ * @brief SourceMod plugin registration metadata.
+ */
 public Plugin myinfo =
 {
     name        = PLUGIN_NAME,
