@@ -648,8 +648,28 @@ public void OnClientCookiesCached(int client)
 
     g_Player[client].cookiesCached = true;
 
-    int cookieTimestamp = g_PluginState.cookie.GetInt(client);
-    g_Player[client].agreedTimestamp = (cookieTimestamp > 0 && cookieTimestamp <= GetTime()) ? cookieTimestamp : 0;
+    char cookieValue[32];
+    g_PluginState.cookie.Get(client, cookieValue, sizeof(cookieValue));
+    int trimmedLen = TrimString(cookieValue);
+
+    int cookieTimestamp = 0;
+    if (trimmedLen > 0)
+    {
+        int parsed = 0;
+        int bytesConsumed = StringToIntEx(cookieValue, parsed);
+        int now = GetTime();
+
+        if (bytesConsumed == trimmedLen && parsed > 0 && parsed <= now)
+        {
+            cookieTimestamp = parsed;
+        }
+        else
+        {
+            g_PluginState.cookie.SetInt(client, 0);
+        }
+    }
+
+    g_Player[client].agreedTimestamp = cookieTimestamp;
 
     if (g_Player[client].adminChecked)
     {
