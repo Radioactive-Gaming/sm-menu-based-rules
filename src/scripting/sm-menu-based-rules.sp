@@ -988,15 +988,19 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
 
     char text[16];
     int len = GetCmdArgString(text, sizeof(text));
-    if (len < 6 || len > 10)
+    if (len < 6 || len > 12)
     {
         return Plugin_Continue;
     }
 
     StripQuotes(text);
     len = TrimString(text);
+    if (len != 6 || (text[0] != '!' && text[0] != '/'))
+    {
+        return Plugin_Continue;
+    }
 
-    if (len == 6 && (StrEqual(text, "!rules", false) || StrEqual(text, "/rules", false)))
+    if (StrEqual(text[1], "rules", false))
     {
         if (g_Player[client].mandatoryActive ||
             g_Player[client].retryTimer != null ||
