@@ -88,6 +88,8 @@ enum struct Player
      *
      * Closes any active retry or kick timer handles while preserving the
      * client slot index.
+     *
+     * @return          None.
      */
     void Reset()
     {
@@ -105,6 +107,7 @@ enum struct Player
      *
      * @param resetAttempts  True to reset displayCount to 0 (new prompt), false
      *                       to preserve cumulative attempts across re-queues.
+     * @return               None.
      */
     void StartRetryTimer(bool resetAttempts = true)
     {
@@ -138,6 +141,7 @@ enum struct Player
      * auto-close.
      *
      * @param resetAttempts  True to also reset displayCount to 0.
+     * @return               None.
      */
     void ClearRetryTimerRef(bool resetAttempts = true)
     {
@@ -157,6 +161,7 @@ enum struct Player
      * already pending for this slot.
      *
      * @param delay  Delay in seconds before executing Timer_KickPlayer.
+     * @return       None.
      */
     void ScheduleKick(float delay = 0.5)
     {
@@ -187,6 +192,7 @@ enum struct Player
      * @param maxAttempts     Maximum allowed display attempts before failing.
      * @param kickOnFailure   True to schedule a kick once maxAttempts is reached.
      * @param restartTimer    True to start/restart the retry timer when attempts remain.
+     * @return                None.
      */
     void HandleDisplayAttemptFailed(int maxAttempts, bool kickOnFailure, bool restartTimer = true)
     {
@@ -230,6 +236,8 @@ enum struct PluginState
 
     /**
      * @brief Frees the cookie handle and resets all global plugin state fields.
+     *
+     * @return          None.
      */
     void Reset()
     {
@@ -243,6 +251,7 @@ enum struct PluginState
      * @brief Converts expiration hours to seconds with 32-bit overflow clamping.
      *
      * @param hours  Expiration window in hours (0 = never expires).
+     * @return       None.
      */
     void SetExpirationHours(int hours)
     {
@@ -309,6 +318,8 @@ public Plugin myinfo =
  *
  * Registers ConVars, hooks change events, registers cookies and translations,
  * and initializes late-loaded clients.
+ *
+ * @return          None.
  */
 public void OnPluginStart()
 {
@@ -468,6 +479,8 @@ public void OnPluginStart()
  *
  * Ensures intermission tracking state and any stale map-scoped timer references
  * are cleared even if the previous map ended abruptly via console changelevel.
+ *
+ * @return          None.
  */
 public void OnMapStart()
 {
@@ -488,6 +501,8 @@ public void OnMapStart()
  *
  * Evaluates already-connected clients on plugin late-load once server ConVar
  * overrides are active.
+ *
+ * @return          None.
  */
 public void OnConfigsExecuted()
 {
@@ -533,6 +548,7 @@ public void OnConfigsExecuted()
  * zero-overhead timer scheduling.
  *
  * @param client    Client index.
+ * @return          None.
  */
 public void OnClientConnected(int client)
 {
@@ -546,6 +562,8 @@ public void OnClientConnected(int client)
  *
  * Resets intermission tracking state and clears stale timer references
  * auto-destroyed by TIMER_FLAG_NO_MAPCHANGE.
+ *
+ * @return          None.
  */
 public void OnMapEnd()
 {
@@ -565,6 +583,8 @@ public void OnMapEnd()
  * @brief Called when the plugin is unloaded.
  *
  * Cleans up active client retry timers and resets global plugin state.
+ *
+ * @return          None.
  */
 public void OnPluginEnd()
 {
@@ -583,6 +603,7 @@ public void OnPluginEnd()
  * display.
  *
  * @param client    Client index.
+ * @return          None.
  */
 public void OnClientPostAdminCheck(int client)
 {
@@ -613,6 +634,7 @@ public void OnClientPostAdminCheck(int client)
  * @brief Called when a client's ClientPrefs cookies have loaded from storage.
  *
  * @param client    Client index.
+ * @return          None.
  */
 public void OnClientCookiesCached(int client)
 {
@@ -639,6 +661,7 @@ public void OnClientCookiesCached(int client)
  * the slot.
  *
  * @param client    Client index.
+ * @return          None.
  */
 public void OnClientDisconnect(int client)
 {
@@ -655,6 +678,7 @@ public void OnClientDisconnect(int client)
  * @param convar    Handle to the ConVar that changed.
  * @param oldValue  Previous value string before the change.
  * @param newValue  New value string after the change.
+ * @return          None.
  */
 public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] newValue)
 {
@@ -861,6 +885,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
  * @param event         Handle to the teamplay_round_start event.
  * @param name          Event name string.
  * @param dontBroadcast True if the event was not broadcast to clients.
+ * @return              None.
  */
 public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 {
@@ -873,6 +898,7 @@ public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
  * @param event         Handle to the teamplay_game_over / tf_game_over event.
  * @param name          Event name string.
  * @param dontBroadcast True if the event was not broadcast to clients.
+ * @return              None.
  */
 public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
 {
@@ -1108,6 +1134,7 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
  * @param src       Source display name.
  * @param dest      Sanitized output buffer.
  * @param maxlen    Maximum length of output buffer.
+ * @return          None.
  */
 void SanitizeClientName(const char[] src, char[] dest, int maxlen)
 {
@@ -1271,6 +1298,7 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
  * @param buffer    Null-terminated UTF-8 string buffer.
  * @param startIdx  Minimum index to inspect.
  * @param endIdx    Index of the null terminator.
+ * @return          None.
  */
 void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
 {
@@ -1326,6 +1354,7 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
  *
  * @param client     Target client index.
  * @param voluntary  True if opened voluntarily via chat command (Close button only).
+ * @return           None.
  */
 void ShowRulesMenu(int client, bool voluntary = false)
 {
@@ -1795,6 +1824,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
  * newly connected or late-loaded client.
  *
  * @param client    Client index.
+ * @return          None.
  */
 void EvaluateClientJoinRules(int client)
 {
