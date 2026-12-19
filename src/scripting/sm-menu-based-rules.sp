@@ -67,6 +67,7 @@ enum struct Player
     bool cookiesCached;      /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool joinRulesEvaluated; /**< True once join-time rules evaluation has executed for this session. */
     bool mandatoryActive;    /**< True while a mandatory rules panel is actively displayed to the slot. */
+    bool panelHasOptions;    /**< True if the active mandatory panel rendered Agree/Disagree options. */
     bool kickPending;        /**< True once a delayed kick timer has been queued for the slot. */
     int displayCount;        /**< Number of consecutive menu display retry attempts for the slot. */
     Handle retryTimer;       /**< Active repeating timer handle awaiting an unobstructed menu slot. */
@@ -919,9 +920,33 @@ void ShowRulesMenu(int client, bool voluntary = false)
     }
 
 
+    bool hasOptions = (g_PluginState.showMenuOptions && !voluntary);
+
+    if (hasOptions)
+    {
+        FormatEx(optionText, sizeof(optionText), "%T", "Agree Question", client);
+        panel.DrawText(optionText);
+
+        panel.CurrentKey = 4;
+
+        FormatEx(optionText, sizeof(optionText), "%T", "Yes Option", client);
+        panel.DrawItem(optionText);
+
+        FormatEx(optionText, sizeof(optionText), "%T", "No Option", client);
+        panel.DrawItem(optionText);
+    }
+    else
+    {
+        panel.CurrentKey = 4;
+
+        FormatEx(optionText, sizeof(optionText), "%T", "Close Option", client);
+        panel.DrawItem(optionText);
+    }
+
     /* Clear mandatoryActive before panel.Send() so any synchronous MenuCancel_Interrupted
      * callback from a superseded voluntary panel is ignored. */
     g_Player[client].mandatoryActive = false;
+    g_Player[client].panelHasOptions = hasOptions;
     bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
     delete panel;
 
@@ -977,7 +1002,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     {
         g_Player[param1].mandatoryActive = false;
 
-        if (!g_PluginState.showMenuOptions)
+        if (!g_Player[param1].panelHasOptions)
         {
             if (param2 == 4)
             {
@@ -1064,7 +1089,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 delete g_Player[param1].retryTimer;
                 g_Player[param1].displayCount = 0;
 
-                if (!g_PluginState.intermissionCalled && g_PluginState.showMenuOptions)
+                if (!g_PluginState.intermissionCalled && g_Player[param1].panelHasOptions)
                 {
                     g_Player[param1].ScheduleKick();
                 }
