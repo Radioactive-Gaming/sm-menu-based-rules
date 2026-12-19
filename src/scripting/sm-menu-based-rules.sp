@@ -688,18 +688,19 @@ public void OnClientCookiesCached(int client)
         int bytesConsumed = StringToIntEx(cookieValue, parsed);
         int now = GetTime();
 
-        if (bytesConsumed == trimmedLen && parsed > 0 && parsed <= now)
+        if (bytesConsumed == trimmedLen && parsed > 0)
         {
-            cookieTimestamp = parsed;
-        }
-        else
-        {
-            /* Avoid mutating persistent ClientPrefs storage while the plugin
-             * is disabled via sm_showrules_enabled 0. */
-            if (g_PluginState.enabled)
+            /* Accept timestamps not in the future; if the server clock stepped backward
+             * (parsed > now), treat in-memory state as expired without wiping storage. */
+            if (parsed <= now)
             {
-                g_PluginState.cookie.SetInt(client, 0);
+                cookieTimestamp = parsed;
             }
+        }
+        else if (g_PluginState.enabled)
+        {
+            /* Only overwrite genuinely corrupted/non-numeric cookie values when enabled. */
+            g_PluginState.cookie.SetInt(client, 0);
         }
     }
 
