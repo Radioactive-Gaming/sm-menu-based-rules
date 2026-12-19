@@ -806,7 +806,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     }
 
     char title[MAX_MENU_TEXT_LENGTH];
-    char phrase[16];
+    char phrase[24];
     char ruleLine[MAX_RULE_LINE_LENGTH];
 
     Panel panel = new Panel();
@@ -819,7 +819,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         FormatEx(phrase, sizeof(phrase), "Rule Line %d", i);
         FormatEx(ruleLine, sizeof(ruleLine), "%T", phrase, client);
 
-        if (ruleLine[0] != '\0' && ruleLine[1] != '\0')
+        if (ruleLine[0] != '\0')
         {
             panel.DrawText(ruleLine);
         }
