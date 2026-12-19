@@ -107,9 +107,10 @@ enum struct Player
      *
      * @param resetAttempts  True to reset displayCount to 0 (new prompt), false
      *                       to preserve cumulative attempts across re-queues.
+     * @param interval       Delay in seconds before the first timer tick.
      * @return               None.
      */
-    void StartRetryTimer(bool resetAttempts = true)
+    void StartRetryTimer(bool resetAttempts = true, float interval = 3.0)
     {
         delete this.retryTimer;
 
@@ -125,7 +126,7 @@ enum struct Player
 
         if (this.userId > 0)
         {
-            this.retryTimer = CreateTimer(3.0, Timer_CheckForMenu, this.userId, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+            this.retryTimer = CreateTimer(interval, Timer_CheckForMenu, this.userId, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
         }
         else
         {
@@ -194,9 +195,10 @@ enum struct Player
      * @param maxAttempts     Maximum allowed display attempts before failing.
      * @param kickOnFailure   True to schedule a kick once maxAttempts is reached.
      * @param restartTimer    True to start/restart the retry timer when attempts remain.
+     * @param retryInterval   Delay in seconds before the next retry attempt when restarting.
      * @return                None.
      */
-    void HandleDisplayAttemptFailed(int maxAttempts, bool kickOnFailure, bool restartTimer = true)
+    void HandleDisplayAttemptFailed(int maxAttempts, bool kickOnFailure, bool restartTimer = true, float retryInterval = 3.0)
     {
         this.displayCount++;
 
@@ -212,7 +214,7 @@ enum struct Player
         }
         else if (restartTimer)
         {
-            this.StartRetryTimer(false);
+            this.StartRetryTimer(false, retryInterval);
         }
     }
 }
@@ -1780,7 +1782,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
                 else if (!g_PluginState.intermissionCalled)
                 {
-                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[param1].forceOptions);
+                    /* Player explicitly pressed 0 (Exit) on a mandatory Agree/Disagree panel;
+                     * count the attempt toward displayAttempts and re-display after 0.1s
+                     * instead of giving a 3.0s gameplay window per dismissal. */
+                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[param1].forceOptions, true, 0.1);
                 }
                 else
                 {
