@@ -53,7 +53,9 @@
 
 #define MAX_RULE_LINES        10
 #define MAX_RULE_LINE_LENGTH  256
-#define MAX_PANEL_PAYLOAD     464
+/** Safe text budget inside Source engine's ~512-byte ShowMenu usermessage limit,
+ *  leaving extra headroom for SourceMod's internal item numbering and newlines. */
+#define MAX_PANEL_PAYLOAD     448
 #define PLUGIN_AUTHORS       "XARiUS, X8ETr1x, TheOGCaptainUndies"
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
@@ -471,6 +473,10 @@ public void OnPluginStart()
 
     /* Register ClientPrefs cookie for rule acceptance timestamps */
     g_PluginState.cookie = RegClientCookie("showrules", "Rules Agreement Timestamp", CookieAccess_Protected);
+    if (g_PluginState.cookie == null)
+    {
+        LogError("Failed to register 'showrules' ClientPrefs cookie; rule agreements will not persist across sessions.");
+    }
 
     /* Initialize client slot indices; defer late-load evaluation until OnConfigsExecuted */
     for (int i = 1; i <= MAXPLAYERS; i++)
