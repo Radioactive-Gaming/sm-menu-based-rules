@@ -1421,10 +1421,10 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                     (b0 == 0xEF && ((b1 == 0xBB && b2 == 0xBF) ||
                                     (b1 == 0xBE && b2 == 0xA0))))
                 {
+                    /* Emit a single space rather than 3 spaces so invisible/bidi UTF-8
+                     * sequences do not inflate logs or chat output with wide blank gaps. */
                     if (seenNonSpace)
                     {
-                        dest[writeIdx++] = ' ';
-                        dest[writeIdx++] = ' ';
                         dest[writeIdx++] = ' ';
                     }
                     i += 2;
