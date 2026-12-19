@@ -804,7 +804,16 @@ public Action Command_AdminShowRules(int client, int args)
     if (successCount > 0)
     {
         SetGlobalTransTarget(client);
-        ReplyToCommand(client, "[SM] %t %s", "Client Command Success", targetName);
+        if (tnIsMl)
+        {
+            ReplyToCommand(client, "[SM] %t %t", "Client Command Success", targetName);
+        }
+        else
+        {
+            char safeTargetGroup[MAX_TARGET_LENGTH];
+            SanitizeClientName(targetName, safeTargetGroup, sizeof(safeTargetGroup));
+            ReplyToCommand(client, "[SM] %t %s", "Client Command Success", safeTargetGroup);
+        }
         SetGlobalTransTarget(LANG_SERVER);
     }
 
