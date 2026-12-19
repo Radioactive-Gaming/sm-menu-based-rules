@@ -1231,11 +1231,12 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         return Plugin_Continue;
     }
 
-    /* Fast-path reject messages too short (< 6 chars) or too long (>= buffer capacity)
-     * before invoking StripQuotes/TrimString on every chat line. */
-    char text[16];
+    /* Use a 64-byte buffer so whitespace-padded commands (e.g. say "   !rules   ")
+     * are not truncated before StripQuotes/TrimString, while keeping the zero-native
+     * fast-path byte scan for ordinary chat messages. */
+    char text[64];
     int len = GetCmdArgString(text, sizeof(text));
-    if (len < 6 || len >= sizeof(text) - 1)
+    if (len < 6)
     {
         return Plugin_Continue;
     }
