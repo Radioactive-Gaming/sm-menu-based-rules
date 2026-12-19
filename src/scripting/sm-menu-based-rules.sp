@@ -1799,6 +1799,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
         else
         {
             g_Player[client].mandatoryActive = true;
+            /* Reset consecutive failed display attempts once the mandatory panel is
+             * successfully rendered on the client's screen. */
+            g_Player[client].displayCount = 0;
         }
     }
     else if (!voluntary)
