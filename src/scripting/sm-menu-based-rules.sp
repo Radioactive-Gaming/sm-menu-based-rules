@@ -1819,7 +1819,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
                 else
                 {
-                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[param1].forceOptions);
+                    /* Informational panels (sm_showrules_showmenuoptions 0) have no Agree/Disagree
+                     * requirement; once displayed, a timeout completes the prompt rather than
+                     * counting as a failed display attempt that triggers retries or a kick. */
+                    g_Player[param1].forceOptions = false;
+                    delete g_Player[param1].retryTimer;
+                    g_Player[param1].displayCount = 0;
                 }
             }
             case MenuCancel_Exit:
