@@ -724,10 +724,10 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
 
     if (StrEqual(text, "!rules", false) || StrEqual(text, "/rules", false))
     {
-        if (GetClientMenu(client) != MenuSource_None ||
-            g_Player[client].mandatoryActive ||
+        if (g_Player[client].mandatoryActive ||
             g_Player[client].retryTimer != null ||
-            g_Player[client].kickPending)
+            g_Player[client].kickPending ||
+            GetClientMenu(client) != MenuSource_None)
         {
             return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
         }
