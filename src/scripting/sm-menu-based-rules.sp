@@ -1401,7 +1401,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         if (!g_PluginState.intermissionCalled)
         {
-            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[client].forceOptions);
+            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[client].forceOptions, g_Player[client].retryTimer == null);
         }
         else
         {
@@ -1481,7 +1481,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                 for (int i = 1; i <= MaxClients; i++)
                 {
-                    if ((i == param1 || IsClientInGame(i)) && !IsFakeClient(i))
+                    if (IsClientInGame(i) && !IsFakeClient(i))
                     {
                         if (!nameSanitized)
                         {
