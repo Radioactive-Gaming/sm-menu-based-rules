@@ -1561,10 +1561,21 @@ void ShowRulesMenu(int client, bool voluntary = false)
         {
             yLen = TrimIncompleteUtf8(yesBuffer, 0, yLen);
         }
+        /* Guarantee non-empty selectable item labels so misconfigured translation
+         * phrases cannot render broken or unselectable menu slots. */
+        if (yLen == 0)
+        {
+            yLen = strcopy(yesBuffer, sizeof(yesBuffer), "Yes");
+        }
+
         nLen = FormatEx(noBuffer, sizeof(noBuffer), "%T", "No Option", client);
         if (nLen >= sizeof(noBuffer) - 1)
         {
             nLen = TrimIncompleteUtf8(noBuffer, 0, nLen);
+        }
+        if (nLen == 0)
+        {
+            nLen = strcopy(noBuffer, sizeof(noBuffer), "No");
         }
         reservedBytes += qLen + yLen + nLen + 28;
     }
@@ -1574,6 +1585,10 @@ void ShowRulesMenu(int client, bool voluntary = false)
         if (cLen >= sizeof(closeBuffer) - 1)
         {
             cLen = TrimIncompleteUtf8(closeBuffer, 0, cLen);
+        }
+        if (cLen == 0)
+        {
+            cLen = strcopy(closeBuffer, sizeof(closeBuffer), "Close");
         }
         reservedBytes += cLen + 16;
     }
