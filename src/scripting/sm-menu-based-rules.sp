@@ -1437,6 +1437,19 @@ void ShowRulesMenu(int client, bool voluntary = false)
             continue;
         }
 
+        if (remainingBytes < 3)
+        {
+            if (!clientNameReady)
+            {
+                char rawClientName[MAX_NAME_LENGTH];
+                GetClientName(client, rawClientName, sizeof(rawClientName));
+                SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+                clientNameReady = true;
+            }
+            LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", i, safeClientName);
+            break;
+        }
+
         int lineLen = FormatEx(textBuffer, sizeof(textBuffer), "%T", g_RuleLinePhrase[i], client);
         if (lineLen >= sizeof(textBuffer) - 1)
         {
