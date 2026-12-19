@@ -670,6 +670,18 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     {
         g_PluginState.showOnJoin = convar.BoolValue;
         LogMessage("[INFO] Rules on join %s.", g_PluginState.showOnJoin ? "enabled" : "disabled");
+
+        if (!g_PluginState.showOnJoin)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!g_Player[i].forceOptions && g_Player[i].retryTimer != null)
+                {
+                    delete g_Player[i].retryTimer;
+                    g_Player[i].displayCount = 0;
+                }
+            }
+        }
     }
     else if (convar == g_cvShowToAdmins)
     {
@@ -1118,6 +1130,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     /* Clear mandatoryActive before panel.Send() so any synchronous MenuCancel_Interrupted
      * callback from a superseded voluntary panel is ignored. */
     g_Player[client].mandatoryActive = false;
+    g_Player[client].panelHasOptions = false;
     bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
     delete panel;
 
