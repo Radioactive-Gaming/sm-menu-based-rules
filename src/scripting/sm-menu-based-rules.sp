@@ -764,7 +764,10 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     continue;
                 }
 
-                if (g_Player[i].retryTimer != null && g_Player[i].displayCount >= g_PluginState.displayAttempts)
+                /* Only enforce a lowered attempt limit when at least one real attempt has
+                 * already been recorded (displayCount > 0), preserving the grace tick for
+                 * deferred admin prompts initialized with displayCount == -1. */
+                if (g_Player[i].retryTimer != null && g_Player[i].displayCount > 0 && g_Player[i].displayCount >= g_PluginState.displayAttempts)
                 {
                     bool kickOnFailure = g_PluginState.displayFailureKick || g_Player[i].forceOptions;
                     delete g_Player[i].retryTimer;
