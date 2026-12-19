@@ -1,5 +1,28 @@
 # Change Log
 
+## [2.3.0] 2026-12-18
+
+### Added
+- **Weapon-Safe Panel Key Bindings (`4` & `5`):** Bound `Yes` (and `Close` in voluntary/close-only mode) to key `4` and `No` to key `5` via `Panel.CurrentKey = 4` so number keys `1`-`3` used for weapon switching cannot accidentally select `No` and trigger a self-kick.
+- **ConVar Upper Bounds:** Added maximum bounds to `sm_showrules_menutime` (`3600.0`), `sm_showrules_displayattempts` (`200.0`), and `sm_showrules_expiration` (`87600.0` hours / 10 years).
+- **Per-Client Kick Deduplication (`Player.ScheduleKick`):** Added a `kickPending` state guard on `Player` so overlapping timeout, cancellation, or retry failure events queue at most one `Timer_KickPlayer` handle and emit a single `LogAction()` / `LogMessage()` audit entry.
+
+### Changed
+- **Cached Client UserIDs:** Cached `userId` in `Player` on `OnClientConnected()` and late-load initialization in `OnPluginStart()` to avoid repeated `GetClientUserId()` native calls during timer creation.
+- **Selective Translation Formatting & Network Payload Optimization:** Deferred formatting of `Agree Question`, `Yes Option`, `No Option`, and `Close Option` in `ShowRulesMenu()` so only phrases rendered for the active mode are evaluated, replaced `strlen()` checks with O(1) null-byte checks, removed three redundant spacer items from the panel payload, and restricted public disagreement messages to active human client slots.
+- **Documentation (`README.md`):** Updated ConVar ranges, key binding descriptions (`4` and `5`), compilation path (`addons/sourcemod/scripting/`), and test cases for `v2.3.0`.
+
+### Fixed
+- **Map-Start Intermission Reset:** Cleared `g_PluginState.intermissionCalled` in `OnMapStart()` (in addition to `OnMapEnd()` and `Event_RoundStart()`) so stale intermission state cannot persist across administrative `changelevel` transitions or custom game modes.
+- **Close-Only Mode Cookie Persistence:** Stopped `MenuHandler_RulesPanel()` from writing a rules agreement timestamp cookie when `sm_showrules_showmenuoptions` is `0`, removed the unreachable retry `else if` branch in `MenuAction_Select`, and guarded `Cookie.SetInt()` with `AreClientCookiesCached()`.
+- **Spectator & Dead Observer Menu Blocking:** Replaced `(GetClientTeam(client) == 0 || IsClientObserver(client))` in `Timer_CheckForMenu()` with `GetClientTeam(client) != 0` so Spectator team members and dead players awaiting respawn receive the rules panel instead of exhausting `sm_showrules_displayattempts`.
+- **Chat Command Argument Parsing:** Updated `Command_PlayerShowRules()` to parse `say` and `say_team` input using `GetCmdArgString()`, `StripQuotes()`, and `TrimString()`, while filtering out fake clients and slots with `kickPending` active.
+
+### Security
+- **Signed 32-Bit Integer Overflow Prevention:** Capped `sm_showrules_expiration` at `87600` hours so multiplying by `3600` seconds cannot overflow signed 32-bit `int` arithmetic and cause stored cookies to evaluate as perpetually expired.
+- **Unicode Bidirectional Spoofing Protection:** Hardened `SanitizeClientName()` to replace 3-byte UTF-8 Unicode bidirectional override and isolate sequences (`U+202A`-`U+202E`, `U+2066`-`U+2069`) with spaces alongside ASCII control characters (`0x01`-`0x1F`, `0x7F`).
+
+
 ## [2.2.2] 2026-12-09
 
 ### Fixed
