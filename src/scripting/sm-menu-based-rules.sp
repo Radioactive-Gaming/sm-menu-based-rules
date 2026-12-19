@@ -442,6 +442,7 @@ public void OnMapStart()
     {
         g_Player[i].ClearRetryTimerRef();
         g_Player[i].mandatoryActive = false;
+        g_Player[i].forceOptions = false;
         g_Player[i].kickPending = false;
     }
 }
@@ -506,6 +507,7 @@ public void OnMapEnd()
     {
         g_Player[i].ClearRetryTimerRef();
         g_Player[i].mandatoryActive = false;
+        g_Player[i].forceOptions = false;
         g_Player[i].kickPending = false;
     }
 }
@@ -626,6 +628,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 delete g_Player[i].retryTimer;
                 g_Player[i].displayCount = 0;
                 g_Player[i].mandatoryActive = false;
+                g_Player[i].forceOptions = false;
                 g_Player[i].kickPending = false;
             }
         }
@@ -1155,6 +1158,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     if (!g_PluginState.enabled || g_PluginState.intermissionCalled)
     {
         g_Player[client].ClearRetryTimerRef();
+        g_Player[client].forceOptions = false;
         return Plugin_Stop;
     }
 
