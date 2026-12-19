@@ -750,6 +750,45 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     {
         g_PluginState.showToAdmins = convar.BoolValue;
         LogMessage("[INFO] Rules to admins %s.", g_PluginState.showToAdmins ? "enabled" : "disabled");
+
+        if (g_PluginState.enabled && g_PluginState.showOnJoin && !g_PluginState.lateLoaded)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!IsClientInGame(i) || IsFakeClient(i) || g_Player[i].kickPending)
+                {
+                    continue;
+                }
+
+                if (!g_Player[i].adminChecked || !g_Player[i].cookiesCached)
+                {
+                    continue;
+                }
+
+                bool isBypassAdmin = CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true);
+                if (!isBypassAdmin)
+                {
+                    continue;
+                }
+
+                if (!g_PluginState.showToAdmins)
+                {
+                    if (!g_Player[i].forceOptions)
+                    {
+                        delete g_Player[i].retryTimer;
+                        g_Player[i].displayCount = 0;
+                        g_Player[i].mandatoryActive = false;
+                        g_Player[i].panelHasOptions = false;
+                        g_Player[i].joinRulesEvaluated = false;
+                    }
+                }
+                else if (!g_Player[i].mandatoryActive && g_Player[i].retryTimer == null)
+                {
+                    g_Player[i].joinRulesEvaluated = false;
+                    EvaluateClientJoinRules(i);
+                }
+            }
+        }
     }
     else if (convar == g_cvDisplayFailureKick)
     {
