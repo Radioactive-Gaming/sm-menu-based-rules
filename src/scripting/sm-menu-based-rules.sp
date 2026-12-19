@@ -155,6 +155,35 @@ enum struct Player
             CreateTimer(delay, Timer_KickPlayer, this.userId, TIMER_FLAG_NO_MAPCHANGE);
         }
     }
+
+    /**
+     * Increments the display retry counter when a mandatory rules prompt fails
+     * to render or is dismissed prematurely. Schedules a kick once the
+     * configured display attempt limit is reached, or re-queues the retry
+     * timer otherwise.
+     *
+     * @param maxAttempts    Maximum allowed display attempts before failing.
+     * @param kickOnFailure  True to schedule a kick once maxAttempts is reached.
+     * @param restartTimer   True to start/restart the retry timer when attempts remain.
+     */
+    void HandleDisplayAttemptFailed(int maxAttempts, bool kickOnFailure, bool restartTimer = true)
+    {
+        this.displayCount++;
+
+        if (this.displayCount >= maxAttempts)
+        {
+            this.ClearRetryTimerRef();
+
+            if (kickOnFailure)
+            {
+                this.ScheduleKick();
+            }
+        }
+        else if (restartTimer)
+        {
+            this.StartRetryTimer(false);
+        }
+    }
 }
 
 /**
@@ -955,21 +984,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         }
         else if (!g_PluginState.intermissionCalled)
         {
-            g_Player[client].displayCount++;
-
-            if (g_Player[client].displayCount >= g_PluginState.displayAttempts)
-            {
-                g_Player[client].ClearRetryTimerRef();
-
-                if (g_PluginState.displayFailureKick)
-                {
-                    g_Player[client].ScheduleKick();
-                }
-            }
-            else
-            {
-                g_Player[client].StartRetryTimer(false);
-            }
+            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
         }
     }
 }
@@ -1044,9 +1059,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         nameSanitized = true;
                     }
 
+                    SetGlobalTransTarget(i);
                     PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
                 }
             }
+
+            SetGlobalTransTarget(LANG_SERVER);
 
             g_Player[param1].ScheduleKick();
             return 0;
@@ -1054,21 +1072,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
         if (!g_PluginState.intermissionCalled)
         {
-            g_Player[param1].displayCount++;
-
-            if (g_Player[param1].displayCount >= g_PluginState.displayAttempts)
-            {
-                g_Player[param1].ClearRetryTimerRef();
-
-                if (g_PluginState.displayFailureKick)
-                {
-                    g_Player[param1].ScheduleKick();
-                }
-            }
-            else
-            {
-                g_Player[param1].StartRetryTimer(false);
-            }
+            g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
         }
     }
     else if (action == MenuAction_Cancel)
@@ -1095,21 +1099,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             {
                 if (!g_PluginState.intermissionCalled)
                 {
-                    g_Player[param1].displayCount++;
-
-                    if (g_Player[param1].displayCount >= g_PluginState.displayAttempts)
-                    {
-                        g_Player[param1].ClearRetryTimerRef();
-
-                        if (g_PluginState.displayFailureKick)
-                        {
-                            g_Player[param1].ScheduleKick();
-                        }
-                    }
-                    else
-                    {
-                        g_Player[param1].StartRetryTimer(false);
-                    }
+                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
                 }
             }
         }
@@ -1154,21 +1144,8 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    g_Player[client].displayCount++;
-
-    if (g_Player[client].displayCount >= g_PluginState.displayAttempts)
-    {
-        g_Player[client].ClearRetryTimerRef();
-
-        if (g_PluginState.displayFailureKick)
-        {
-            g_Player[client].ScheduleKick();
-        }
-
-        return Plugin_Stop;
-    }
-
-    return Plugin_Continue;
+    g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, false);
+    return (g_Player[client].retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
 }
 
 /**
