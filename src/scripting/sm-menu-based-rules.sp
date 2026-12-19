@@ -1617,6 +1617,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         {
             case MenuCancel_Disconnected:
             {
+                g_Player[param1].panelHasOptions = false;
+                g_Player[param1].forceOptions = false;
+                delete g_Player[param1].retryTimer;
+                g_Player[param1].displayCount = 0;
                 return 0;
             }
             case MenuCancel_Timeout:
