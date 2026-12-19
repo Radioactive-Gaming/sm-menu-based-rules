@@ -1114,6 +1114,11 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
+    if (g_Player[client].retryTimer != timer)
+    {
+        return Plugin_Stop;
+    }
+
     if (!g_PluginState.enabled || g_PluginState.intermissionCalled)
     {
         g_Player[client].ClearRetryTimerRef();
