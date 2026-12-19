@@ -1036,7 +1036,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 g_PluginState.cookie.SetInt(param1, now);
             }
 
+            SetGlobalTransTarget(param1);
             PrintToChat(param1, "[SM] %t", "Player agrees to rules");
+            SetGlobalTransTarget(LANG_SERVER);
             return 0;
         }
         else if (param2 == 5)
@@ -1172,7 +1174,9 @@ public Action Timer_KickPlayer(Handle timer, int userid)
             SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
 
             LogAction(0, client, "Kicked \"%L\" (rules agreement declined or timed out)", client);
+            SetGlobalTransTarget(client);
             KickClient(client, "%t", "Player disagrees to rules");
+            SetGlobalTransTarget(LANG_SERVER);
             LogMessage("%t %s", "Log kick message", safeClientName);
         }
     }
