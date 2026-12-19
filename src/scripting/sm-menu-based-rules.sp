@@ -816,7 +816,7 @@ public Action Command_AdminShowRules(int client, int args)
         client,
         targetList,
         sizeof(targetList),
-        COMMAND_FILTER_CONNECTED | COMMAND_FILTER_NO_BOTS,
+        COMMAND_FILTER_NO_BOTS,
         targetName,
         sizeof(targetName),
         tnIsMl
@@ -825,6 +825,12 @@ public Action Command_AdminShowRules(int client, int args)
     if (targetCount <= 0)
     {
         ReplyToTargetError(client, targetCount);
+        return Plugin_Handled;
+    }
+
+    if (g_PluginState.intermissionCalled)
+    {
+        ReplyToCommand(client, "[SM] Cannot force rules menu during map intermission.");
         return Plugin_Handled;
     }
 
@@ -865,7 +871,7 @@ public Action Command_AdminShowRules(int client, int args)
         }
         g_Player[target].forceOptions = true;
 
-        if (!g_PluginState.intermissionCalled && GetClientTeam(target) != 0 && GetClientMenu(target) == MenuSource_None)
+        if (GetClientTeam(target) != 0 && GetClientMenu(target) == MenuSource_None)
         {
             delete g_Player[target].retryTimer;
             g_Player[target].displayCount = 0;
@@ -914,6 +920,10 @@ public Action Command_AdminShowRules(int client, int args)
         successCount++;
     }
 
+    if (successCount == 0)
+    {
+        ReplyToCommand(client, "[SM] No eligible players available to display the rules menu.");
+    }
     if (successCount > 0)
     {
         SetGlobalTransTarget(client);
