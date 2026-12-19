@@ -1301,22 +1301,17 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
         return;
     }
 
-    char work[MAX_NAME_LENGTH];
-    int workCap = (maxlen < sizeof(work)) ? maxlen : sizeof(work);
-    int copiedLen = strcopy(work, workCap, src);
-
-    if (copiedLen >= workCap - 1)
-    {
-        TrimIncompleteUtf8(work, 0, workCap - 1);
-    }
-
+    /* Scan src directly up to (maxlen - 1) bytes without allocating or copying
+     * an intermediate stack buffer. Because every processed byte emits at most
+     * 1 byte per input byte consumed, writeIdx never exceeds maxlen - 1. */
+    int maxInput = maxlen - 1;
     int writeIdx = 0;
     int lastNonSpaceEnd = 0;
     bool seenNonSpace = false;
 
-    for (int i = 0; work[i] != '\0'; i++)
+    for (int i = 0; i < maxInput && src[i] != '\0'; i++)
     {
-        int b0 = work[i] & 0xFF;
+        int b0 = src[i] & 0xFF;
 
         if (b0 == 0x22)
         {
@@ -1344,10 +1339,10 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
 
         if (b0 >= 0xC2 && b0 <= 0xDF)
         {
-            if ((work[i + 1] & 0xC0) == 0x80)
+            if ((i + 1) < maxInput && (src[i + 1] & 0xC0) == 0x80)
             {
-                dest[writeIdx++] = work[i];
-                dest[writeIdx++] = work[i + 1];
+                dest[writeIdx++] = src[i];
+                dest[writeIdx++] = src[i + 1];
                 seenNonSpace = true;
                 lastNonSpaceEnd = writeIdx;
                 i += 1;
@@ -1362,10 +1357,10 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
 
         if (b0 >= 0xE0 && b0 <= 0xEF)
         {
-            if ((work[i + 1] & 0xC0) == 0x80 && (work[i + 2] & 0xC0) == 0x80)
+            if ((i + 2) < maxInput && (src[i + 1] & 0xC0) == 0x80 && (src[i + 2] & 0xC0) == 0x80)
             {
-                int b1 = work[i + 1] & 0xFF;
-                int b2 = work[i + 2] & 0xFF;
+                int b1 = src[i + 1] & 0xFF;
+                int b2 = src[i + 2] & 0xFF;
 
                 /* Reject RFC 3629 overlong 3-byte sequences (0xE0 0x80..0x9F) and
                  * UTF-16 surrogate code points (0xED 0xA0..0xBF, U+D800..U+DFFF). */
@@ -1397,9 +1392,9 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                     continue;
                 }
 
-                dest[writeIdx++] = work[i];
-                dest[writeIdx++] = work[i + 1];
-                dest[writeIdx++] = work[i + 2];
+                dest[writeIdx++] = src[i];
+                dest[writeIdx++] = src[i + 1];
+                dest[writeIdx++] = src[i + 2];
                 seenNonSpace = true;
                 lastNonSpaceEnd = writeIdx;
                 i += 2;
@@ -1414,20 +1409,21 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
 
         if (b0 >= 0xF0 && b0 <= 0xF4)
         {
-            if ((work[i + 1] & 0xC0) == 0x80 &&
-                (work[i + 2] & 0xC0) == 0x80 &&
-                (work[i + 3] & 0xC0) == 0x80)
+            if ((i + 3) < maxInput &&
+                (src[i + 1] & 0xC0) == 0x80 &&
+                (src[i + 2] & 0xC0) == 0x80 &&
+                (src[i + 3] & 0xC0) == 0x80)
             {
-                int b1 = work[i + 1] & 0xFF;
+                int b1 = src[i + 1] & 0xFF;
 
                 /* Enforce RFC 3629 4-byte bounds: reject overlong encodings
                  * (0xF0 0x80..0x8F) and code points above U+10FFFF (0xF4 0x90..0xBF). */
                 if (!((b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 >= 0x90)))
                 {
-                    dest[writeIdx++] = work[i];
-                    dest[writeIdx++] = work[i + 1];
-                    dest[writeIdx++] = work[i + 2];
-                    dest[writeIdx++] = work[i + 3];
+                    dest[writeIdx++] = src[i];
+                    dest[writeIdx++] = src[i + 1];
+                    dest[writeIdx++] = src[i + 2];
+                    dest[writeIdx++] = src[i + 3];
                     seenNonSpace = true;
                     lastNonSpaceEnd = writeIdx;
                     i += 3;
@@ -1448,9 +1444,9 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
             continue;
         }
 
-        if (work[i] != ' ')
+        if (src[i] != ' ')
         {
-            dest[writeIdx++] = work[i];
+            dest[writeIdx++] = src[i];
             seenNonSpace = true;
             lastNonSpaceEnd = writeIdx;
         }
