@@ -84,8 +84,10 @@ enum struct Player
     Handle kickTimer;        /**< Active one-shot delayed kick timer handle for the slot. */
 
     /**
-     * Closes any active retry timer handle and resets all per-client state
-     * fields to their default zero values while preserving the client index.
+     * @brief Resets all per-client state fields to default zero values.
+     *
+     * Closes any active retry or kick timer handles while preserving the
+     * client slot index.
      */
     void Reset()
     {
@@ -99,7 +101,7 @@ enum struct Player
     }
 
     /**
-     * Starts or restarts the repeating menu display retry timer for this slot.
+     * @brief Starts or restarts the repeating menu display retry timer.
      *
      * @param resetAttempts  True to reset displayCount to 0 (new prompt), false
      *                       to preserve cumulative attempts across re-queues.
@@ -129,9 +131,11 @@ enum struct Player
     }
 
     /**
-     * Clears the cached retry timer reference without closing it. Used inside
-     * timer callbacks immediately before returning Plugin_Stop, or after map
-     * transitions when TIMER_FLAG_NO_MAPCHANGE timers auto-close.
+     * @brief Clears cached timer handles without closing them.
+     *
+     * Used inside timer callbacks immediately before returning Plugin_Stop,
+     * or after map transitions when TIMER_FLAG_NO_MAPCHANGE timers
+     * auto-close.
      *
      * @param resetAttempts  True to also reset displayCount to 0.
      */
@@ -147,8 +151,10 @@ enum struct Player
     }
 
     /**
-     * Schedules a single delayed kick timer for this client if one is not
-     * already pending, preventing duplicate timer allocations and log entries.
+     * @brief Schedules a single delayed kick timer for this client.
+     *
+     * Prevents duplicate timer allocations and log entries if a kick is
+     * already pending for this slot.
      *
      * @param delay  Delay in seconds before executing Timer_KickPlayer.
      */
@@ -172,8 +178,9 @@ enum struct Player
     }
 
     /**
-     * Increments the display retry counter when a mandatory rules prompt fails
-     * to render or is dismissed prematurely. Schedules a kick once the
+     * @brief Records a failed or dismissed mandatory rules prompt attempt.
+     *
+     * Increments the display retry counter and schedules a kick once the
      * configured display attempt limit is reached, or re-queues the retry
      * timer otherwise.
      *
@@ -222,8 +229,7 @@ enum struct PluginState
     Cookie cookie;           /**< ClientPrefs cookie handle storing agreement Unix timestamps. */
 
     /**
-     * Frees the cookie handle and resets all plugin state fields to their
-     * default zero values.
+     * @brief Frees the cookie handle and resets all global plugin state fields.
      */
     void Reset()
     {
@@ -234,8 +240,7 @@ enum struct PluginState
     }
 
     /**
-     * Converts an expiration duration in hours to seconds while clamping
-     * against 32-bit signed cell overflow.
+     * @brief Converts expiration hours to seconds with 32-bit overflow clamping.
      *
      * @param hours  Expiration window in hours (0 = never expires).
      */
@@ -522,8 +527,10 @@ public void OnConfigsExecuted()
 }
 
 /**
- * Called when a client connects to the server. Resets any residual slot
- * state and caches the client's UserID for zero-overhead timer scheduling.
+ * @brief Called when a client connects to the server.
+ *
+ * Resets any residual slot state and caches the client's UserID for
+ * zero-overhead timer scheduling.
  *
  * @param client    Client index.
  */
@@ -570,8 +577,10 @@ public void OnPluginEnd()
 }
 
 /**
- * Called once a client has connected and passed admin checks. Evaluates
- * eligibility and cookie expiration before scheduling rules display.
+ * @brief Called once a client has connected and passed admin checks.
+ *
+ * Evaluates eligibility and cookie expiration before scheduling rules
+ * display.
  *
  * @param client    Client index.
  */
@@ -601,7 +610,7 @@ public void OnClientPostAdminCheck(int client)
 }
 
 /**
- * Called when a client's ClientPrefs cookies have been loaded from storage.
+ * @brief Called when a client's ClientPrefs cookies have loaded from storage.
  *
  * @param client    Client index.
  */
@@ -624,8 +633,10 @@ public void OnClientCookiesCached(int client)
 }
 
 /**
- * Called when a client disconnects from the server. Resets all cached
- * state and stops any active retry timer for the slot.
+ * @brief Called when a client disconnects from the server.
+ *
+ * Resets all cached state and stops any active retry or kick timer for
+ * the slot.
  *
  * @param client    Client index.
  */
@@ -639,7 +650,7 @@ public void OnClientDisconnect(int client)
  * ============================================================================ */
 
 /**
- * Callback invoked whenever one of the plugin's monitored ConVars changes.
+ * @brief Callback invoked whenever one of the monitored ConVars changes.
  *
  * @param convar    Handle to the ConVar that changed.
  * @param oldValue  Previous value string before the change.
@@ -786,7 +797,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
 }
 
 /**
- * Event callback invoked when a TF2 round starts. Clears intermission state.
+ * @brief Event callback invoked when a TF2 round starts.
  *
  * @param event         Handle to the teamplay_round_start event.
  * @param name          Event name string.
@@ -798,7 +809,7 @@ public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 }
 
 /**
- * Event callback invoked when a TF2 round ends. Sets the intermission state.
+ * @brief Event callback invoked when a TF2 round ends.
  *
  * @param event         Handle to the teamplay_game_over / tf_game_over event.
  * @param name          Event name string.
