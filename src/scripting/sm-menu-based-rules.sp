@@ -1381,7 +1381,8 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
             b0 == 0xC1 ||
             b0 >= 0xF5)
         {
-            if (seenNonSpace)
+            /* Coalesce consecutive stripped control/invalid bytes into a single space. */
+            if (seenNonSpace && dest[writeIdx - 1] != ' ')
             {
                 dest[writeIdx++] = ' ';
             }
@@ -1399,7 +1400,7 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                 i += 1;
                 continue;
             }
-            if (seenNonSpace)
+            if (seenNonSpace && dest[writeIdx - 1] != ' ')
             {
                 dest[writeIdx++] = ' ';
             }
@@ -1417,7 +1418,7 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                  * UTF-16 surrogate code points (0xED 0xA0..0xBF, U+D800..U+DFFF). */
                 if ((b0 == 0xE0 && b1 < 0xA0) || (b0 == 0xED && b1 >= 0xA0))
                 {
-                    if (seenNonSpace)
+                    if (seenNonSpace && dest[writeIdx - 1] != ' ')
                     {
                         dest[writeIdx++] = ' ';
                     }
@@ -1433,9 +1434,9 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                     (b0 == 0xEF && ((b1 == 0xBB && b2 == 0xBF) ||
                                     (b1 == 0xBE && b2 == 0xA0))))
                 {
-                    /* Emit a single space rather than 3 spaces so invisible/bidi UTF-8
-                     * sequences do not inflate logs or chat output with wide blank gaps. */
-                    if (seenNonSpace)
+                    /* Emit at most a single space so invisible/bidi UTF-8 sequences
+                     * cannot be chained to inflate logs or chat output with wide blank gaps. */
+                    if (seenNonSpace && dest[writeIdx - 1] != ' ')
                     {
                         dest[writeIdx++] = ' ';
                     }
@@ -1451,7 +1452,7 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                 i += 2;
                 continue;
             }
-            if (seenNonSpace)
+            if (seenNonSpace && dest[writeIdx - 1] != ' ')
             {
                 dest[writeIdx++] = ' ';
             }
@@ -1481,14 +1482,14 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                     continue;
                 }
 
-                if (seenNonSpace)
+                if (seenNonSpace && dest[writeIdx - 1] != ' ')
                 {
                     dest[writeIdx++] = ' ';
                 }
                 i += 3;
                 continue;
             }
-            if (seenNonSpace)
+            if (seenNonSpace && dest[writeIdx - 1] != ' ')
             {
                 dest[writeIdx++] = ' ';
             }
@@ -1501,7 +1502,7 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
             seenNonSpace = true;
             lastNonSpaceEnd = writeIdx;
         }
-        else if (seenNonSpace)
+        else if (seenNonSpace && dest[writeIdx - 1] != ' ')
         {
             dest[writeIdx++] = ' ';
         }
