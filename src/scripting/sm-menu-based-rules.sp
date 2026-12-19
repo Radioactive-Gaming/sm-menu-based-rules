@@ -174,6 +174,7 @@ enum struct Player
         if (this.displayCount >= maxAttempts)
         {
             this.ClearRetryTimerRef();
+            this.forceOptions = false;
 
             if (kickOnFailure)
             {
