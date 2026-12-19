@@ -71,7 +71,7 @@ enum struct Player
             this.userId = GetClientUserId(this.index);
         }
 
-                this.retryTimer = CreateTimer(3.0, Timer_CheckForMenu, this.userId, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+        this.retryTimer = CreateTimer(3.0, Timer_CheckForMenu, this.userId, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
     }
 
     /**
@@ -866,10 +866,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
         if (!g_PluginState.showMenuOptions)
         {
-            return 0;
+            if (param2 == 4)
+            {
+                return 0;
+            }
         }
-
-        if (param2 == 4)
+        else if (param2 == 4)
         {
             int now = GetTime();
             g_Player[param1].agreedTimestamp = now;
@@ -880,6 +882,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
 
             PrintToChat(param1, "[SM] %t", "Player agrees to rules");
+            return 0;
         }
         else if (param2 == 5)
         {
@@ -897,8 +900,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
 
             g_Player[param1].ScheduleKick();
+            return 0;
         }
-        else if (!g_PluginState.intermissionCalled)
+
+        if (!g_PluginState.intermissionCalled)
         {
             g_Player[param1].displayCount++;
 
@@ -988,7 +993,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
 
     if (GetClientTeam(client) != 0 && GetClientMenu(client) == MenuSource_None)
     {
-        g_Player[client].ClearRetryTimerRef();
+        g_Player[client].retryTimer = null;
         ShowRulesMenu(client, false);
         return Plugin_Stop;
     }
