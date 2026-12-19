@@ -704,6 +704,24 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     {
         g_PluginState.showMenuOptions = convar.BoolValue;
         LogMessage("[INFO] Menu options %s.", g_PluginState.showMenuOptions ? "enabled" : "disabled");
+
+        if (g_PluginState.enabled && g_PluginState.showMenuOptions)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!IsClientInGame(i) || IsFakeClient(i) || g_Player[i].kickPending)
+                {
+                    continue;
+                }
+
+                if (g_Player[i].mandatoryActive && !g_Player[i].panelHasOptions)
+                {
+                    g_Player[i].mandatoryActive = false;
+                    g_Player[i].panelHasOptions = false;
+                    g_Player[i].StartRetryTimer();
+                }
+            }
+        }
     }
 }
 
