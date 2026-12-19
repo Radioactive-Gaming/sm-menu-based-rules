@@ -81,6 +81,7 @@ enum struct Player
     bool kickPending;        /**< True once a delayed kick timer has been queued for the slot. */
     int displayCount;        /**< Number of consecutive menu display retry attempts for the slot. */
     Handle retryTimer;       /**< Active repeating timer handle awaiting an unobstructed menu slot. */
+    Handle kickTimer;        /**< Active one-shot delayed kick timer handle for the slot. */
 
     /**
      * Closes any active retry timer handle and resets all per-client state
@@ -90,6 +91,7 @@ enum struct Player
     {
         int savedIndex = this.index;
         delete this.retryTimer;
+        delete this.kickTimer;
 
         Player def;
         this = def;
@@ -136,6 +138,7 @@ enum struct Player
     void ClearRetryTimerRef(bool resetAttempts = true)
     {
         this.retryTimer = null;
+        this.kickTimer = null;
 
         if (resetAttempts)
         {
@@ -164,7 +167,7 @@ enum struct Player
         if (this.userId > 0)
         {
             this.kickPending = true;
-            CreateTimer(delay, Timer_KickPlayer, this.userId, TIMER_FLAG_NO_MAPCHANGE);
+            this.kickTimer = CreateTimer(delay, Timer_KickPlayer, this.userId, TIMER_FLAG_NO_MAPCHANGE);
         }
     }
 
@@ -281,14 +284,15 @@ char g_RuleLinePhrase[MAX_RULE_LINES + 1][16];     /**< Pre-formatted translatio
 
 /**
  * @brief SourceMod plugin registration metadata.
+ * @var myinfo Global Plugin struct consumed by SourceMod core on load.
  */
 public Plugin myinfo =
 {
-    name        = PLUGIN_NAME,        /**< Human-readable plugin display name. */
-    author      = PLUGIN_AUTHORS,     /**< Plugin authors and maintainers. */
-    description = PLUGIN_DESCRIPTION, /**< Short summary of plugin functionality. */
-    version     = PLUGIN_VERSION,     /**< Semantic version string. */
-    url         = PLUGIN_URL          /**< Upstream project repository URL. */
+    name        = PLUGIN_NAME,
+    author      = PLUGIN_AUTHORS,
+    description = PLUGIN_DESCRIPTION,
+    version     = PLUGIN_VERSION,
+    url         = PLUGIN_URL
 };
 
 /* ============================================================================
@@ -659,6 +663,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             for (int i = 1; i <= MaxClients; i++)
             {
                 delete g_Player[i].retryTimer;
+                delete g_Player[i].kickTimer;
                 g_Player[i].displayCount = 0;
                 g_Player[i].mandatoryActive = false;
                 g_Player[i].panelHasOptions = false;
@@ -1562,6 +1567,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
 
     if (client > 0)
     {
+        g_Player[client].kickTimer = null;
         g_Player[client].kickPending = false;
 
         if (IsClientInGame(client) && g_PluginState.enabled)
