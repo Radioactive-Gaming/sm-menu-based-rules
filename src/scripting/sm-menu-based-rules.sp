@@ -691,9 +691,10 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
 /**
  * Copies and sanitizes an untrusted client display name in a single pass,
  * preserving UTF-8 character boundaries on truncation, replacing ASCII
- * control characters (0x01-0x1F, 0x7F), and neutralizing UTF-8 Unicode
- * bidirectional formatting overrides (U+202A-U+202E, U+2066-U+2069) with
- * spaces to prevent chat color spoofing, text reversal, and log injection.
+ * control characters (0x01-0x1F, 0x7F) and '%' (0x25), and neutralizing
+ * UTF-8 Unicode bidirectional formatting overrides (U+202A-U+202E,
+ * U+2066-U+2069) with spaces to prevent chat color spoofing, text reversal,
+ * and downstream log format-string injection.
  *
  * @param src       Source display name.
  * @param dest      Sanitized output buffer.
@@ -717,7 +718,7 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
     {
         int b0 = view_as<int>(dest[i]) & 0xFF;
 
-        if ((b0 > 0x00 && b0 < 0x20) || b0 == 0x7F)
+        if ((b0 > 0x00 && b0 < 0x20) || b0 == 0x25 || b0 == 0x7F)
         {
             dest[i] = ' ';
             continue;
