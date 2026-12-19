@@ -19,7 +19,7 @@
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
-#define PLUGIN_VERSION       "2.2.2"
+#define PLUGIN_VERSION       "2.3.0"
 
 /* ============================================================================
  * Data Structures
@@ -28,10 +28,12 @@
 enum struct Player
 {
     int index;             /**< Client slot index (1 to MaxClients). */
+    int userId;            /**< Cached client UserID for fast timer creation without native calls. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookieExists;     /**< True when a valid agreement timestamp cookie exists for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
+    bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
     Handle retryTimer;     /**< Active repeating timer handle awaiting an unobstructed menu slot. */
 
@@ -64,7 +66,12 @@ enum struct Player
             this.displayCount = 0;
         }
 
-        this.retryTimer = CreateTimer(3.0, Timer_CheckForMenu, GetClientUserId(this.index), TIMER_REPEAT);
+        if (this.userId <= 0)
+        {
+            this.userId = GetClientUserId(this.index);
+        }
+
+        this.retryTimer = CreateTimer(3.0, Timer_CheckForMenu, this.userId, TIMER_REPEAT);
     }
 
     /**
@@ -75,6 +82,28 @@ enum struct Player
     {
         this.retryTimer = null;
         this.displayCount = 0;
+    }
+
+    /**
+     * Schedules a single delayed kick timer for this client if one is not
+     * already pending, preventing duplicate timer allocations and log entries.
+     *
+     * @param delay  Delay in seconds before executing Timer_KickPlayer.
+     */
+    void ScheduleKick(float delay = 0.5)
+    {
+        if (this.kickPending)
+        {
+            return;
+        }
+
+        if (this.userId <= 0)
+        {
+            this.userId = GetClientUserId(this.index);
+        }
+
+        this.kickPending = true;
+        CreateTimer(delay, Timer_KickPlayer, this.userId, TIMER_FLAG_NO_MAPCHANGE);
     }
 }
 
@@ -173,7 +202,9 @@ public void OnPluginStart()
         "Time in seconds to display rules menu to client before dissolving (and kicking them).",
         FCVAR_NONE,
         true,
-        1.0
+        1.0,
+        true,
+        3600.0
     );
 
     g_cvShowOnJoin = CreateConVar(
@@ -204,7 +235,9 @@ public void OnPluginStart()
         "Number of times to attempt to display the rules menu. (3 second intervals)",
         FCVAR_NONE,
         true,
-        1.0
+        1.0,
+        true,
+        200.0
     );
 
     g_cvDisplayFailureKick = CreateConVar(
@@ -235,7 +268,9 @@ public void OnPluginStart()
         "Number of hours before the previous terms agreement expires. (0 = Never expires)",
         FCVAR_NONE,
         true,
-        0.0
+        0.0,
+        true,
+        87600.0
     );
 
     /* Initialize cached ConVar values immediately */
@@ -281,6 +316,13 @@ public void OnPluginStart()
     {
         g_Player[i].index = i;
 
+        if (!IsClientConnected(i))
+        {
+            continue;
+        }
+
+        g_Player[i].userId = GetClientUserId(i);
+
         if (!IsClientInGame(i) || IsFakeClient(i))
         {
             continue;
@@ -302,6 +344,34 @@ public void OnPluginStart()
 }
 
 /**
+ * Called when the map starts. Ensures intermission tracking state is cleared
+ * even if the previous map ended abruptly via console changelevel.
+ */
+public void OnMapStart()
+{
+    g_PluginState.intermissionCalled = false;
+}
+
+/**
+ * Called when a client connects to the server. Caches the client's UserID
+ * for zero-overhead timer scheduling.
+ *
+ * @param client    Client index.
+ */
+public void OnClientConnected(int client)
+{
+    g_Player[client].userId = GetClientUserId(client);
+}
+
+/**
+ * Called when the map ends. Resets intermission tracking state.
+ */
+public void OnMapEnd()
+{
+    g_PluginState.intermissionCalled = false;
+}
+
+/**
  * Called when the plugin is unloaded. Cleans up active client retry timers
  * and resets global plugin state.
  */
@@ -313,14 +383,6 @@ public void OnPluginEnd()
     }
 
     g_PluginState.Reset();
-}
-
-/**
- * Called when the map ends. Resets intermission tracking state.
- */
-public void OnMapEnd()
-{
-    g_PluginState.intermissionCalled = false;
 }
 
 /**
@@ -557,18 +619,22 @@ public Action Command_AdminShowRules(int client, int args)
  */
 public Action Command_PlayerShowRules(int client, const char[] command, int argc)
 {
-    if (!g_PluginState.enabled || client <= 0 || !IsClientInGame(client) || argc < 1)
+    if (!g_PluginState.enabled || client <= 0 || !IsClientInGame(client) || IsFakeClient(client) || argc < 1)
     {
         return Plugin_Continue;
     }
 
     char text[32];
-    GetCmdArg(1, text, sizeof(text));
+    GetCmdArgString(text, sizeof(text));
+    StripQuotes(text);
     TrimString(text);
 
     if (StrEqual(text, "!rules", false) || StrEqual(text, "/rules", false))
     {
-        if (GetClientMenu(client) != MenuSource_None || g_Player[client].mandatoryActive || g_Player[client].retryTimer != null)
+        if (GetClientMenu(client) != MenuSource_None ||
+            g_Player[client].mandatoryActive ||
+            g_Player[client].retryTimer != null ||
+            g_Player[client].kickPending)
         {
             return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
         }
@@ -586,9 +652,10 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
 
 /**
  * Copies and sanitizes an untrusted client display name in a single pass,
- * preserving UTF-8 character boundaries on truncation and replacing ASCII
- * control characters (0x01-0x1F, 0x7F) with spaces to prevent chat color
- * spoofing and log injection.
+ * preserving UTF-8 character boundaries on truncation, replacing ASCII
+ * control characters (0x01-0x1F, 0x7F), and neutralizing UTF-8 Unicode
+ * bidirectional formatting overrides (U+202A-U+202E, U+2066-U+2069) with
+ * spaces to prevent chat color spoofing, text reversal, and log injection.
  *
  * @param src       Source display name.
  * @param dest      Sanitized output buffer.
@@ -610,11 +677,27 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
 
     for (int i = 0; dest[i] != '\0'; i++)
     {
-        char ch = dest[i];
+        int b0 = view_as<int>(dest[i]) & 0xFF;
 
-        if ((ch > '\0' && ch < '\x20') || ch == '\x7F')
+        if ((b0 > 0x00 && b0 < 0x20) || b0 == 0x7F)
         {
             dest[i] = ' ';
+            continue;
+        }
+
+        if (b0 == 0xE2 && dest[i + 1] != '\0' && dest[i + 2] != '\0')
+        {
+            int b1 = view_as<int>(dest[i + 1]) & 0xFF;
+            int b2 = view_as<int>(dest[i + 2]) & 0xFF;
+
+            if ((b1 == 0x80 && b2 >= 0xAA && b2 <= 0xAE) ||
+                (b1 == 0x81 && b2 >= 0xA6 && b2 <= 0xA9))
+            {
+                dest[i]     = ' ';
+                dest[i + 1] = ' ';
+                dest[i + 2] = ' ';
+                i += 2;
+            }
         }
     }
 }
@@ -680,46 +763,45 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
 void ShowRulesMenu(int client, bool voluntary = false)
 {
     char title[MAX_MENU_TEXT_LENGTH];
-    char question[MAX_MENU_TEXT_LENGTH];
-    char yes[MAX_MENU_TEXT_LENGTH];
-    char no[MAX_MENU_TEXT_LENGTH];
-    char close[MAX_MENU_TEXT_LENGTH];
     char phrase[16];
     char ruleLine[MAX_RULE_LINE_LENGTH];
 
     Panel panel = new Panel();
 
-    FormatEx(title,    sizeof(title),    "%T", "Rules menu title", client);
-    FormatEx(question, sizeof(question), "%T", "Agree Question",   client);
-    FormatEx(yes,      sizeof(yes),      "%T", "Yes Option",       client);
-    FormatEx(no,       sizeof(no),       "%T", "No Option",        client);
-    FormatEx(close,    sizeof(close),    "%T", "Close Option",     client);
-
+    FormatEx(title, sizeof(title), "%T", "Rules menu title", client);
     panel.SetTitle(title);
-    panel.DrawItem(" ", ITEMDRAW_SPACER | ITEMDRAW_RAWLINE);
 
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
         FormatEx(phrase, sizeof(phrase), "Rule Line %d", i);
         FormatEx(ruleLine, sizeof(ruleLine), "%T", phrase, client);
 
-        if (strlen(ruleLine) > 1)
+        if (ruleLine[0] != '\0' && ruleLine[1] != '\0')
         {
             panel.DrawText(ruleLine);
         }
     }
 
-    panel.DrawItem(" ", ITEMDRAW_SPACER | ITEMDRAW_RAWLINE);
-
     if (g_PluginState.showMenuOptions && !voluntary)
     {
+        char question[MAX_MENU_TEXT_LENGTH];
+        char yes[MAX_MENU_TEXT_LENGTH];
+        char no[MAX_MENU_TEXT_LENGTH];
+
+        FormatEx(question, sizeof(question), "%T", "Agree Question", client);
+        FormatEx(yes,      sizeof(yes),      "%T", "Yes Option",     client);
+        FormatEx(no,       sizeof(no),       "%T", "No Option",      client);
+
         panel.DrawText(question);
-        panel.DrawItem(" ", ITEMDRAW_SPACER | ITEMDRAW_RAWLINE);
+        panel.CurrentKey = 4;
         panel.DrawItem(yes);
         panel.DrawItem(no);
     }
     else
     {
+        char close[MAX_MENU_TEXT_LENGTH];
+        FormatEx(close, sizeof(close), "%T", "Close Option", client);
+        panel.CurrentKey = 4;
         panel.DrawItem(close);
     }
 
@@ -756,46 +838,37 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     {
         g_Player[param1].mandatoryActive = false;
 
-        if (param2 == 1)
+        if (!g_PluginState.showMenuOptions)
         {
-            if (g_PluginState.cookie != null)
+            return 0;
+        }
+
+        if (param2 == 4)
+        {
+            if (g_PluginState.cookie != null && AreClientCookiesCached(param1))
             {
                 g_PluginState.cookie.SetInt(param1, GetTime());
                 g_Player[param1].cookieExists = true;
             }
 
-            if (g_PluginState.showMenuOptions)
-            {
-                PrintToChat(param1, "[SM] %t", "Player agrees to rules");
-            }
+            PrintToChat(param1, "[SM] %t", "Player agrees to rules");
         }
-        else if (g_PluginState.showMenuOptions)
+        else if (param2 == 5)
         {
             char rawClientName[MAX_NAME_LENGTH];
             char safeClientName[MAX_NAME_LENGTH];
             GetClientName(param1, rawClientName, sizeof(rawClientName));
             SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
 
-            PrintToChatAll("[SM] %s %t", safeClientName, "Player disagreed public");
-            CreateTimer(0.5, Timer_KickPlayer, GetClientUserId(param1), TIMER_FLAG_NO_MAPCHANGE);
-        }
-        else if (!g_PluginState.intermissionCalled)
-        {
-            g_Player[param1].displayCount++;
-
-            if (g_Player[param1].displayCount >= g_PluginState.displayAttempts)
+            for (int i = 1; i <= MaxClients; i++)
             {
-                g_Player[param1].ClearRetryTimerRef();
-
-                if (g_PluginState.displayFailureKick)
+                if (IsClientInGame(i) && !IsFakeClient(i))
                 {
-                    CreateTimer(0.5, Timer_KickPlayer, GetClientUserId(param1), TIMER_FLAG_NO_MAPCHANGE);
+                    PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
                 }
             }
-            else
-            {
-                g_Player[param1].StartRetryTimer(false);
-            }
+
+            g_Player[param1].ScheduleKick();
         }
     }
     else if (action == MenuAction_Cancel)
@@ -813,7 +886,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 if (!g_PluginState.intermissionCalled && g_PluginState.showMenuOptions)
                 {
                     g_Player[param1].displayCount = 0;
-                    CreateTimer(0.5, Timer_KickPlayer, GetClientUserId(param1), TIMER_FLAG_NO_MAPCHANGE);
+                    g_Player[param1].ScheduleKick();
                 }
             }
             case MenuCancel_Exit, MenuCancel_ExitBack, MenuCancel_NoDisplay, MenuCancel_Interrupted:
@@ -828,7 +901,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                         if (g_PluginState.displayFailureKick)
                         {
-                            CreateTimer(0.5, Timer_KickPlayer, GetClientUserId(param1), TIMER_FLAG_NO_MAPCHANGE);
+                            g_Player[param1].ScheduleKick();
                         }
                     }
                     else
@@ -844,8 +917,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 }
 
 /**
- * Repeating timer callback that polls until a client is on a playable team
- * with no competing menus open, then displays the rules panel.
+ * Repeating timer callback that polls until a client has selected a team
+ * (including Spectator) with no competing menus open, then displays the
+ * rules panel.
  *
  * @param timer     Repeating timer handle.
  * @param userid    Target client UserID.
@@ -866,9 +940,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    bool isWaitingForTeam = (GetClientTeam(client) == 0 || IsClientObserver(client));
-
-    if (!isWaitingForTeam && GetClientMenu(client) == MenuSource_None)
+    if (GetClientTeam(client) != 0 && GetClientMenu(client) == MenuSource_None)
     {
         g_Player[client].ClearRetryTimerRef();
         ShowRulesMenu(client, false);
@@ -883,7 +955,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
 
         if (g_PluginState.displayFailureKick)
         {
-            CreateTimer(0.5, Timer_KickPlayer, userid, TIMER_FLAG_NO_MAPCHANGE);
+            g_Player[client].ScheduleKick();
         }
 
         return Plugin_Stop;
@@ -892,32 +964,36 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     return Plugin_Continue;
 }
 
-
 /**
  * Delayed timer callback that kicks a client who declined, timed out on, or
  * blocked the mandatory rules menu.
  *
  * @param timer     One-shot timer handle.
  * @param userid    Target client UserID.
- * @return          Plugin_Handled.
+ * @return          Plugin_Stop.
  */
 public Action Timer_KickPlayer(Handle timer, int userid)
 {
     int client = GetClientOfUserId(userid);
 
-    if (client > 0 && IsClientInGame(client))
+    if (client > 0)
     {
-        char rawClientName[MAX_NAME_LENGTH];
-        char safeClientName[MAX_NAME_LENGTH];
-        GetClientName(client, rawClientName, sizeof(rawClientName));
-        SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+        g_Player[client].kickPending = false;
 
-        LogAction(0, client, "Kicked \"%L\" (rules agreement declined or timed out)", client);
-        KickClient(client, "%t", "Player disagrees to rules");
-        LogMessage("%t %s", "Log kick message", safeClientName);
+        if (IsClientInGame(client))
+        {
+            char rawClientName[MAX_NAME_LENGTH];
+            char safeClientName[MAX_NAME_LENGTH];
+            GetClientName(client, rawClientName, sizeof(rawClientName));
+            SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+
+            LogAction(0, client, "Kicked \"%L\" (rules agreement declined or timed out)", client);
+            KickClient(client, "%t", "Player disagrees to rules");
+            LogMessage("%t %s", "Log kick message", safeClientName);
+        }
     }
 
-    return Plugin_Handled;
+    return Plugin_Stop;
 }
 
 /**
