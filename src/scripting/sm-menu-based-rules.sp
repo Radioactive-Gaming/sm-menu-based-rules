@@ -1158,28 +1158,28 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
     prof.Start();
 #endif
 
-    int copiedLen = strcopy(dest, maxlen, src);
+    char work[MAX_NAME_LENGTH];
+    int workCap = (maxlen < sizeof(work)) ? maxlen : sizeof(work);
+    int copiedLen = strcopy(work, workCap, src);
 
-    if (copiedLen >= maxlen - 1)
+    if (copiedLen >= workCap - 1)
     {
-        TrimIncompleteUtf8(dest, 0, maxlen - 1);
+        TrimIncompleteUtf8(work, 0, workCap - 1);
     }
 
-    int firstNonSpace = -1;
-    int lastNonSpace = -1;
+    int writeIdx = 0;
+    int lastNonSpaceEnd = 0;
+    bool seenNonSpace = false;
 
-    for (int i = 0; dest[i] != '\0'; i++)
+    for (int i = 0; work[i] != '\0'; i++)
     {
-        int b0 = dest[i] & 0xFF;
+        int b0 = work[i] & 0xFF;
 
         if (b0 == 0x22)
         {
-            dest[i] = '\'';
-            if (firstNonSpace == -1)
-            {
-                firstNonSpace = i;
-            }
-            lastNonSpace = i;
+            dest[writeIdx++] = '\'';
+            seenNonSpace = true;
+            lastNonSpaceEnd = writeIdx;
             continue;
         }
 
@@ -1192,32 +1192,37 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
             b0 == 0xC1 ||
             b0 >= 0xF5)
         {
-            dest[i] = ' ';
+            if (seenNonSpace)
+            {
+                dest[writeIdx++] = ' ';
+            }
             continue;
         }
 
         if (b0 >= 0xC2 && b0 <= 0xDF)
         {
-            if ((dest[i + 1] & 0xC0) == 0x80)
+            if ((work[i + 1] & 0xC0) == 0x80)
             {
-                if (firstNonSpace == -1)
-                {
-                    firstNonSpace = i;
-                }
-                lastNonSpace = i + 1;
+                dest[writeIdx++] = work[i];
+                dest[writeIdx++] = work[i + 1];
+                seenNonSpace = true;
+                lastNonSpaceEnd = writeIdx;
                 i += 1;
                 continue;
             }
-            dest[i] = ' ';
+            if (seenNonSpace)
+            {
+                dest[writeIdx++] = ' ';
+            }
             continue;
         }
 
         if (b0 >= 0xE0 && b0 <= 0xEF)
         {
-            if ((dest[i + 1] & 0xC0) == 0x80 && (dest[i + 2] & 0xC0) == 0x80)
+            if ((work[i + 1] & 0xC0) == 0x80 && (work[i + 2] & 0xC0) == 0x80)
             {
-                int b1 = dest[i + 1] & 0xFF;
-                int b2 = dest[i + 2] & 0xFF;
+                int b1 = work[i + 1] & 0xFF;
+                int b2 = work[i + 2] & 0xFF;
 
                 if ((b0 == 0xE1 && b1 == 0xA0 && b2 == 0x8E) ||
                     (b0 == 0xE2 && ((b1 == 0x80 && ((b2 >= 0x8B && b2 <= 0x8F) || (b2 >= 0xAA && b2 <= 0xAE))) ||
@@ -1227,54 +1232,66 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                     (b0 == 0xEF && ((b1 == 0xBB && b2 == 0xBF) ||
                                     (b1 == 0xBE && b2 == 0xA0))))
                 {
-                    dest[i]     = ' ';
-                    dest[i + 1] = ' ';
-                    dest[i + 2] = ' ';
+                    if (seenNonSpace)
+                    {
+                        dest[writeIdx++] = ' ';
+                        dest[writeIdx++] = ' ';
+                        dest[writeIdx++] = ' ';
+                    }
                     i += 2;
                     continue;
                 }
 
-                if (firstNonSpace == -1)
-                {
-                    firstNonSpace = i;
-                }
-                lastNonSpace = i + 2;
+                dest[writeIdx++] = work[i];
+                dest[writeIdx++] = work[i + 1];
+                dest[writeIdx++] = work[i + 2];
+                seenNonSpace = true;
+                lastNonSpaceEnd = writeIdx;
                 i += 2;
                 continue;
             }
-            dest[i] = ' ';
+            if (seenNonSpace)
+            {
+                dest[writeIdx++] = ' ';
+            }
             continue;
         }
 
         if (b0 >= 0xF0 && b0 <= 0xF4)
         {
-            if ((dest[i + 1] & 0xC0) == 0x80 &&
-                (dest[i + 2] & 0xC0) == 0x80 &&
-                (dest[i + 3] & 0xC0) == 0x80)
+            if ((work[i + 1] & 0xC0) == 0x80 &&
+                (work[i + 2] & 0xC0) == 0x80 &&
+                (work[i + 3] & 0xC0) == 0x80)
             {
-                if (firstNonSpace == -1)
-                {
-                    firstNonSpace = i;
-                }
-                lastNonSpace = i + 3;
+                dest[writeIdx++] = work[i];
+                dest[writeIdx++] = work[i + 1];
+                dest[writeIdx++] = work[i + 2];
+                dest[writeIdx++] = work[i + 3];
+                seenNonSpace = true;
+                lastNonSpaceEnd = writeIdx;
                 i += 3;
                 continue;
             }
-            dest[i] = ' ';
+            if (seenNonSpace)
+            {
+                dest[writeIdx++] = ' ';
+            }
             continue;
         }
 
-        if (dest[i] != ' ')
+        if (work[i] != ' ')
         {
-            if (firstNonSpace == -1)
-            {
-                firstNonSpace = i;
-            }
-            lastNonSpace = i;
+            dest[writeIdx++] = work[i];
+            seenNonSpace = true;
+            lastNonSpaceEnd = writeIdx;
+        }
+        else if (seenNonSpace)
+        {
+            dest[writeIdx++] = ' ';
         }
     }
 
-    if (firstNonSpace == -1)
+    if (!seenNonSpace)
     {
         strcopy(dest, maxlen, "Unnamed");
 #if BENCHMARK_PLUGIN
@@ -1285,11 +1302,7 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
         return;
     }
 
-    dest[lastNonSpace + 1] = '\0';
-    if (firstNonSpace > 0)
-    {
-        strcopy(dest, maxlen, dest[firstNonSpace]);
-    }
+    dest[lastNonSpaceEnd] = '\0';
 
 #if BENCHMARK_PLUGIN
     prof.Stop();
