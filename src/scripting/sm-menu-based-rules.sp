@@ -47,7 +47,6 @@
 
 #define MAX_RULE_LINES       10
 #define MAX_RULE_LINE_LENGTH 512
-#define MAX_MENU_TEXT_LENGTH 128
 #define PLUGIN_AUTHORS       "XARiUS, X8ETr1x, TheOGCaptainUndies"
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
