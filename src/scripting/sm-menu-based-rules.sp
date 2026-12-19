@@ -19,7 +19,7 @@
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
-#define PLUGIN_VERSION       "2.3.1"
+#define PLUGIN_VERSION       "2.3.2"
 
 /* ============================================================================
  * Data Structures
@@ -145,6 +145,28 @@ enum struct PluginState
 
         PluginState def;
         this = def;
+    }
+
+    /**
+     * Converts an expiration duration in hours to seconds while clamping
+     * against 32-bit signed cell overflow.
+     *
+     * @param hours  Expiration window in hours (0 = never expires).
+     */
+    void SetExpirationHours(int hours)
+    {
+        if (hours <= 0)
+        {
+            this.expiration = 0;
+        }
+        else if (hours >= 596523)
+        {
+            this.expiration = 2147482800;
+        }
+        else
+        {
+            this.expiration = hours * 3600;
+        }
     }
 }
 
@@ -294,7 +316,7 @@ public void OnPluginStart()
     g_PluginState.displayAttempts    = g_cvDisplayAttempts.IntValue;
     g_PluginState.displayFailureKick = g_cvDisplayFailureKick.BoolValue;
     g_PluginState.showMenuOptions    = g_cvShowMenuOptions.BoolValue;
-    g_PluginState.expiration         = g_cvExpiration.IntValue * 3600;
+    g_PluginState.SetExpirationHours(g_cvExpiration.IntValue);
 
     /* Hook live ConVar changes */
     g_cvEnabled.AddChangeHook(OnConVarChanged);
@@ -503,7 +525,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     }
     else if (convar == g_cvExpiration)
     {
-        g_PluginState.expiration = convar.IntValue * 3600;
+        g_PluginState.SetExpirationHours(convar.IntValue);
     }
     else if (convar == g_cvEnabled)
     {
