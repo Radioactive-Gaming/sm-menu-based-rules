@@ -19,7 +19,7 @@
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
-#define PLUGIN_VERSION       "2.2.2"
+#define PLUGIN_VERSION       "2.3.0"
 
 /* ============================================================================
  * Data Structures
@@ -793,6 +793,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         FormatEx(no,       sizeof(no),       "%T", "No Option",      client);
 
         panel.DrawText(question);
+        panel.CurrentKey = 4;
         panel.DrawItem(yes);
         panel.DrawItem(no);
     }
@@ -800,6 +801,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         char close[MAX_MENU_TEXT_LENGTH];
         FormatEx(close, sizeof(close), "%T", "Close Option", client);
+        panel.CurrentKey = 4;
         panel.DrawItem(close);
     }
 
@@ -841,7 +843,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             return 0;
         }
 
-        if (param2 == 1)
+        if (param2 == 4)
         {
             if (g_PluginState.cookie != null && AreClientCookiesCached(param1))
             {
@@ -851,7 +853,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
             PrintToChat(param1, "[SM] %t", "Player agrees to rules");
         }
-        else
+        else if (param2 == 5)
         {
             char rawClientName[MAX_NAME_LENGTH];
             char safeClientName[MAX_NAME_LENGTH];
