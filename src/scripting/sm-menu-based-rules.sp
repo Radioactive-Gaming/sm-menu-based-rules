@@ -44,13 +44,6 @@
 #include <sourcemod>
 #include <clientprefs>
 
-/** Set to 1 on development builds to benchmark hot paths with SourceMod Profiler; keep 0 for production. */
-#define BENCHMARK_PLUGIN      0
-
-#if BENCHMARK_PLUGIN
-#include <profiler>
-#endif
-
 #define MAX_RULE_LINES        10
 #define MAX_RULE_LINE_LENGTH  256
 /** Safe text budget inside Source engine's ~512-byte ShowMenu usermessage limit,
@@ -1212,22 +1205,12 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         return Plugin_Continue;
     }
 
-#if BENCHMARK_PLUGIN
-    Profiler prof = new Profiler();
-    prof.Start();
-#endif
-
     /* Fast-path reject messages too short (< 6 chars) or too long (>= buffer capacity)
      * before invoking StripQuotes/TrimString on every chat line. */
     char text[16];
     int len = GetCmdArgString(text, sizeof(text));
     if (len < 6 || len >= sizeof(text) - 1)
     {
-#if BENCHMARK_PLUGIN
-        prof.Stop();
-        LogMessage("[BENCHMARK] Command_PlayerShowRules (fast-reject): %f sec", prof.Time);
-        delete prof;
-#endif
         return Plugin_Continue;
     }
 
@@ -1242,11 +1225,6 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
 
     if (text[firstIdx] != '!' && text[firstIdx] != '/')
     {
-#if BENCHMARK_PLUGIN
-        prof.Stop();
-        LogMessage("[BENCHMARK] Command_PlayerShowRules (prefix-reject): %f sec", prof.Time);
-        delete prof;
-#endif
         return Plugin_Continue;
     }
 
@@ -1254,11 +1232,6 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
     len = TrimString(text);
     if (len != 6 || (text[0] != '!' && text[0] != '/'))
     {
-#if BENCHMARK_PLUGIN
-        prof.Stop();
-        LogMessage("[BENCHMARK] Command_PlayerShowRules (non-match): %f sec", prof.Time);
-        delete prof;
-#endif
         return Plugin_Continue;
     }
 
@@ -1269,28 +1242,13 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
             g_Player[client].kickPending ||
             GetClientMenu(client) != MenuSource_None)
         {
-#if BENCHMARK_PLUGIN
-            prof.Stop();
-            LogMessage("[BENCHMARK] Command_PlayerShowRules (blocked): %f sec", prof.Time);
-            delete prof;
-#endif
             return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
         }
 
         ShowRulesMenu(client, true);
-#if BENCHMARK_PLUGIN
-        prof.Stop();
-        LogMessage("[BENCHMARK] Command_PlayerShowRules (matched): %f sec", prof.Time);
-        delete prof;
-#endif
         return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
     }
 
-#if BENCHMARK_PLUGIN
-    prof.Stop();
-    LogMessage("[BENCHMARK] Command_PlayerShowRules (fallthrough): %f sec", prof.Time);
-    delete prof;
-#endif
     return Plugin_Continue;
 }
 
@@ -1342,11 +1300,6 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
     {
         return;
     }
-
-#if BENCHMARK_PLUGIN
-    Profiler prof = new Profiler();
-    prof.Start();
-#endif
 
     char work[MAX_NAME_LENGTH];
     int workCap = (maxlen < sizeof(work)) ? maxlen : sizeof(work);
@@ -1510,21 +1463,10 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
     if (!seenNonSpace)
     {
         strcopy(dest, maxlen, "Unnamed");
-#if BENCHMARK_PLUGIN
-        prof.Stop();
-        LogMessage("[BENCHMARK] SanitizeClientName (empty): %f sec", prof.Time);
-        delete prof;
-#endif
         return;
     }
 
     dest[lastNonSpaceEnd] = '\0';
-
-#if BENCHMARK_PLUGIN
-    prof.Stop();
-    LogMessage("[BENCHMARK] SanitizeClientName: %f sec", prof.Time);
-    delete prof;
-#endif
 }
 
 /**
@@ -1621,11 +1563,6 @@ void ShowRulesMenu(int client, bool voluntary = false)
         }
         return;
     }
-
-#if BENCHMARK_PLUGIN
-    Profiler prof = new Profiler();
-    prof.Start();
-#endif
 
     char textBuffer[MAX_RULE_LINE_LENGTH];
     char safeClientName[MAX_NAME_LENGTH];
@@ -1788,12 +1725,6 @@ void ShowRulesMenu(int client, bool voluntary = false)
             g_Player[client].forceOptions = false;
         }
     }
-
-#if BENCHMARK_PLUGIN
-    prof.Stop();
-    LogMessage("[BENCHMARK] ShowRulesMenu (client %d): %f sec", client, prof.Time);
-    delete prof;
-#endif
 }
 
 /**
