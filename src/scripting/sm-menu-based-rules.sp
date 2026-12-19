@@ -113,6 +113,10 @@ enum struct Player
         {
             this.retryTimer = CreateTimer(3.0, Timer_CheckForMenu, this.userId, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
         }
+        else
+        {
+            this.forceOptions = false;
+        }
     }
 
     /**
@@ -1081,9 +1085,16 @@ void ShowRulesMenu(int client, bool voluntary = false)
             g_Player[client].mandatoryActive = true;
         }
     }
-    else if (!voluntary && !g_PluginState.intermissionCalled)
+    else if (!voluntary)
     {
-        g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
+        if (!g_PluginState.intermissionCalled)
+        {
+            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
+        }
+        else
+        {
+            g_Player[client].forceOptions = false;
+        }
     }
 }
 
