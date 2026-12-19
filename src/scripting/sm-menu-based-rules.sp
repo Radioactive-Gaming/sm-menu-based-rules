@@ -920,15 +920,18 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     continue;
                 }
 
-                bool isBypassAdmin = CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true);
-                if (!isBypassAdmin)
-                {
-                    continue;
-                }
-
                 if (!g_PluginState.showToAdmins)
                 {
-                    if (!g_Player[i].forceOptions)
+                    /* Evaluate cheap Pawn state guards before invoking CheckCommandAccess()
+                     * so unaffected or admin-forced players avoid C++ permission lookups. */
+                    if (g_Player[i].forceOptions ||
+                        (!g_Player[i].mandatoryActive && g_Player[i].retryTimer == null &&
+                         !g_Player[i].kickPending && !g_Player[i].joinRulesEvaluated))
+                    {
+                        continue;
+                    }
+
+                    if (CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
                     {
                         bool wasActive = g_Player[i].mandatoryActive;
                         delete g_Player[i].retryTimer;
@@ -950,8 +953,13 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 }
                 else if (!g_Player[i].kickPending && !g_Player[i].mandatoryActive && g_Player[i].retryTimer == null)
                 {
-                    g_Player[i].joinRulesEvaluated = false;
-                    EvaluateClientJoinRules(i);
+                    /* Only check admin bypass access when the player is eligible for a fresh
+                     * join-rules evaluation, avoiding redundant C++ native calls. */
+                    if (CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+                    {
+                        g_Player[i].joinRulesEvaluated = false;
+                        EvaluateClientJoinRules(i);
+                    }
                 }
             }
         }
