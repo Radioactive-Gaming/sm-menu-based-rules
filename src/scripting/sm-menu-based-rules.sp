@@ -1,6 +1,4 @@
 /**
- * Menu Based Rules
- *
  *                                      :---.
  *                                    :---------
  *                                 :-----:  .------.
@@ -28,6 +26,8 @@
  *                                  .-----------:
  *                                     .-----:
  *
+ * Menu Based Rules
+
  * Displays a configurable rules menu panel to clients automatically upon
  * joining a server or on demand via chat/admin commands, persisting agreement
  * timestamps via ClientPrefs cookies.
