@@ -807,6 +807,11 @@ public Action Command_AdminShowRules(int client, int args)
             continue;
         }
 
+        if (g_Player[target].userId <= 0)
+        {
+            g_Player[target].userId = GetClientUserId(target);
+        }
+
         if (g_Player[target].adminChecked && g_Player[target].cookiesCached)
         {
             g_Player[target].joinRulesEvaluated = true;
