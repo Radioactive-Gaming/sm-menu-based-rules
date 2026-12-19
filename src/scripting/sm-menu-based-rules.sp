@@ -685,6 +685,22 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 {
                     delete g_Player[i].retryTimer;
                     g_Player[i].displayCount = 0;
+                    g_Player[i].joinRulesEvaluated = false;
+                }
+            }
+        }
+        else if (g_PluginState.enabled && !g_PluginState.lateLoaded)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!IsClientInGame(i) || IsFakeClient(i))
+                {
+                    continue;
+                }
+
+                if (g_Player[i].adminChecked && g_Player[i].cookiesCached)
+                {
+                    EvaluateClientJoinRules(i);
                 }
             }
         }
