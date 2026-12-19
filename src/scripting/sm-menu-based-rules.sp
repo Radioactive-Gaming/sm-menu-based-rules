@@ -466,6 +466,7 @@ public void OnMapStart()
     {
         g_Player[i].ClearRetryTimerRef();
         g_Player[i].mandatoryActive = false;
+        g_Player[i].panelHasOptions = false;
         g_Player[i].forceOptions = false;
         g_Player[i].kickPending = false;
     }
@@ -531,6 +532,7 @@ public void OnMapEnd()
     {
         g_Player[i].ClearRetryTimerRef();
         g_Player[i].mandatoryActive = false;
+        g_Player[i].panelHasOptions = false;
         g_Player[i].forceOptions = false;
         g_Player[i].kickPending = false;
     }
@@ -558,7 +560,7 @@ public void OnPluginEnd()
  */
 public void OnClientPostAdminCheck(int client)
 {
-    if (!IsClientAuthorized(client) || IsFakeClient(client))
+    if (IsFakeClient(client))
     {
         return;
     }
