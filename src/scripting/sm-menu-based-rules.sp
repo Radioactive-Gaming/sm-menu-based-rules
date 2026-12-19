@@ -609,7 +609,7 @@ public Action Command_AdminShowRules(int client, int args)
             continue;
         }
 
-        if (GetClientMenu(target) == MenuSource_None)
+        if (!g_PluginState.intermissionCalled && GetClientTeam(target) != 0 && GetClientMenu(target) == MenuSource_None)
         {
             delete g_Player[target].retryTimer;
             g_Player[target].displayCount = 0;
