@@ -980,11 +980,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         {
             if (param2 == 4)
             {
+                delete g_Player[param1].retryTimer;
+                g_Player[param1].displayCount = 0;
                 return 0;
             }
         }
         else if (param2 == 4)
         {
+            delete g_Player[param1].retryTimer;
+            g_Player[param1].displayCount = 0;
+
             int now = GetTime();
             g_Player[param1].agreedTimestamp = now;
 
@@ -998,6 +1003,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         }
         else if (param2 == 5)
         {
+            delete g_Player[param1].retryTimer;
+            g_Player[param1].displayCount = 0;
+
             char safeClientName[MAX_NAME_LENGTH];
             bool nameSanitized = false;
 
@@ -1052,9 +1060,11 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Timeout:
             {
+                delete g_Player[param1].retryTimer;
+                g_Player[param1].displayCount = 0;
+
                 if (!g_PluginState.intermissionCalled && g_PluginState.showMenuOptions)
                 {
-                    g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
                 }
             }
