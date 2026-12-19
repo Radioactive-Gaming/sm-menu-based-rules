@@ -1273,7 +1273,8 @@ public Action Timer_KickPlayer(Handle timer, int userid)
  */
 void EvaluateClientJoinRules(int client)
 {
-    if (g_Player[client].joinRulesEvaluated ||
+    if (g_PluginState.lateLoaded ||
+        g_Player[client].joinRulesEvaluated ||
         !g_PluginState.enabled ||
         !g_PluginState.showOnJoin ||
         !IsClientConnected(client) ||
