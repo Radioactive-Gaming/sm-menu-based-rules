@@ -1026,8 +1026,10 @@ public Action Command_AdminShowRules(int client, int args)
 
         if (GetClientTeam(target) != 0 && GetClientMenu(target) == MenuSource_None)
         {
-            delete g_Player[target].retryTimer;
-            g_Player[target].displayCount = 0;
+            /* Arm the retry timer before ShowRulesMenu() so that if panel.Send()
+             * fails synchronously, the existing repeating timer tracks remaining
+             * attempts without allocating a replacement timer handle. */
+            g_Player[target].StartRetryTimer(true);
             ShowRulesMenu(target, false);
         }
         else
@@ -1585,7 +1587,13 @@ void ShowRulesMenu(int client, bool voluntary = false)
     if (sent)
     {
         g_Player[client].panelHasOptions = hasOptions;
-        if (!voluntary)
+        if (voluntary)
+        {
+            /* Clear any stale forced-options flag if a voluntary panel was dispatched
+             * so future state transitions cannot inherit an orphaned admin override. */
+            g_Player[client].forceOptions = false;
+        }
+        else
         {
             g_Player[client].mandatoryActive = true;
         }
@@ -1841,9 +1849,12 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
 
     if (GetClientTeam(client) != 0 && GetClientMenu(client) == MenuSource_None)
     {
-        g_Player[client].ClearRetryTimerRef(false);
+        /* Keep retryTimer intact during ShowRulesMenu() so a synchronous panel.Send()
+         * failure reuses this TIMER_REPEAT handle instead of spawning a new timer.
+         * If ShowRulesMenu() exhausts displayAttempts and clears retryTimer, returning
+         * Plugin_Stop cleanly terminates this repeating timer. */
         ShowRulesMenu(client, false);
-        return Plugin_Stop;
+        return (g_Player[client].retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
     }
 
     g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[client].forceOptions, false);
