@@ -880,12 +880,13 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
         {
             for (int i = 1; i <= MaxClients; i++)
             {
-                if (!IsClientInGame(i) || IsFakeClient(i))
+                if (!IsClientInGame(i) || IsFakeClient(i) || g_Player[i].kickPending)
                 {
                     continue;
                 }
 
-                if (g_Player[i].adminChecked && g_Player[i].cookiesCached)
+                if (g_Player[i].adminChecked && g_Player[i].cookiesCached &&
+                    !g_Player[i].mandatoryActive && g_Player[i].retryTimer == null)
                 {
                     EvaluateClientJoinRules(i);
                 }
