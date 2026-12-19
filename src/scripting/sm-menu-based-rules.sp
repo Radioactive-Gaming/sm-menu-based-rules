@@ -630,6 +630,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     }
     else if (convar == g_cvEnabled)
     {
+        bool wasEnabled = g_PluginState.enabled;
         g_PluginState.enabled = convar.BoolValue;
         LogMessage("[INFO] Plugin %s.", g_PluginState.enabled ? "enabled" : "disabled");
 
@@ -642,6 +643,21 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 g_Player[i].mandatoryActive = false;
                 g_Player[i].forceOptions = false;
                 g_Player[i].kickPending = false;
+            }
+        }
+        else if (!wasEnabled && !g_PluginState.lateLoaded)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!IsClientInGame(i) || IsFakeClient(i))
+                {
+                    continue;
+                }
+
+                if (g_Player[i].adminChecked && g_Player[i].cookiesCached)
+                {
+                    EvaluateClientJoinRules(i);
+                }
             }
         }
     }
