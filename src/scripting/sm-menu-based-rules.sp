@@ -678,6 +678,8 @@ public Action Command_AdminShowRules(int client, int args)
             continue;
         }
 
+        g_Player[target].joinRulesEvaluated = true;
+
         if (!g_PluginState.intermissionCalled && GetClientTeam(target) != 0 && GetClientMenu(target) == MenuSource_None)
         {
             delete g_Player[target].retryTimer;
