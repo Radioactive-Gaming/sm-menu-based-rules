@@ -1,23 +1,24 @@
 # Menu Based Rules (`sm-menu-based-rules`)
 
-*Originally created by [XARiUS](https://forums.alliedmods.net/showthread.php?t=72788).*
+*Originally created by [XARiUS](https://alliedmods.net).*
 
 A SourceMod plugin that displays a configurable rules menu panel to players automatically upon joining a server or on demand via chat and admin commands, persisting agreement timestamps via ClientPrefs cookies.
 
 ## Features
-* **Automatic Rules Display on Join:** Automatically prompts new or returning players with the server rules panel once they pass admin checks, load ClientPrefs cookies, and join a playable team.
+* **Automatic Rules Display on Join:** Automatically prompts new or returning players with the server rules panel once they pass admin checks, load ClientPrefs cookies, and select a team (including Spectator).
+* **Weapon-Safe Panel Key Bindings (`4` & `5`):** Places `Yes` (`4`) and `No` (`5`) -- or `Close` (`4`) in read-only/close-only mode -- on keys `4` and `5` so players switching weapons with number keys `1`-`3` cannot accidentally dismiss or decline the rules.
 * **ClientPrefs Cookie Expiration:** Persists rule acceptance timestamps (`showrules` cookie) so returning players are not prompted again until `sm_showrules_expiration` hours have elapsed (or never, when set to `0`).
-* **Agree / Disagree or Read-Only Modes:** Display interactive `Yes` / `No` agreement choices (`sm_showrules_showmenuoptions 1`) that kick dissenting or timed-out players, or a single `Close` acknowledgment button (`sm_showrules_showmenuoptions 0`).
+* **Agree / Disagree or Read-Only Modes:** Display interactive `4. Yes` / `5. No` agreement choices (`sm_showrules_showmenuoptions 1`) that kick dissenting or timed-out players, or a single `4. Close` informational button (`sm_showrules_showmenuoptions 0`).
 * **On-Demand Chat & Admin Commands:** Players can review the rules anytime with `!rules` or `/rules`, and admins can force the mandatory rules prompt onto specific players or target groups via `sm_showrules`.
-* **Smart Menu Queueing & Retry Limits:** Waits cleanly when a player is on the team-selection screen or viewing another menu, retrying every 3 seconds up to `sm_showrules_displayattempts` before optionally kicking evasive clients (`sm_showrules_displayfailurekick`).
+* **Smart Menu Queueing & Retry Limits:** Waits cleanly when a player is still on the unassigned team-selection screen or viewing another menu, retrying every 3 seconds up to `sm_showrules_displayattempts` before optionally kicking evasive clients (`sm_showrules_displayfailurekick`).
 * **Admin Bypass & Override Support:** Exempts admins (`ADMFLAG_GENERIC` or custom `sm_showrules_bypass` override) from automatic join prompts unless `sm_showrules_showtoadmins` is enabled.
-* **Audit Logging & Input Hardening:** Emits SourceMod `LogAction()` entries for forced prompts and compliance kicks, validates cookie timestamps against corruption or clock skew, and strips ASCII control characters from player names before broadcasting or logging.
+* **Audit Logging & Input Hardening:** Emits SourceMod `LogAction()` entries for forced prompts and compliance kicks, deduplicates kick timers, validates cookie timestamps against corruption or clock skew, and strips ASCII control characters and Unicode bidirectional formatting overrides from player names before broadcasting or logging.
 
 ---
 
 ## Requirements
 * **Game:** Team Fortress 2 (or compatible Source engine game)
-* **SourceMod:** 1.12 or newer (with the `clientprefs` extension enabled)
+* **SourceMod:** 1.12 or newer (64-bit compliant, with the `clientprefs` extension enabled)
 
 ---
 
@@ -35,15 +36,15 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
 
 | ConVar | Default | Range / Values | Description |
 | :--- | :--- | :--- | :--- |
-| `sm_showrules_version` | `2.2.2` | Read-only | Displays the running version of Menu Based Rules. |
+| `sm_showrules_version` | `2.3.0` | Read-only | Displays the running version of Menu Based Rules. |
 | `sm_showrules_enabled` | `1` | `0` or `1` | Enables or disables the plugin (`1` = Enabled, `0` = Disabled). |
-| `sm_showrules_menutime` | `120` | `>= 1` | Time in seconds to display the rules menu before it times out and kicks the client. |
+| `sm_showrules_menutime` | `120` | `1` to `3600` | Time in seconds to display the rules menu before it times out and kicks the client. |
 | `sm_showrules_showonjoin` | `1` | `0` or `1` | Displays the rules menu automatically when clients join the server (`1` = Yes, `0` = No). |
 | `sm_showrules_showtoadmins` | `0` | `0` or `1` | Displays the rules menu on join to admins (`1` = Yes, `0` = No). |
-| `sm_showrules_displayattempts` | `20` | `>= 1` | Maximum number of 3-second retry attempts to display the rules menu before giving up. |
+| `sm_showrules_displayattempts` | `20` | `1` to `200` | Maximum number of 3-second retry attempts to display the rules menu before giving up. |
 | `sm_showrules_displayfailurekick` | `1` | `0` or `1` | Kicks the client if the rules menu cannot be displayed within `sm_showrules_displayattempts` (`1` = Yes, `0` = No). |
-| `sm_showrules_showmenuoptions` | `1` | `0` or `1` | Shows `Yes`/`No` agreement options instead of a single `Close` option (`1` = Agree/Disagree, `0` = Close only). |
-| `sm_showrules_expiration` | `24` | `>= 0` | Hours before a previous rules agreement expires (`0` = Never expires). |
+| `sm_showrules_showmenuoptions` | `1` | `0` or `1` | Shows `4. Yes` / `5. No` agreement options instead of a single `4. Close` option (`1` = Agree/Disagree, `0` = Close only). |
+| `sm_showrules_expiration` | `24` | `0` to `87600` | Hours before a previous rules agreement expires (`0` = Never expires, max `87600` hours / 10 years). |
 
 ---
 
@@ -59,7 +60,7 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
 
 | Trigger | Access | Description |
 | :--- | :--- | :--- |
-| `!rules` / `/rules` | All players | Opens the server rules panel in voluntary read-only mode (unless a mandatory prompt is active). |
+| `!rules` / `/rules` | All players | Opens the server rules panel in voluntary read-only mode (`4. Close`) unless a mandatory prompt or pending kick is active. |
 
 ### Admin Overrides
 
@@ -93,8 +94,8 @@ Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 1
 ---
 
 ## Compiling from Source
-1. Copy `scripting/sm-menu-based-rules.sp` into your SourceMod `addons/sourcemod/scripting/` folder.
-2. Run the SourcePawn compiler:
+1. Copy `addons/sourcemod/scripting/sm-menu-based-rules.sp` into your SourceMod `addons/sourcemod/scripting/` folder.
+2. Run the 64-bit SourcePawn compiler:
    ```bash
    ./spcomp64 sm-menu-based-rules.sp -o../plugins/sm-menu-based-rules.smx
    ```
@@ -114,7 +115,8 @@ Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 1
 
 | Test Case | Steps | Expected Result |
 | :--- | :--- | :--- |
-| **New Player Agreement (`Yes`)** | Connect as a non-admin player with no `showrules` cookie, join a team, and select **Yes**. | Acceptance message displays in chat and the current Unix timestamp is saved to the `showrules` cookie. |
+| **New Player Agreement (`4. Yes`)** | Connect as a non-admin player with no `showrules` cookie, join a team (or Spectator), and press **4** (**Yes**). | Acceptance message displays in chat and the current Unix timestamp is saved to the `showrules` cookie. |
+| **Weapon-Switch Key Guard (`1`-`3`)** | Press number keys **1**, **2**, or **3** while the mandatory rules menu is displayed. | Keys `1`-`3` do not trigger agreement, disagreement, or panel dismissal. |
 | **Returning Player Within Window** | Reconnect within `sm_showrules_expiration` hours after accepting. | Rules menu does not appear on join. |
 | **Never-Expires Mode (`0`)** | Set `sm_showrules_expiration 0` and reconnect after previously accepting. | Player is exempted and the rules menu does not re-appear. |
 | **Corrupt / Future Timestamp** | Set a corrupt (`0` or non-numeric) or future timestamp in ClientPrefs and reconnect. | Invalid cookie is rejected and the player is prompted to accept the rules again. |
@@ -124,10 +126,10 @@ Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 1
 
 | Test Case | Steps | Expected Result |
 | :--- | :--- | :--- |
-| **Disagree (`No`) & Timeout** | Select **No** on the mandatory rules menu, and separately test letting `sm_showrules_menutime` expire. | Client is kicked with the translated disagreement reason and a `LogAction()` entry is recorded. |
+| **Disagree (`5. No`) & Timeout** | Press **5** (**No**) on the mandatory rules menu, and separately test letting `sm_showrules_menutime` expire. | Client is kicked once with the translated disagreement reason and a single `LogAction()` entry is recorded. |
 | **Panel Exit & Menu Interruption** | Press `0` (Exit) or open another plugin menu (`!settings`) to interrupt the mandatory rules panel repeatedly. | Each cancellation increments `displayCount` and re-queues the prompt until accepted or `sm_showrules_displayattempts` triggers a kick. |
-| **Close-Only Mode (`0`)** | Set `sm_showrules_showmenuoptions 0`, prompt a player, and test clicking **Close** vs. sending `menuselect 5`. | Clicking **Close** (`1`) records the cookie; out-of-range `menuselect` inputs re-queue the prompt instead of bypassing it. |
-| **Voluntary View (`!rules` / `/rules`)** | Type `!rules` and `/rules` in chat after accepting the rules. | Opens the read-only rules panel with a single **Close** option; `/rules` is suppressed from public chat. |
+| **Close-Only Mode (`0`)** | Set `sm_showrules_showmenuoptions 0`, prompt a player, and press **4** (**Close**). | Panel closes cleanly without writing a rules agreement timestamp cookie. |
+| **Voluntary View (`!rules` / `/rules`)** | Type `!rules` and `/rules` in chat (or unquoted `say /rules` in console) after accepting the rules. | Opens the read-only rules panel with a single **4. Close** option; `/rules` is suppressed from public chat. |
 | **Admin Force Prompt (`sm_showrules`)** | Run `sm_showrules <target>` in console or chat (including while target is viewing `!rules`). | Forces the mandatory rules prompt onto the target and records a `LogAction()` audit entry. |
 
 ---
