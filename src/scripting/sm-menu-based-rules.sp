@@ -738,14 +738,14 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     {
                         g_Player[i].mandatoryActive = false;
                         g_Player[i].panelHasOptions = false;
-                        g_Player[i].StartRetryTimer();
+                        g_Player[i].StartRetryTimer(false);
                     }
                 }
                 else if (g_Player[i].mandatoryActive && g_Player[i].panelHasOptions && !g_Player[i].forceOptions)
                 {
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].panelHasOptions = false;
-                    g_Player[i].StartRetryTimer();
+                    g_Player[i].StartRetryTimer(false);
                 }
             }
         }
@@ -1406,6 +1406,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         {
             g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
         }
+        else
+        {
+            g_Player[param1].forceOptions = false;
+        }
     }
     else if (action == MenuAction_Cancel)
     {
@@ -1419,12 +1423,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Timeout:
             {
-                g_Player[param1].forceOptions = false;
-                delete g_Player[param1].retryTimer;
-                g_Player[param1].displayCount = 0;
-
                 if (g_Player[param1].panelHasOptions)
                 {
+                    g_Player[param1].forceOptions = false;
+                    delete g_Player[param1].retryTimer;
+                    g_Player[param1].displayCount = 0;
+
                     if (!g_PluginState.intermissionCalled)
                     {
                         g_Player[param1].ScheduleKick();
@@ -1436,7 +1440,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
                 else if (g_PluginState.intermissionCalled)
                 {
+                    g_Player[param1].forceOptions = false;
+                    delete g_Player[param1].retryTimer;
+                    g_Player[param1].displayCount = 0;
                     g_Player[param1].joinRulesEvaluated = false;
+                }
+                else
+                {
+                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
                 }
             }
             case MenuCancel_Exit:
