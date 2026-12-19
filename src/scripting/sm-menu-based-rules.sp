@@ -258,8 +258,9 @@ ConVar g_cvExpiration;         /**< Hours before a prior rules agreement expires
  * Globals
  * ============================================================================ */
 
-Player g_Player[MAXPLAYERS + 1]; /**< Per-client rules state and retry timer tracking. */
-PluginState g_PluginState;       /**< Global cached ConVar settings and runtime state. */
+Player g_Player[MAXPLAYERS + 1];               /**< Per-client rules state and retry timer tracking. */
+PluginState g_PluginState;                     /**< Global cached ConVar settings and runtime state. */
+bool g_RuleLineExists[MAX_RULE_LINES + 1];     /**< Cached availability of Rule Line 1..10 translation phrases. */
 
 /* ============================================================================
  * Plugin Metadata
@@ -416,6 +417,13 @@ public void OnPluginStart()
     LoadTranslations("common.phrases");
     LoadTranslations("showrules.phrases");
     LoadTranslations("showrulesdata.phrases");
+
+    char phrase[24];
+    for (int i = 1; i <= MAX_RULE_LINES; i++)
+    {
+        FormatEx(phrase, sizeof(phrase), "Rule Line %d", i);
+        g_RuleLineExists[i] = TranslationPhraseExists(phrase);
+    }
 
     /* Register ClientPrefs cookie for rule acceptance timestamps */
     g_PluginState.cookie = RegClientCookie("showrules", "Rules Agreement Timestamp", CookieAccess_Protected);
@@ -979,13 +987,12 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
-        FormatEx(phrase, sizeof(phrase), "Rule Line %d", i);
-
-        if (!TranslationPhraseExists(phrase))
+        if (!g_RuleLineExists[i])
         {
             continue;
         }
 
+        FormatEx(phrase, sizeof(phrase), "Rule Line %d", i);
         FormatEx(textBuffer, sizeof(textBuffer), "%T", phrase, client);
 
         if (textBuffer[0] != '\0')
