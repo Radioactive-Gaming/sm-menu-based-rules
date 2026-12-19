@@ -66,12 +66,15 @@ enum struct Player
             this.displayCount = 0;
         }
 
-        if (this.userId <= 0)
+        if (this.userId <= 0 && this.index > 0 && IsClientConnected(this.index))
         {
             this.userId = GetClientUserId(this.index);
         }
 
-        this.retryTimer = CreateTimer(3.0, Timer_CheckForMenu, this.userId, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+        if (this.userId > 0)
+        {
+            this.retryTimer = CreateTimer(3.0, Timer_CheckForMenu, this.userId, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+        }
     }
 
     /**
@@ -104,13 +107,16 @@ enum struct Player
             return;
         }
 
-        if (this.userId <= 0)
+        if (this.userId <= 0 && this.index > 0 && IsClientConnected(this.index))
         {
             this.userId = GetClientUserId(this.index);
         }
 
-        this.kickPending = true;
-        CreateTimer(delay, Timer_KickPlayer, this.userId, TIMER_FLAG_NO_MAPCHANGE);
+        if (this.userId > 0)
+        {
+            this.kickPending = true;
+            CreateTimer(delay, Timer_KickPlayer, this.userId, TIMER_FLAG_NO_MAPCHANGE);
+        }
     }
 }
 
@@ -375,6 +381,7 @@ public void OnMapStart()
  */
 public void OnClientConnected(int client)
 {
+    g_Player[client].index = client;
     g_Player[client].userId = GetClientUserId(client);
 }
 
@@ -419,6 +426,11 @@ public void OnClientPostAdminCheck(int client)
     if (!IsClientConnected(client) || IsFakeClient(client))
     {
         return;
+    }
+
+    if (g_Player[client].userId <= 0)
+    {
+        g_Player[client].userId = GetClientUserId(client);
     }
 
     g_Player[client].adminChecked = true;
