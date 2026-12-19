@@ -814,13 +814,14 @@ public Action Command_AdminShowRules(int client, int args)
  */
 public Action Command_PlayerShowRules(int client, const char[] command, int argc)
 {
-    if (!g_PluginState.enabled || client <= 0 || !IsClientInGame(client) || IsFakeClient(client) || argc != 1)
+    if (!g_PluginState.enabled || client <= 0 || !IsClientInGame(client) || IsFakeClient(client))
     {
         return Plugin_Continue;
     }
 
     char text[32];
-    GetCmdArg(1, text, sizeof(text));
+    GetCmdArgString(text, sizeof(text));
+    StripQuotes(text);
     TrimString(text);
 
     if (StrEqual(text, "!rules", false) || StrEqual(text, "/rules", false))
