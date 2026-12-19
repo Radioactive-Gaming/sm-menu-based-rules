@@ -53,7 +53,7 @@
 
 #define MAX_RULE_LINES        10
 #define MAX_RULE_LINE_LENGTH  256
-#define MAX_PANEL_PAYLOAD     480
+#define MAX_PANEL_PAYLOAD     464
 #define PLUGIN_AUTHORS       "XARiUS, X8ETr1x, TheOGCaptainUndies"
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
@@ -745,14 +745,20 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     {
                         g_Player[i].mandatoryActive = false;
                         g_Player[i].panelHasOptions = false;
-                        g_Player[i].StartRetryTimer(false);
+                        if (g_Player[i].retryTimer == null)
+                        {
+                            g_Player[i].StartRetryTimer(false);
+                        }
                     }
                 }
                 else if (g_Player[i].mandatoryActive && g_Player[i].panelHasOptions && !g_Player[i].forceOptions)
                 {
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].panelHasOptions = false;
-                    g_Player[i].StartRetryTimer(false);
+                    if (g_Player[i].retryTimer == null)
+                    {
+                        g_Player[i].StartRetryTimer(false);
+                    }
                 }
             }
         }
@@ -1385,7 +1391,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                 for (int i = 1; i <= MaxClients; i++)
                 {
-                    if (IsClientInGame(i) && !IsFakeClient(i))
+                    if ((i == param1 || IsClientInGame(i)) && !IsFakeClient(i))
                     {
                         if (!nameSanitized)
                         {
