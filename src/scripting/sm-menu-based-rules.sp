@@ -608,7 +608,10 @@ public void OnMapEnd()
  */
 public void OnPluginEnd()
 {
-    for (int i = 1; i <= MaxClients; i++)
+    /* Iterate up to MAXPLAYERS rather than MaxClients so all slots initialized
+     * in OnPluginStart() are guaranteed to be cleaned up even if the plugin is
+     * unloaded before OnMapStart() initializes MaxClients. */
+    for (int i = 1; i <= MAXPLAYERS; i++)
     {
         g_Player[i].Reset();
     }
@@ -817,7 +820,9 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     if (g_Player[i].retryTimer != null)
                     {
                         delete g_Player[i].retryTimer;
-                        g_Player[i].displayCount = 0;
+                        /* Use ClearRetryTimerRef() so fastRetry is also cleared alongside
+                         * displayCount instead of leaving stale sub-second retry state. */
+                        g_Player[i].ClearRetryTimerRef();
                     }
                     delete g_Player[i].kickTimer;
                     g_Player[i].kickPending = false;
@@ -1416,18 +1421,18 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
  *
  * Preserves complete 2-, 3-, and 4-byte UTF-8 characters that end cleanly
  * at the buffer boundary while null-terminating truncated multi-byte
- * sequences.
+ * sequences, returning the resulting byte length without rescanning.
  *
  * @param buffer    Null-terminated UTF-8 string buffer.
  * @param startIdx  Minimum index to inspect.
  * @param endIdx    Index of the null terminator.
- * @return          None.
+ * @return          Resulting byte length of buffer after any truncation.
  */
-void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
+int TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
 {
     if (endIdx <= startIdx)
     {
-        return;
+        return (endIdx > 0) ? endIdx : 0;
     }
 
     int i = endIdx - 1;
@@ -1440,12 +1445,12 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
     if ((lead & 0xC0) == 0x80)
     {
         buffer[i] = '\0';
-        return;
+        return i;
     }
 
     if ((lead & 0x80) == 0)
     {
-        return;
+        return endIdx;
     }
 
     int expectedLen = 1;
@@ -1465,7 +1470,10 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
     if ((endIdx - i) < expectedLen)
     {
         buffer[i] = '\0';
+        return i;
     }
+
+    return endIdx;
 }
 
 /* ============================================================================
@@ -1521,8 +1529,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
     int titleLen = FormatEx(textBuffer, sizeof(textBuffer), "%T", "Rules menu title", client);
     if (titleLen >= sizeof(textBuffer) - 1)
     {
-        TrimIncompleteUtf8(textBuffer, 0, titleLen);
-        titleLen = strlen(textBuffer);
+        /* Use the byte length returned directly by TrimIncompleteUtf8() to avoid
+         * a redundant O(n) strlen() pass over the formatted translation buffer. */
+        titleLen = TrimIncompleteUtf8(textBuffer, 0, titleLen);
     }
     panel.SetTitle(textBuffer);
 
@@ -1537,20 +1546,17 @@ void ShowRulesMenu(int client, bool voluntary = false)
         qLen = FormatEx(questionBuffer, sizeof(questionBuffer), "%T", "Agree Question", client);
         if (qLen >= sizeof(questionBuffer) - 1)
         {
-            TrimIncompleteUtf8(questionBuffer, 0, qLen);
-            qLen = strlen(questionBuffer);
+            qLen = TrimIncompleteUtf8(questionBuffer, 0, qLen);
         }
         yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
         if (yLen >= sizeof(yesBuffer) - 1)
         {
-            TrimIncompleteUtf8(yesBuffer, 0, yLen);
-            yLen = strlen(yesBuffer);
+            yLen = TrimIncompleteUtf8(yesBuffer, 0, yLen);
         }
         nLen = FormatEx(noBuffer, sizeof(noBuffer), "%T", "No Option", client);
         if (nLen >= sizeof(noBuffer) - 1)
         {
-            TrimIncompleteUtf8(noBuffer, 0, nLen);
-            nLen = strlen(noBuffer);
+            nLen = TrimIncompleteUtf8(noBuffer, 0, nLen);
         }
         reservedBytes += qLen + yLen + nLen + 28;
     }
@@ -1559,8 +1565,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         int cLen = FormatEx(closeBuffer, sizeof(closeBuffer), "%T", "Close Option", client);
         if (cLen >= sizeof(closeBuffer) - 1)
         {
-            TrimIncompleteUtf8(closeBuffer, 0, cLen);
-            cLen = strlen(closeBuffer);
+            cLen = TrimIncompleteUtf8(closeBuffer, 0, cLen);
         }
         reservedBytes += cLen + 16;
     }
@@ -1580,8 +1585,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
             if (qLen > maxQuestionBytes)
             {
                 questionBuffer[maxQuestionBytes] = '\0';
-                TrimIncompleteUtf8(questionBuffer, 0, maxQuestionBytes);
-                qLen = strlen(questionBuffer);
+                qLen = TrimIncompleteUtf8(questionBuffer, 0, maxQuestionBytes);
             }
             baseReserved = fixedOptionsBytes + qLen;
         }
@@ -1612,8 +1616,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         int lineLen = FormatEx(textBuffer, sizeof(textBuffer), "%T", g_RuleLinePhrase[i], client);
         if (lineLen >= sizeof(textBuffer) - 1)
         {
-            TrimIncompleteUtf8(textBuffer, 0, lineLen);
-            lineLen = strlen(textBuffer);
+            lineLen = TrimIncompleteUtf8(textBuffer, 0, lineLen);
         }
 
         if (textBuffer[0] != '\0')
@@ -1730,11 +1733,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             g_Player[param1].displayCount = 0;
 
             int now = GetTime();
-            g_Player[param1].agreedTimestamp = now;
-
-            if (g_PluginState.cookie != null && g_Player[param1].cookiesCached)
+            /* Guard against negative/wrapped 32-bit signed timestamps (e.g. clock
+             * skew or Year 2038 overflow) so invalid values are never persisted. */
+            if (now > 0)
             {
-                g_PluginState.cookie.SetInt(param1, now);
+                g_Player[param1].agreedTimestamp = now;
+
+                if (g_PluginState.cookie != null && g_Player[param1].cookiesCached)
+                {
+                    g_PluginState.cookie.SetInt(param1, now);
+                }
             }
 
             PrintToChat(param1, "[SM] %T", "Player agrees to rules", param1);
