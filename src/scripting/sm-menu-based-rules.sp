@@ -1755,6 +1755,57 @@ void ShowRulesMenu(int client, bool voluntary = false)
 }
 
 /**
+ * @brief Formats and appends translated rule lines into a Panel within payload limits.
+ *
+ * @param panel             Target Panel handle.
+ * @param client            Target client index for translation formatting.
+ * @param remainingBytes    Mutable remaining byte budget inside ShowMenu limit.
+ * @param textBuffer        Scratch buffer for translated line formatting.
+ * @param textBufferLen     Capacity of textBuffer.
+ * @param safeClientName    Cached sanitized client name buffer for error logging.
+ * @param safeClientNameLen Capacity of safeClientName.
+ * @param clientNameReady   State flag indicating whether safeClientName is populated.
+ * @return                  None.
+ */
+void DrawRuleLinesToPanel(Panel panel, int client, int &remainingBytes, char[] textBuffer, int textBufferLen, char[] safeClientName, int safeClientNameLen, bool &clientNameReady)
+{
+    for (int i = 1; i <= MAX_RULE_LINES; i++)
+    {
+        if (!g_RuleLineExists[i])
+        {
+            continue;
+        }
+
+        if (remainingBytes < 3)
+        {
+            FormatSafeClientName(client, safeClientName, safeClientNameLen, clientNameReady);
+            LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", i, safeClientName);
+            break;
+        }
+
+        int lineLen = FormatEx(textBuffer, textBufferLen, "%T", g_RuleLinePhrase[i], client);
+        if (lineLen >= textBufferLen - 1)
+        {
+            lineLen = TrimIncompleteUtf8(textBuffer, 0, lineLen);
+        }
+
+        if (textBuffer[0] != '\0')
+        {
+            int lineCost = lineLen + 2;
+            if (lineCost > remainingBytes)
+            {
+                FormatSafeClientName(client, safeClientName, safeClientNameLen, clientNameReady);
+                LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", i, safeClientName);
+                break;
+            }
+
+            panel.DrawText(textBuffer);
+            remainingBytes -= lineCost;
+        }
+    }
+}
+
+/**
  * @brief Menu callback handling selections and cancellations on the rules panel.
  *
  * @param menu      Menu/Panel handle.
