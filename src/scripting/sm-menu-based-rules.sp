@@ -296,8 +296,10 @@ public Plugin myinfo =
  * ============================================================================ */
 
 /**
- * Called when the plugin is loaded. Registers ConVars, hooks change events,
- * registers cookies and translations, and initializes late-loaded clients.
+ * @brief Called when the plugin is loaded.
+ *
+ * Registers ConVars, hooks change events, registers cookies and translations,
+ * and initializes late-loaded clients.
  */
 public void OnPluginStart()
 {
@@ -453,9 +455,10 @@ public void OnPluginStart()
 }
 
 /**
- * Called when the map starts. Ensures intermission tracking state and any
- * stale map-scoped timer references are cleared even if the previous map
- * ended abruptly via console changelevel.
+ * @brief Called when the map starts.
+ *
+ * Ensures intermission tracking state and any stale map-scoped timer references
+ * are cleared even if the previous map ended abruptly via console changelevel.
  */
 public void OnMapStart()
 {
@@ -472,9 +475,10 @@ public void OnMapStart()
 }
 
 /**
- * Called after all configuration files (including AutoExecConfig) have
- * executed. Evaluates already-connected clients on plugin late-load once
- * server ConVar overrides are active.
+ * @brief Called after all configuration files (including AutoExecConfig) have executed.
+ *
+ * Evaluates already-connected clients on plugin late-load once server ConVar
+ * overrides are active.
  */
 public void OnConfigsExecuted()
 {
@@ -520,8 +524,10 @@ public void OnClientConnected(int client)
 }
 
 /**
- * Called when the map ends. Resets intermission tracking state and clears
- * stale timer references auto-destroyed by TIMER_FLAG_NO_MAPCHANGE.
+ * @brief Called when the map ends.
+ *
+ * Resets intermission tracking state and clears stale timer references
+ * auto-destroyed by TIMER_FLAG_NO_MAPCHANGE.
  */
 public void OnMapEnd()
 {
@@ -538,8 +544,9 @@ public void OnMapEnd()
 }
 
 /**
- * Called when the plugin is unloaded. Cleans up active client retry timers
- * and resets global plugin state.
+ * @brief Called when the plugin is unloaded.
+ *
+ * Cleans up active client retry timers and resets global plugin state.
  */
 public void OnPluginEnd()
 {
@@ -1090,12 +1097,7 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
     dest[lastNonSpace + 1] = '\0';
     if (firstNonSpace > 0)
     {
-        int outLen = (lastNonSpace - firstNonSpace) + 1;
-        for (int i = 0; i < outLen; i++)
-        {
-            dest[i] = dest[firstNonSpace + i];
-        }
-        dest[outLen] = '\0';
+        strcopy(dest, maxlen, dest[firstNonSpace]);
     }
 
 #if BENCHMARK_PLUGIN
