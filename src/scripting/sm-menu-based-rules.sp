@@ -45,8 +45,9 @@
 #include <sourcemod>
 #include <clientprefs>
 
-#define MAX_RULE_LINES       10
-#define MAX_RULE_LINE_LENGTH 256
+#define MAX_RULE_LINES        10
+#define MAX_RULE_LINE_LENGTH  256
+#define MAX_PANEL_PAYLOAD     480
 #define PLUGIN_AUTHORS       "XARiUS, X8ETr1x, TheOGCaptainUndies"
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
@@ -863,12 +864,17 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         return Plugin_Continue;
     }
 
-    char text[32];
-    GetCmdArgString(text, sizeof(text));
-    StripQuotes(text);
-    TrimString(text);
+    char text[16];
+    int len = GetCmdArgString(text, sizeof(text));
+    if (len < 6 || len > 10)
+    {
+        return Plugin_Continue;
+    }
 
-    if (StrEqual(text, "!rules", false) || StrEqual(text, "/rules", false))
+    StripQuotes(text);
+    len = TrimString(text);
+
+    if (len == 6 && (StrEqual(text, "!rules", false) || StrEqual(text, "/rules", false)))
     {
         if (g_Player[client].mandatoryActive ||
             g_Player[client].retryTimer != null ||
@@ -1028,11 +1034,33 @@ void ShowRulesMenu(int client, bool voluntary = false)
     }
 
     char textBuffer[MAX_RULE_LINE_LENGTH];
+    char questionBuffer[MAX_RULE_LINE_LENGTH];
+    char yesBuffer[64];
+    char noBuffer[64];
+    char closeBuffer[64];
 
     Panel panel = new Panel();
 
-    FormatEx(textBuffer, sizeof(textBuffer), "%T", "Rules menu title", client);
+    int titleLen = FormatEx(textBuffer, sizeof(textBuffer), "%T", "Rules menu title", client);
     panel.SetTitle(textBuffer);
+
+    bool hasOptions = (!voluntary && (g_PluginState.showMenuOptions || g_Player[client].forceOptions));
+    int reservedBytes = titleLen + 8;
+
+    if (hasOptions)
+    {
+        int qLen = FormatEx(questionBuffer, sizeof(questionBuffer), "%T", "Agree Question", client);
+        int yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
+        int nLen = FormatEx(noBuffer, sizeof(noBuffer), "%T", "No Option", client);
+        reservedBytes += qLen + yLen + nLen + 24;
+    }
+    else
+    {
+        int cLen = FormatEx(closeBuffer, sizeof(closeBuffer), "%T", "Close Option", client);
+        reservedBytes += cLen + 12;
+    }
+
+    int remainingBytes = MAX_PANEL_PAYLOAD - reservedBytes;
 
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
@@ -1041,35 +1069,37 @@ void ShowRulesMenu(int client, bool voluntary = false)
             continue;
         }
 
-        FormatEx(textBuffer, sizeof(textBuffer), "%T", g_RuleLinePhrase[i], client);
+        int lineLen = FormatEx(textBuffer, sizeof(textBuffer), "%T", g_RuleLinePhrase[i], client);
 
         if (textBuffer[0] != '\0')
         {
+            int lineCost = lineLen + 2;
+            if (lineCost > remainingBytes)
+            {
+                LogError("Rules panel payload limit reached at Rule Line %d for client %N; truncating remaining rule lines to preserve menu options.", i, client);
+                break;
+            }
+
             panel.DrawText(textBuffer);
+            remainingBytes -= lineCost;
         }
     }
 
-    bool hasOptions = (!voluntary && (g_PluginState.showMenuOptions || g_Player[client].forceOptions));
-
     if (hasOptions)
     {
-        FormatEx(textBuffer, sizeof(textBuffer), "%T", "Agree Question", client);
-        panel.DrawText(textBuffer);
+        panel.DrawText(questionBuffer);
 
         panel.CurrentKey = 4;
 
-        FormatEx(textBuffer, sizeof(textBuffer), "%T", "Yes Option", client);
-        panel.DrawItem(textBuffer);
+        panel.DrawItem(yesBuffer);
 
-        FormatEx(textBuffer, sizeof(textBuffer), "%T", "No Option", client);
-        panel.DrawItem(textBuffer);
+        panel.DrawItem(noBuffer);
     }
     else
     {
         panel.CurrentKey = 4;
 
-        FormatEx(textBuffer, sizeof(textBuffer), "%T", "Close Option", client);
-        panel.DrawItem(textBuffer);
+        panel.DrawItem(closeBuffer);
     }
 
     /* Clear mandatoryActive before panel.Send() so any synchronous MenuCancel_Interrupted
