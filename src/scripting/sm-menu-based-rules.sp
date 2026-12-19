@@ -755,6 +755,19 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
  * @param dest      Sanitized output buffer.
  * @param maxlen    Maximum length of output buffer.
  */
+/**
+ * Copies and sanitizes an untrusted client display name in a single pass,
+ * preserving UTF-8 character boundaries on truncation, replacing ASCII
+ * control characters (0x01-0x1F, 0x7F), '%' (0x25), and illegal UTF-8 lead
+ * bytes (0xC0-0xC1, 0xF5-0xFF), and neutralizing UTF-8 Unicode bidirectional
+ * formatting overrides (U+202A-U+202E, U+2066-U+2069) with spaces to prevent
+ * chat color spoofing, text reversal, malformed UTF-8 sequences, and
+ * downstream log format-string injection.
+ *
+ * @param src       Source display name.
+ * @param dest      Sanitized output buffer.
+ * @param maxlen    Maximum length of output buffer.
+ */
 void SanitizeClientName(const char[] src, char[] dest, int maxlen)
 {
     if (maxlen <= 0)
@@ -773,7 +786,12 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
     {
         int b0 = view_as<int>(dest[i]) & 0xFF;
 
-        if ((b0 > 0x00 && b0 < 0x20) || b0 == 0x25 || b0 == 0x7F)
+        if ((b0 > 0x00 && b0 < 0x20) ||
+            b0 == 0x25 ||
+            b0 == 0x7F ||
+            b0 == 0xC0 ||
+            b0 == 0xC1 ||
+            b0 >= 0xF5)
         {
             dest[i] = ' ';
             continue;
