@@ -1201,9 +1201,11 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
     prof.Start();
 #endif
 
+    /* Fast-path reject messages too short (< 6 chars) or too long (>= buffer capacity)
+     * before invoking StripQuotes/TrimString on every chat line. */
     char text[16];
     int len = GetCmdArgString(text, sizeof(text));
-    if (len < 6 || len > 12)
+    if (len < 6 || len >= sizeof(text) - 1)
     {
 #if BENCHMARK_PLUGIN
         prof.Stop();
@@ -1377,6 +1379,18 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                 int b1 = work[i + 1] & 0xFF;
                 int b2 = work[i + 2] & 0xFF;
 
+                /* Reject RFC 3629 overlong 3-byte sequences (0xE0 0x80..0x9F) and
+                 * UTF-16 surrogate code points (0xED 0xA0..0xBF, U+D800..U+DFFF). */
+                if ((b0 == 0xE0 && b1 < 0xA0) || (b0 == 0xED && b1 >= 0xA0))
+                {
+                    if (seenNonSpace)
+                    {
+                        dest[writeIdx++] = ' ';
+                    }
+                    i += 2;
+                    continue;
+                }
+
                 if ((b0 == 0xE1 && b1 == 0xA0 && b2 == 0x8E) ||
                     (b0 == 0xE2 && ((b1 == 0x80 && ((b2 >= 0x8B && b2 <= 0x8F) || (b2 >= 0xAA && b2 <= 0xAE))) ||
                                     (b1 == 0x81 && ((b2 >= 0xA0 && b2 <= 0xA4) || (b2 >= 0xA6 && b2 <= 0xA9))) ||
@@ -1416,12 +1430,26 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                 (work[i + 2] & 0xC0) == 0x80 &&
                 (work[i + 3] & 0xC0) == 0x80)
             {
-                dest[writeIdx++] = work[i];
-                dest[writeIdx++] = work[i + 1];
-                dest[writeIdx++] = work[i + 2];
-                dest[writeIdx++] = work[i + 3];
-                seenNonSpace = true;
-                lastNonSpaceEnd = writeIdx;
+                int b1 = work[i + 1] & 0xFF;
+
+                /* Enforce RFC 3629 4-byte bounds: reject overlong encodings
+                 * (0xF0 0x80..0x8F) and code points above U+10FFFF (0xF4 0x90..0xBF). */
+                if (!((b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 >= 0x90)))
+                {
+                    dest[writeIdx++] = work[i];
+                    dest[writeIdx++] = work[i + 1];
+                    dest[writeIdx++] = work[i + 2];
+                    dest[writeIdx++] = work[i + 3];
+                    seenNonSpace = true;
+                    lastNonSpaceEnd = writeIdx;
+                    i += 3;
+                    continue;
+                }
+
+                if (seenNonSpace)
+                {
+                    dest[writeIdx++] = ' ';
+                }
                 i += 3;
                 continue;
             }
