@@ -79,6 +79,7 @@ enum struct Player
     bool panelHasOptions;    /**< True if the active mandatory panel rendered Agree/Disagree options. */
     bool forceOptions;       /**< True when an admin forced the rules prompt to require Agree/Disagree options. */
     bool kickPending;        /**< True once a delayed kick timer has been queued for the slot. */
+    bool fastRetry;          /**< True when retryTimer was scheduled with a sub-second fast-reprompt interval. */
     int displayCount;        /**< Number of consecutive menu display retry attempts for the slot. */
     Handle retryTimer;       /**< Active repeating timer handle awaiting an unobstructed menu slot. */
     Handle kickTimer;        /**< Active one-shot delayed kick timer handle for the slot. */
@@ -113,6 +114,7 @@ enum struct Player
     void StartRetryTimer(bool resetAttempts = true, float interval = 3.0)
     {
         delete this.retryTimer;
+        this.fastRetry = (interval < 3.0);
 
         if (resetAttempts)
         {
@@ -147,6 +149,7 @@ enum struct Player
     void ClearRetryTimerRef(bool resetAttempts = true)
     {
         this.retryTimer = null;
+        this.fastRetry = false;
 
         if (resetAttempts)
         {
@@ -720,6 +723,32 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     else if (convar == g_cvDisplayAttempts)
     {
         g_PluginState.displayAttempts = convar.IntValue;
+
+        /* Immediately enforce a lowered attempt limit on any client whose
+         * accumulated retry count already meets or exceeds the new threshold. */
+        if (g_PluginState.enabled)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!IsClientInGame(i) || IsFakeClient(i) || g_Player[i].kickPending)
+                {
+                    continue;
+                }
+
+                if (g_Player[i].retryTimer != null && g_Player[i].displayCount >= g_PluginState.displayAttempts)
+                {
+                    bool kickOnFailure = g_PluginState.displayFailureKick || g_Player[i].forceOptions;
+                    delete g_Player[i].retryTimer;
+                    g_Player[i].ClearRetryTimerRef();
+                    g_Player[i].forceOptions = false;
+
+                    if (kickOnFailure)
+                    {
+                        g_Player[i].ScheduleKick();
+                    }
+                }
+            }
+        }
     }
     else if (convar == g_cvExpiration)
     {
@@ -1880,6 +1909,16 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     }
 
     g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[client].forceOptions, false);
+
+    /* If this tick ran on a 0.1s fast-reprompt timer and the menu slot is busy,
+     * reset the repeating interval back to the standard 3.0s polling cadence so
+     * remaining attempts are not exhausted in sub-second bursts. */
+    if (g_Player[client].retryTimer == timer && g_Player[client].fastRetry)
+    {
+        g_Player[client].StartRetryTimer(false, 3.0);
+        return Plugin_Stop;
+    }
+
     return (g_Player[client].retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
 }
 
