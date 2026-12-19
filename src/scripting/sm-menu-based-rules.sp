@@ -746,18 +746,6 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
 /**
  * Copies and sanitizes an untrusted client display name in a single pass,
  * preserving UTF-8 character boundaries on truncation, replacing ASCII
- * control characters (0x01-0x1F, 0x7F) and '%' (0x25), and neutralizing
- * UTF-8 Unicode bidirectional formatting overrides (U+202A-U+202E,
- * U+2066-U+2069) with spaces to prevent chat color spoofing, text reversal,
- * and downstream log format-string injection.
- *
- * @param src       Source display name.
- * @param dest      Sanitized output buffer.
- * @param maxlen    Maximum length of output buffer.
- */
-/**
- * Copies and sanitizes an untrusted client display name in a single pass,
- * preserving UTF-8 character boundaries on truncation, replacing ASCII
  * control characters (0x01-0x1F, 0x7F), '%' (0x25), and illegal UTF-8 lead
  * bytes (0xC0-0xC1, 0xF5-0xFF), and neutralizing UTF-8 Unicode bidirectional
  * formatting overrides (U+202A-U+202E, U+2066-U+2069) with spaces to prevent
