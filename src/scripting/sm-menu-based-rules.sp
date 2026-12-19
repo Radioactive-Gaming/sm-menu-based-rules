@@ -45,6 +45,13 @@
 #include <sourcemod>
 #include <clientprefs>
 
+/** Set to 1 on development builds to benchmark hot paths with SourceMod Profiler; keep 0 for production. */
+#define BENCHMARK_PLUGIN      0
+
+#if BENCHMARK_PLUGIN
+#include <profiler>
+#endif
+
 #define MAX_RULE_LINES        10
 #define MAX_RULE_LINE_LENGTH  256
 #define MAX_PANEL_PAYLOAD     480
@@ -942,6 +949,11 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
         return;
     }
 
+#if BENCHMARK_PLUGIN
+    Profiler prof = new Profiler();
+    prof.Start();
+#endif
+
     int copiedLen = strcopy(dest, maxlen, src);
 
     if (copiedLen >= maxlen - 1)
@@ -954,7 +966,7 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
 
     for (int i = 0; dest[i] != '\0'; i++)
     {
-        int b0 = view_as<int>(dest[i]) & 0xFF;
+        int b0 = dest[i] & 0xFF;
 
         if (b0 == 0x22)
         {
@@ -981,8 +993,8 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
 
         if (b0 == 0xE2 && dest[i + 1] != '\0' && dest[i + 2] != '\0')
         {
-            int b1 = view_as<int>(dest[i + 1]) & 0xFF;
-            int b2 = view_as<int>(dest[i + 2]) & 0xFF;
+            int b1 = dest[i + 1] & 0xFF;
+            int b2 = dest[i + 2] & 0xFF;
 
             if ((b1 == 0x80 && b2 >= 0xAA && b2 <= 0xAE) ||
                 (b1 == 0x81 && b2 >= 0xA6 && b2 <= 0xA9))
@@ -1008,6 +1020,11 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
     if (firstNonSpace == -1)
     {
         strcopy(dest, maxlen, "Unnamed");
+#if BENCHMARK_PLUGIN
+        prof.Stop();
+        LogMessage("[BENCHMARK] SanitizeClientName (empty): %f sec", prof.Time);
+        delete prof;
+#endif
         return;
     }
 
@@ -1021,6 +1038,12 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
         }
         dest[outLen] = '\0';
     }
+
+#if BENCHMARK_PLUGIN
+    prof.Stop();
+    LogMessage("[BENCHMARK] SanitizeClientName: %f sec", prof.Time);
+    delete prof;
+#endif
 }
 
 /**
@@ -1040,12 +1063,12 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
     }
 
     int i = endIdx - 1;
-    while (i > startIdx && (view_as<int>(buffer[i]) & 0xC0) == 0x80)
+    while (i > startIdx && (buffer[i] & 0xC0) == 0x80)
     {
         i--;
     }
 
-    int lead = view_as<int>(buffer[i]) & 0xFF;
+    int lead = buffer[i] & 0xFF;
     if ((lead & 0x80) == 0)
     {
         return;
@@ -1087,6 +1110,11 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         return;
     }
+
+#if BENCHMARK_PLUGIN
+    Profiler prof = new Profiler();
+    prof.Start();
+#endif
 
     char textBuffer[MAX_RULE_LINE_LENGTH];
     char questionBuffer[MAX_RULE_LINE_LENGTH];
@@ -1187,6 +1215,12 @@ void ShowRulesMenu(int client, bool voluntary = false)
             g_Player[client].forceOptions = false;
         }
     }
+
+#if BENCHMARK_PLUGIN
+    prof.Stop();
+    LogMessage("[BENCHMARK] ShowRulesMenu (client %d): %f sec", client, prof.Time);
+    delete prof;
+#endif
 }
 
 /**
