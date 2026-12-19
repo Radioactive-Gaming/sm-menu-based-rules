@@ -1075,6 +1075,14 @@ public Action Command_AdminShowRules(int client, int args)
              * attempts without allocating a replacement timer handle. */
             g_Player[target].StartRetryTimer(true);
             ShowRulesMenu(target, false);
+
+            /* If panel.Send() failed synchronously and sm_showrules_displayattempts is 1,
+             * HandleDisplayAttemptFailed() already cleared the prompt and queued a kick.
+             * Skip audit success logging and successCount so the admin is not misled. */
+            if (g_Player[target].kickPending)
+            {
+                continue;
+            }
         }
         else
         {
