@@ -676,6 +676,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 g_Player[i].panelHasOptions = false;
                 g_Player[i].forceOptions = false;
                 g_Player[i].kickPending = false;
+                g_Player[i].joinRulesEvaluated = false;
             }
         }
         else if (!wasEnabled && !g_PluginState.lateLoaded)
@@ -1555,7 +1556,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
                 else
                 {
-                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
+                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[param1].forceOptions);
                 }
             }
             case MenuCancel_Exit:
