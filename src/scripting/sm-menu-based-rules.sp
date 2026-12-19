@@ -579,6 +579,11 @@ public void OnConfigsExecuted()
  */
 public void OnClientConnected(int client)
 {
+    if (client <= 0 || client > MAXPLAYERS)
+    {
+        return;
+    }
+
     g_Player[client].Reset();
     g_Player[client].index = client;
     g_Player[client].userId = GetClientUserId(client);
@@ -1141,10 +1146,8 @@ public Action Command_AdminShowRules(int client, int args)
          * one eligible target is processed, avoiding wasted native calls on no-ops. */
         if (!adminInfoReady && client > 0 && IsClientInGame(client))
         {
-            char rawAdminName[MAX_NAME_LENGTH];
             adminUserId = (g_Player[client].userId > 0) ? g_Player[client].userId : GetClientUserId(client);
-            GetClientName(client, rawAdminName, sizeof(rawAdminName));
-            SanitizeClientName(rawAdminName, safeAdminName, sizeof(safeAdminName));
+            FormatSafeClientName(client, safeAdminName, sizeof(safeAdminName), adminInfoReady);
             /* Require backend Steam authorization (validate = true) before recording
              * an admin SteamID in server audit logs. */
             if (!IsClientAuthorized(client) || !GetClientAuthId(client, AuthId_Steam2, adminAuth, sizeof(adminAuth), true))
@@ -1154,11 +1157,10 @@ public Action Command_AdminShowRules(int client, int args)
             adminInfoReady = true;
         }
 
-        char rawTargetName[MAX_NAME_LENGTH];
         char safeTargetName[MAX_NAME_LENGTH];
         char targetAuth[32] = "STEAM_ID_PENDING";
-        GetClientName(target, rawTargetName, sizeof(rawTargetName));
-        SanitizeClientName(rawTargetName, safeTargetName, sizeof(safeTargetName));
+        bool targetNameReady = false;
+        FormatSafeClientName(target, safeTargetName, sizeof(safeTargetName), targetNameReady);
         /* Require backend Steam authorization (validate = true) so unverified
          * client tickets are never logged as authenticated Steam2 IDs. */
         if (!IsClientAuthorized(target) || !GetClientAuthId(target, AuthId_Steam2, targetAuth, sizeof(targetAuth), true))
