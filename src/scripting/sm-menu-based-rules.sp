@@ -1107,6 +1107,12 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
     }
 
     int lead = buffer[i] & 0xFF;
+    if ((lead & 0xC0) == 0x80)
+    {
+        buffer[i] = '\0';
+        return;
+    }
+
     if ((lead & 0x80) == 0)
     {
         return;
