@@ -416,7 +416,7 @@ public void OnPluginEnd()
  */
 public void OnClientPostAdminCheck(int client)
 {
-    if (IsFakeClient(client))
+    if (!IsClientConnected(client) || IsFakeClient(client))
     {
         return;
     }
@@ -441,7 +441,7 @@ public void OnClientPostAdminCheck(int client)
  */
 public void OnClientCookiesCached(int client)
 {
-    if (g_PluginState.cookie == null || IsFakeClient(client))
+    if (g_PluginState.cookie == null || !IsClientConnected(client) || IsFakeClient(client))
     {
         return;
     }
@@ -788,6 +788,11 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
  */
 void ShowRulesMenu(int client, bool voluntary = false)
 {
+    if (!IsClientInGame(client) || IsFakeClient(client))
+    {
+        return;
+    }
+
     char title[MAX_MENU_TEXT_LENGTH];
     char phrase[16];
     char ruleLine[MAX_RULE_LINE_LENGTH];
@@ -1080,7 +1085,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
  */
 void EvaluateClientJoinRules(int client)
 {
-    if (!g_PluginState.enabled || !g_PluginState.showOnJoin || IsFakeClient(client))
+    if (!g_PluginState.enabled || !g_PluginState.showOnJoin || !IsClientConnected(client) || IsFakeClient(client))
     {
         return;
     }
