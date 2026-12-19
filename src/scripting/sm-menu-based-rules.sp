@@ -2035,12 +2035,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
                 else if (!g_PluginState.intermissionCalled)
                 {
-                    /* Only re-queue after an interruption if join-time prompts remain
-                     * enabled (or admin-forced) and displayAttempts is not yet exhausted. */
-                    if ((g_PluginState.showOnJoin || g_Player[param1].forceOptions) &&
-                        g_Player[param1].displayCount < g_PluginState.displayAttempts)
+                    /* Count competing menu interruptions toward displayAttempts so repeated
+                     * menu-opening plugins or commands cannot indefinitely suppress the
+                     * mandatory rules prompt without triggering displayFailureKick. */
+                    if (g_PluginState.showOnJoin || g_Player[param1].forceOptions)
                     {
-                        g_Player[param1].StartRetryTimer(false);
+                        g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[param1].forceOptions);
                     }
                     else
                     {
