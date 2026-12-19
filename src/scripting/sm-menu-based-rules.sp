@@ -794,7 +794,7 @@ public Action Command_AdminShowRules(int client, int args)
     GetCmdArg(1, arg, sizeof(arg));
 
     char targetName[MAX_TARGET_LENGTH];
-    int targetList[MAXPLAYERS];
+    int targetList[MAXPLAYERS + 1];
     bool tnIsMl;
 
     int targetCount = ProcessTargetString(
@@ -822,7 +822,7 @@ public Action Command_AdminShowRules(int client, int args)
     if (client > 0 && IsClientInGame(client))
     {
         char rawAdminName[MAX_NAME_LENGTH];
-        adminUserId = GetClientUserId(client);
+        adminUserId = (g_Player[client].userId > 0) ? g_Player[client].userId : GetClientUserId(client);
         GetClientName(client, rawAdminName, sizeof(rawAdminName));
         SanitizeClientName(rawAdminName, safeAdminName, sizeof(safeAdminName));
         if (!GetClientAuthId(client, AuthId_Steam2, adminAuth, sizeof(adminAuth), false))
