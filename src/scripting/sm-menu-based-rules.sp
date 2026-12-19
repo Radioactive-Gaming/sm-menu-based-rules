@@ -70,6 +70,7 @@ enum struct Player
     bool joinRulesEvaluated; /**< True once join-time rules evaluation has executed for this session. */
     bool mandatoryActive;    /**< True while a mandatory rules panel is actively displayed to the slot. */
     bool panelHasOptions;    /**< True if the active mandatory panel rendered Agree/Disagree options. */
+    bool forceOptions;       /**< True when an admin forced the rules prompt to require Agree/Disagree options. */
     bool kickPending;        /**< True once a delayed kick timer has been queued for the slot. */
     int displayCount;        /**< Number of consecutive menu display retry attempts for the slot. */
     Handle retryTimer;       /**< Active repeating timer handle awaiting an unobstructed menu slot. */
@@ -731,6 +732,7 @@ public Action Command_AdminShowRules(int client, int args)
         }
 
         g_Player[target].joinRulesEvaluated = true;
+        g_Player[target].forceOptions = true;
 
         if (!g_PluginState.intermissionCalled && GetClientTeam(target) != 0 && GetClientMenu(target) == MenuSource_None)
         {
@@ -946,7 +948,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         }
     }
 
-    bool hasOptions = (g_PluginState.showMenuOptions && !voluntary);
+    bool hasOptions = (!voluntary && (g_PluginState.showMenuOptions || g_Player[client].forceOptions));
 
     if (hasOptions)
     {
@@ -1018,6 +1020,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         {
             if (param2 == 4)
             {
+                g_Player[param1].forceOptions = false;
                 delete g_Player[param1].retryTimer;
                 g_Player[param1].displayCount = 0;
                 return 0;
@@ -1025,6 +1028,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         }
         else if (param2 == 4)
         {
+            g_Player[param1].forceOptions = false;
             delete g_Player[param1].retryTimer;
             g_Player[param1].displayCount = 0;
 
@@ -1043,6 +1047,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         }
         else if (param2 == 5)
         {
+            g_Player[param1].forceOptions = false;
             delete g_Player[param1].retryTimer;
             g_Player[param1].displayCount = 0;
 
@@ -1089,6 +1094,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Timeout:
             {
+                g_Player[param1].forceOptions = false;
                 delete g_Player[param1].retryTimer;
                 g_Player[param1].displayCount = 0;
 
