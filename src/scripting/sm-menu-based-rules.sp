@@ -1565,10 +1565,6 @@ void ShowRulesMenu(int client, bool voluntary = false)
 #endif
 
     char textBuffer[MAX_RULE_LINE_LENGTH];
-    char questionBuffer[MAX_RULE_LINE_LENGTH];
-    char yesBuffer[64];
-    char noBuffer[64];
-    char closeBuffer[64];
     char safeClientName[MAX_NAME_LENGTH];
     bool clientNameReady = false;
 
@@ -1585,18 +1581,21 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
     bool hasOptions = (!voluntary && (g_PluginState.showMenuOptions || g_Player[client].forceOptions));
     int reservedBytes = titleLen + 8;
-    int qLen = 0;
-    int yLen = 0;
-    int nLen = 0;
 
     if (hasOptions)
     {
-        qLen = FormatEx(questionBuffer, sizeof(questionBuffer), "%T", "Agree Question", client);
+        /* Scope option buffers locally so voluntary/close-only renders avoid
+         * zero-initializing 384+ bytes of unused stack memory. */
+        char questionBuffer[MAX_RULE_LINE_LENGTH];
+        char yesBuffer[64];
+        char noBuffer[64];
+
+        int qLen = FormatEx(questionBuffer, sizeof(questionBuffer), "%T", "Agree Question", client);
         if (qLen >= sizeof(questionBuffer) - 1)
         {
             qLen = TrimIncompleteUtf8(questionBuffer, 0, qLen);
         }
-        yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
+        int yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
         if (yLen >= sizeof(yesBuffer) - 1)
         {
             yLen = TrimIncompleteUtf8(yesBuffer, 0, yLen);
@@ -1608,7 +1607,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
             yLen = strcopy(yesBuffer, sizeof(yesBuffer), "Yes");
         }
 
-        nLen = FormatEx(noBuffer, sizeof(noBuffer), "%T", "No Option", client);
+        int nLen = FormatEx(noBuffer, sizeof(noBuffer), "%T", "No Option", client);
         if (nLen >= sizeof(noBuffer) - 1)
         {
             nLen = TrimIncompleteUtf8(noBuffer, 0, nLen);
@@ -1618,26 +1617,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
             nLen = strcopy(noBuffer, sizeof(noBuffer), "No");
         }
         reservedBytes += qLen + yLen + nLen + 28;
-    }
-    else
-    {
-        int cLen = FormatEx(closeBuffer, sizeof(closeBuffer), "%T", "Close Option", client);
-        if (cLen >= sizeof(closeBuffer) - 1)
-        {
-            cLen = TrimIncompleteUtf8(closeBuffer, 0, cLen);
-        }
-        if (cLen == 0)
-        {
-            cLen = strcopy(closeBuffer, sizeof(closeBuffer), "Close");
-        }
-        reservedBytes += cLen + 16;
-    }
 
-    int remainingBytes = MAX_PANEL_PAYLOAD - reservedBytes;
-    if (remainingBytes < 0)
-    {
-        int baseReserved = titleLen + 8;
-        if (hasOptions)
+        int remainingBytes = MAX_PANEL_PAYLOAD - reservedBytes;
+        if (remainingBytes < 0)
         {
             int fixedOptionsBytes = titleLen + yLen + nLen + 36;
             int maxQuestionBytes = MAX_PANEL_PAYLOAD - fixedOptionsBytes;
@@ -1650,67 +1632,45 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 questionBuffer[maxQuestionBytes] = '\0';
                 qLen = TrimIncompleteUtf8(questionBuffer, 0, maxQuestionBytes);
             }
-            baseReserved = fixedOptionsBytes + qLen;
-        }
-        else
-        {
-            baseReserved = reservedBytes;
-        }
+            int baseReserved = fixedOptionsBytes + qLen;
 
-        FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
-        LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", reservedBytes, MAX_PANEL_PAYLOAD, safeClientName);
-        remainingBytes = (MAX_PANEL_PAYLOAD > baseReserved) ? (MAX_PANEL_PAYLOAD - baseReserved) : 0;
-    }
-
-    for (int i = 1; i <= MAX_RULE_LINES; i++)
-    {
-        if (!g_RuleLineExists[i])
-        {
-            continue;
-        }
-
-        if (remainingBytes < 3)
-        {
             FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
-            LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", i, safeClientName);
-            break;
+            LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", reservedBytes, MAX_PANEL_PAYLOAD, safeClientName);
+            remainingBytes = (MAX_PANEL_PAYLOAD > baseReserved) ? (MAX_PANEL_PAYLOAD - baseReserved) : 0;
         }
 
-        int lineLen = FormatEx(textBuffer, sizeof(textBuffer), "%T", g_RuleLinePhrase[i], client);
-        if (lineLen >= sizeof(textBuffer) - 1)
-        {
-            lineLen = TrimIncompleteUtf8(textBuffer, 0, lineLen);
-        }
+        DrawRuleLinesToPanel(panel, client, remainingBytes, textBuffer, sizeof(textBuffer), safeClientName, sizeof(safeClientName), clientNameReady);
 
-        if (textBuffer[0] != '\0')
-        {
-            int lineCost = lineLen + 2;
-            if (lineCost > remainingBytes)
-            {
-                FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
-                LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", i, safeClientName);
-                break;
-            }
-
-            panel.DrawText(textBuffer);
-            remainingBytes -= lineCost;
-        }
-    }
-
-    if (hasOptions)
-    {
         panel.DrawText(questionBuffer);
-
         panel.CurrentKey = 4;
-
         panel.DrawItem(yesBuffer);
-
         panel.DrawItem(noBuffer);
     }
     else
     {
-        panel.CurrentKey = 4;
+        char closeBuffer[64];
+        int cLen = FormatEx(closeBuffer, sizeof(closeBuffer), "%T", "Close Option", client);
+        if (cLen >= sizeof(closeBuffer) - 1)
+        {
+            cLen = TrimIncompleteUtf8(closeBuffer, 0, cLen);
+        }
+        if (cLen == 0)
+        {
+            cLen = strcopy(closeBuffer, sizeof(closeBuffer), "Close");
+        }
+        reservedBytes += cLen + 16;
 
+        int remainingBytes = MAX_PANEL_PAYLOAD - reservedBytes;
+        if (remainingBytes < 0)
+        {
+            FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
+            LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", reservedBytes, MAX_PANEL_PAYLOAD, safeClientName);
+            remainingBytes = 0;
+        }
+
+        DrawRuleLinesToPanel(panel, client, remainingBytes, textBuffer, sizeof(textBuffer), safeClientName, sizeof(safeClientName), clientNameReady);
+
+        panel.CurrentKey = 4;
         panel.DrawItem(closeBuffer);
     }
 
