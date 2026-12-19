@@ -825,8 +825,7 @@ public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
  * ============================================================================ */
 
 /**
- * Admin command callback for sm_showrules. Forces the rules menu to display
- * for matching target players.
+ * @brief Admin command callback for sm_showrules.
  *
  * @param client    Client index executing the command (0 for server console).
  * @param args      Number of command arguments.
@@ -982,8 +981,10 @@ public Action Command_AdminShowRules(int client, int args)
 }
 
 /**
- * Chat command listener for !rules and /rules. Opens the rules panel in
- * voluntary read-only mode unless a mandatory rules prompt is active.
+ * @brief Chat command listener for !rules and /rules.
+ *
+ * Opens the rules panel in voluntary read-only mode unless a mandatory
+ * rules prompt or competing menu is active.
  *
  * @param client    Client index sending the chat message.
  * @param command   Command name ("say" or "say_team").
@@ -1033,12 +1034,14 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
  * ============================================================================ */
 
 /**
- * Copies and sanitizes an untrusted client display name in a single pass,
- * preserving UTF-8 character boundaries on truncation, replacing ASCII
+ * @brief Copies and sanitizes an untrusted client display name in a single pass.
+ *
+ * Preserves UTF-8 character boundaries on truncation, replaces ASCII
  * control characters (0x01-0x1F, 0x7F), '"' (0x22), '%' (0x25), '\' (0x5C),
  * illegal UTF-8 lead bytes (0xC0-0xC1, 0xF5-0xFF), and orphaned UTF-8
  * continuation bytes (0x80-0xBF), while neutralizing UTF-8 zero-width
- * characters (U+200B-U+200F, U+FEFF) and bidirectional formatting overrides
+ * characters (U+180E, U+200B-U+200F, U+2060-U+2064, U+FEFF), blank fillers
+ * (U+2800, U+3164, U+FFA0), and bidirectional formatting overrides
  * (U+202A-U+202E, U+2066-U+2069) with spaces to prevent chat color spoofing,
  * invisible name spoofing, text reversal, log delimiter spoofing, escape
  * sequence injection, malformed UTF-8 sequences, and format-string injection.
@@ -1200,9 +1203,11 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
 }
 
 /**
- * Trims a trailing incomplete multi-byte UTF-8 sequence if truncation occurred
- * at endIdx, while preserving complete 2-, 3-, and 4-byte characters that
- * happen to end cleanly at the boundary.
+ * @brief Trims a trailing incomplete multi-byte UTF-8 sequence at endIdx.
+ *
+ * Preserves complete 2-, 3-, and 4-byte UTF-8 characters that end cleanly
+ * at the buffer boundary while null-terminating truncated multi-byte
+ * sequences.
  *
  * @param buffer    Null-terminated UTF-8 string buffer.
  * @param startIdx  Minimum index to inspect.
@@ -1258,7 +1263,7 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
  * ============================================================================ */
 
 /**
- * Builds and sends the translated rules panel to a client.
+ * @brief Builds and sends the translated rules panel to a client.
  *
  * @param client     Target client index.
  * @param voluntary  True if opened voluntarily via chat command (Close button only).
@@ -1447,7 +1452,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
 }
 
 /**
- * Menu callback handling selections and cancellations on the rules panel.
+ * @brief Menu callback handling selections and cancellations on the rules panel.
  *
  * @param menu      Menu/Panel handle.
  * @param action    MenuAction type.
@@ -1623,9 +1628,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 }
 
 /**
- * Repeating timer callback that polls until a client has selected a team
- * (including Spectator) with no competing menus open, then displays the
- * rules panel.
+ * @brief Repeating timer callback polling for an unobstructed menu slot.
+ *
+ * Waits until the client has selected a team (including Spectator) with
+ * no competing menus open, then displays the rules panel.
  *
  * @param timer     Repeating timer handle.
  * @param userid    Target client UserID.
@@ -1664,8 +1670,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
 }
 
 /**
- * Delayed timer callback that kicks a client who declined, timed out on, or
- * blocked the mandatory rules menu.
+ * @brief Delayed timer callback kicking a client who declined or timed out.
  *
  * @param timer     One-shot timer handle.
  * @param userid    Target client UserID.
@@ -1702,8 +1707,10 @@ public Action Timer_KickPlayer(Handle timer, int userid)
 }
 
 /**
- * Evaluates whether a newly connected (or late-loaded) client requires the
- * mandatory rules prompt once both admin checks and cookies are ready.
+ * @brief Evaluates join-time rules prompt eligibility for a client.
+ *
+ * Runs once both admin checks and ClientPrefs cookies are ready for a
+ * newly connected or late-loaded client.
  *
  * @param client    Client index.
  */
