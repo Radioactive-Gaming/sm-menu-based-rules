@@ -1330,9 +1330,20 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 delete g_Player[param1].retryTimer;
                 g_Player[param1].displayCount = 0;
 
-                if (!g_PluginState.intermissionCalled && g_Player[param1].panelHasOptions)
+                if (g_Player[param1].panelHasOptions)
                 {
-                    g_Player[param1].ScheduleKick();
+                    if (!g_PluginState.intermissionCalled)
+                    {
+                        g_Player[param1].ScheduleKick();
+                    }
+                    else
+                    {
+                        g_Player[param1].joinRulesEvaluated = false;
+                    }
+                }
+                else if (g_PluginState.intermissionCalled)
+                {
+                    g_Player[param1].joinRulesEvaluated = false;
                 }
             }
             case MenuCancel_Exit:
