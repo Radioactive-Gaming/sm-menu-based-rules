@@ -1231,6 +1231,25 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         return Plugin_Continue;
     }
 
+    /* Inspect the first non-whitespace, non-quote byte in Pawn before calling
+     * StripQuotes() / TrimString() natives so everyday short chat lines (e.g.
+     * "medic!", "thanks", "gg wp!") exit with zero C++ native overhead. */
+    int firstIdx = 0;
+    while (text[firstIdx] == ' ' || text[firstIdx] == '\t' || text[firstIdx] == '"')
+    {
+        firstIdx++;
+    }
+
+    if (text[firstIdx] != '!' && text[firstIdx] != '/')
+    {
+#if BENCHMARK_PLUGIN
+        prof.Stop();
+        LogMessage("[BENCHMARK] Command_PlayerShowRules (prefix-reject): %f sec", prof.Time);
+        delete prof;
+#endif
+        return Plugin_Continue;
+    }
+
     StripQuotes(text);
     len = TrimString(text);
     if (len != 6 || (text[0] != '!' && text[0] != '/'))
