@@ -765,6 +765,26 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     else if (convar == g_cvExpiration)
     {
         g_PluginState.SetExpirationHours(convar.IntValue);
+
+        /* Re-evaluate connected clients whose prior agreement timestamp may now fall
+         * outside a newly shortened expiration window without disturbing active prompts. */
+        if (g_PluginState.enabled && g_PluginState.showOnJoin && !g_PluginState.lateLoaded)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!IsClientInGame(i) || IsFakeClient(i) || g_Player[i].kickPending)
+                {
+                    continue;
+                }
+
+                if (g_Player[i].adminChecked && g_Player[i].cookiesCached &&
+                    !g_Player[i].mandatoryActive && g_Player[i].retryTimer == null)
+                {
+                    g_Player[i].joinRulesEvaluated = false;
+                    EvaluateClientJoinRules(i);
+                }
+            }
+        }
     }
     else if (convar == g_cvEnabled)
     {
