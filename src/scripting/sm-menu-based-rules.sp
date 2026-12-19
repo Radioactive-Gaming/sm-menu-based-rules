@@ -726,6 +726,12 @@ public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
  */
 public Action Command_AdminShowRules(int client, int args)
 {
+    if (!g_PluginState.enabled)
+    {
+        ReplyToCommand(client, "[SM] Menu Based Rules is currently disabled.");
+        return Plugin_Handled;
+    }
+
     if (args < 1)
     {
         ReplyToCommand(client, "[SM] Usage: sm_showrules <#userid|name>");
@@ -767,7 +773,10 @@ public Action Command_AdminShowRules(int client, int args)
             continue;
         }
 
-        g_Player[target].joinRulesEvaluated = true;
+        if (g_Player[target].adminChecked && g_Player[target].cookiesCached)
+        {
+            g_Player[target].joinRulesEvaluated = true;
+        }
         g_Player[target].forceOptions = true;
 
         if (!g_PluginState.intermissionCalled && GetClientTeam(target) != 0 && GetClientMenu(target) == MenuSource_None)
