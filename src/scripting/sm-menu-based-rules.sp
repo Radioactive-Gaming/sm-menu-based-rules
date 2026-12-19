@@ -1085,7 +1085,11 @@ void ShowRulesMenu(int client, bool voluntary = false)
             int lineCost = lineLen + 2;
             if (lineCost > remainingBytes)
             {
-                LogError("Rules panel payload limit reached at Rule Line %d for client %N; truncating remaining rule lines to preserve menu options.", i, client);
+                char rawClientName[MAX_NAME_LENGTH];
+                char safeClientName[MAX_NAME_LENGTH];
+                GetClientName(client, rawClientName, sizeof(rawClientName));
+                SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+                LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", i, safeClientName);
                 break;
             }
 
