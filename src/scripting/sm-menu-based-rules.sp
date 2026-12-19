@@ -447,7 +447,7 @@ public void OnPluginStart()
     g_PluginState.cookie = RegClientCookie("showrules", "Rules Agreement Timestamp", CookieAccess_Protected);
 
     /* Initialize client slot indices; defer late-load evaluation until OnConfigsExecuted */
-    for (int i = 1; i <= MaxClients; i++)
+    for (int i = 1; i <= MAXPLAYERS; i++)
     {
         g_Player[i].index = i;
     }
@@ -495,21 +495,28 @@ public void OnConfigsExecuted()
 
     for (int i = 1; i <= MaxClients; i++)
     {
-        if (!IsClientInGame(i) || IsFakeClient(i))
+        if (!IsClientConnected(i) || IsFakeClient(i))
         {
             continue;
         }
 
-        g_Player[i].userId = GetClientUserId(i);
+        if (g_Player[i].userId <= 0)
+        {
+            g_Player[i].userId = GetClientUserId(i);
+        }
 
-        if (AreClientCookiesCached(i))
+        if (!g_Player[i].cookiesCached && AreClientCookiesCached(i))
         {
             OnClientCookiesCached(i);
         }
 
-        if (IsClientAuthorized(i))
+        if (!g_Player[i].adminChecked && IsClientAuthorized(i))
         {
             OnClientPostAdminCheck(i);
+        }
+        else if (g_Player[i].adminChecked && g_Player[i].cookiesCached && !g_Player[i].joinRulesEvaluated)
+        {
+            EvaluateClientJoinRules(i);
         }
     }
 }
