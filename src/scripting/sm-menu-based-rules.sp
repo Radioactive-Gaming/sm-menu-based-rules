@@ -534,7 +534,7 @@ public void OnPluginEnd()
  */
 public void OnClientPostAdminCheck(int client)
 {
-    if (!IsClientConnected(client) || !IsClientAuthorized(client) || IsFakeClient(client))
+    if (!IsClientAuthorized(client) || IsFakeClient(client))
     {
         return;
     }
