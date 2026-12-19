@@ -1607,8 +1607,14 @@ void ShowRulesMenu(int client, bool voluntary = false)
     }
     panel.SetTitle(textBuffer);
 
+    /* Query SourceMod's exact remaining byte budget for the active menu style
+     * (511 bytes for Radio menus, or -1 if unlimited such as Valve/VGUI menus)
+     * rather than relying on hardcoded byte estimates that can drift and cause
+     * SourceMod to silently truncate the Agree/Disagree options at the bottom. */
+    int styleRemaining = panel.TextRemaining;
+    bool hasByteLimit = (styleRemaining >= 0);
+
     bool hasOptions = (!voluntary && (g_PluginState.showMenuOptions || g_Player[client].forceOptions));
-    int reservedBytes = titleLen + 8;
 
     if (hasOptions)
     {
@@ -1623,6 +1629,10 @@ void ShowRulesMenu(int client, bool voluntary = false)
         {
             qLen = TrimIncompleteUtf8(questionBuffer, 0, qLen);
         }
+        /* Measure formatted display byte length rather than raw translation length
+         * so multi-byte UTF-8 strings and format expansions are accounted for accurately. */
+        qLen = strlen(questionBuffer);
+
         int yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
         if (yLen >= sizeof(yesBuffer) - 1)
         {
@@ -1634,6 +1644,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         {
             yLen = strcopy(yesBuffer, sizeof(yesBuffer), "Yes");
         }
+        yLen = strlen(yesBuffer);
 
         int nLen = FormatEx(noBuffer, sizeof(noBuffer), "%T", "No Option", client);
         if (nLen >= sizeof(noBuffer) - 1)
@@ -1644,13 +1655,18 @@ void ShowRulesMenu(int client, bool voluntary = false)
         {
             nLen = strcopy(noBuffer, sizeof(noBuffer), "No");
         }
-        reservedBytes += qLen + yLen + nLen + 28;
+        nLen = strlen(noBuffer);
 
-        int remainingBytes = MAX_PANEL_PAYLOAD - reservedBytes;
-        if (remainingBytes < 0)
+        /* Reserve exact byte overhead for footer items:
+         * "\n" + questionBuffer + "\n->4. " + yesBuffer + "\n->5. " + noBuffer + "\n"
+         * (18 bytes of SourceMod radio-menu markup/numbering + NUL safety margin). */
+        int footerBytes = qLen + yLen + nLen + 18;
+        int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
+
+        if (hasByteLimit && remainingBytes < 0)
         {
-            int fixedOptionsBytes = titleLen + yLen + nLen + 36;
-            int maxQuestionBytes = MAX_PANEL_PAYLOAD - fixedOptionsBytes;
+            int fixedOptionsBytes = yLen + nLen + 18;
+            int maxQuestionBytes = styleRemaining - fixedOptionsBytes;
             if (maxQuestionBytes < 0)
             {
                 maxQuestionBytes = 0;
@@ -1660,14 +1676,14 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 questionBuffer[maxQuestionBytes] = '\0';
                 qLen = TrimIncompleteUtf8(questionBuffer, 0, maxQuestionBytes);
             }
-            int baseReserved = fixedOptionsBytes + qLen;
+            footerBytes = fixedOptionsBytes + qLen;
 
             FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
-            LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", reservedBytes, MAX_PANEL_PAYLOAD, safeClientName);
-            remainingBytes = (MAX_PANEL_PAYLOAD > baseReserved) ? (MAX_PANEL_PAYLOAD - baseReserved) : 0;
+            LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", footerBytes, styleRemaining, safeClientName);
+            remainingBytes = (styleRemaining > footerBytes) ? (styleRemaining - footerBytes) : 0;
         }
 
-        DrawRuleLinesToPanel(panel, client, remainingBytes, textBuffer, sizeof(textBuffer), safeClientName, sizeof(safeClientName), clientNameReady);
+        DrawRuleLinesToPanel(panel, client, hasByteLimit, footerBytes, remainingBytes, textBuffer, sizeof(textBuffer), safeClientName, sizeof(safeClientName), clientNameReady);
 
         panel.DrawText(questionBuffer);
         panel.CurrentKey = 4;
@@ -1686,17 +1702,20 @@ void ShowRulesMenu(int client, bool voluntary = false)
         {
             cLen = strcopy(closeBuffer, sizeof(closeBuffer), "Close");
         }
-        reservedBytes += cLen + 16;
+        cLen = strlen(closeBuffer);
 
-        int remainingBytes = MAX_PANEL_PAYLOAD - reservedBytes;
-        if (remainingBytes < 0)
+        /* Reserve exact byte overhead for "\n->4. " + closeBuffer + "\n" (10 bytes). */
+        int footerBytes = cLen + 10;
+        int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
+
+        if (hasByteLimit && remainingBytes < 0)
         {
             FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
-            LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", reservedBytes, MAX_PANEL_PAYLOAD, safeClientName);
+            LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", footerBytes, styleRemaining, safeClientName);
             remainingBytes = 0;
         }
 
-        DrawRuleLinesToPanel(panel, client, remainingBytes, textBuffer, sizeof(textBuffer), safeClientName, sizeof(safeClientName), clientNameReady);
+        DrawRuleLinesToPanel(panel, client, hasByteLimit, footerBytes, remainingBytes, textBuffer, sizeof(textBuffer), safeClientName, sizeof(safeClientName), clientNameReady);
 
         panel.CurrentKey = 4;
         panel.DrawItem(closeBuffer);
@@ -1747,6 +1766,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
  *
  * @param panel             Target Panel handle.
  * @param client            Target client index for translation formatting.
+ * @param hasByteLimit      True if the active menu style enforces a payload byte cap.
+ * @param footerBytes       Exact byte count reserved for post-rule prompt items.
  * @param remainingBytes    Mutable remaining byte budget inside ShowMenu limit.
  * @param textBuffer        Scratch buffer for translated line formatting.
  * @param textBufferLen     Capacity of textBuffer.
@@ -1755,7 +1776,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
  * @param clientNameReady   State flag indicating whether safeClientName is populated.
  * @return                  None.
  */
-void DrawRuleLinesToPanel(Panel panel, int client, int &remainingBytes, char[] textBuffer, int textBufferLen, char[] safeClientName, int safeClientNameLen, bool &clientNameReady)
+void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footerBytes, int &remainingBytes, char[] textBuffer, int textBufferLen, char[] safeClientName, int safeClientNameLen, bool &clientNameReady)
 {
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
@@ -1764,7 +1785,10 @@ void DrawRuleLinesToPanel(Panel panel, int client, int &remainingBytes, char[] t
             continue;
         }
 
-        if (remainingBytes < 3)
+        /* Sync against SourceMod's live remaining buffer count after each DrawText()
+         * so internal newline/encoding overhead can never erode the footer reserve. */
+        int liveRemaining = hasByteLimit ? (panel.TextRemaining - footerBytes) : remainingBytes;
+        if (hasByteLimit && liveRemaining < 3)
         {
             FormatSafeClientName(client, safeClientName, safeClientNameLen, clientNameReady);
             LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", i, safeClientName);
@@ -1779,8 +1803,9 @@ void DrawRuleLinesToPanel(Panel panel, int client, int &remainingBytes, char[] t
 
         if (textBuffer[0] != '\0')
         {
-            int lineCost = lineLen + 2;
-            if (lineCost > remainingBytes)
+            /* DrawText appends a trailing newline (+1 byte) inside Radio menus. */
+            int lineCost = strlen(textBuffer) + 1;
+            if (hasByteLimit && lineCost > liveRemaining)
             {
                 FormatSafeClientName(client, safeClientName, safeClientNameLen, clientNameReady);
                 LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", i, safeClientName);
@@ -1788,7 +1813,10 @@ void DrawRuleLinesToPanel(Panel panel, int client, int &remainingBytes, char[] t
             }
 
             panel.DrawText(textBuffer);
-            remainingBytes -= lineCost;
+            if (hasByteLimit)
+            {
+                remainingBytes = panel.TextRemaining - footerBytes;
+            }
         }
     }
 }
