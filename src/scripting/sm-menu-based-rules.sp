@@ -60,15 +60,16 @@
 
 enum struct Player
 {
-    int index;             /**< Client slot index (1 to MaxClients). */
-    int userId;            /**< Cached client UserID for fast timer creation without native calls. */
-    int agreedTimestamp;   /**< Unix timestamp of the client's last valid rules agreement (0 if none). */
-    bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
-    bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
-    bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
-    bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
-    int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
-    Handle retryTimer;     /**< Active repeating timer handle awaiting an unobstructed menu slot. */
+    int index;               /**< Client slot index (1 to MaxClients). */
+    int userId;              /**< Cached client UserID for fast timer creation without native calls. */
+    int agreedTimestamp;     /**< Unix timestamp of the client's last valid rules agreement (0 if none). */
+    bool adminChecked;       /**< True once OnClientPostAdminCheck has completed for the slot. */
+    bool cookiesCached;      /**< True once ClientPrefs cookies have finished caching for the slot. */
+    bool joinRulesEvaluated; /**< True once join-time rules evaluation has executed for this session. */
+    bool mandatoryActive;    /**< True while a mandatory rules panel is actively displayed to the slot. */
+    bool kickPending;        /**< True once a delayed kick timer has been queued for the slot. */
+    int displayCount;        /**< Number of consecutive menu display retry attempts for the slot. */
+    Handle retryTimer;       /**< Active repeating timer handle awaiting an unobstructed menu slot. */
 
     /**
      * Closes any active retry timer handle and resets all per-client state
@@ -1172,10 +1173,16 @@ public Action Timer_KickPlayer(Handle timer, int userid)
  */
 void EvaluateClientJoinRules(int client)
 {
-    if (!g_PluginState.enabled || !g_PluginState.showOnJoin || !IsClientConnected(client) || IsFakeClient(client))
+    if (g_Player[client].joinRulesEvaluated ||
+        !g_PluginState.enabled ||
+        !g_PluginState.showOnJoin ||
+        !IsClientConnected(client) ||
+        IsFakeClient(client))
     {
         return;
     }
+
+    g_Player[client].joinRulesEvaluated = true;
 
     if (!g_PluginState.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
     {
