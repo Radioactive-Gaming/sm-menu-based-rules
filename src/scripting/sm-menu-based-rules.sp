@@ -948,7 +948,9 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                         CancelClientMenu(i, true);
                         if (g_Player[i].retryTimer == null)
                         {
-                            g_Player[i].StartRetryTimer(false);
+                            /* Reset attempt counter when re-rendering due to a server ConVar
+                             * change so players are not penalized for admin configuration toggles. */
+                            g_Player[i].StartRetryTimer(true);
                         }
                     }
                 }
@@ -959,7 +961,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     CancelClientMenu(i, true);
                     if (g_Player[i].retryTimer == null)
                     {
-                        g_Player[i].StartRetryTimer(false);
+                        g_Player[i].StartRetryTimer(true);
                     }
                 }
             }
@@ -1097,6 +1099,11 @@ public Action Command_AdminShowRules(int client, int args)
         else
         {
             g_Player[target].StartRetryTimer();
+            /* When the target is currently on team 0 or viewing a competing menu at the
+             * moment an admin runs sm_showrules, offset displayCount by -1 so a server
+             * configured with sm_showrules_displayattempts 1 does not kick the player on
+             * the very first timer tick before the panel can ever be shown. */
+            g_Player[target].displayCount = -1;
         }
 
         /* Lazily resolve and sanitize invoking admin metadata only once at least
