@@ -804,6 +804,9 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
 
                 if (g_Player[i].adminChecked && g_Player[i].cookiesCached)
                 {
+                    /* Reset joinRulesEvaluated so re-enabling the plugin mid-map always performs
+                     * a fresh eligibility and cookie expiration check for every connected player. */
+                    g_Player[i].joinRulesEvaluated = false;
                     EvaluateClientJoinRules(i);
                 }
             }
