@@ -496,6 +496,9 @@ public void OnPluginStart()
 public void OnMapStart()
 {
     g_PluginState.intermissionCalled = false;
+    /* Clear lateLoaded on map start so an early map transition before OnConfigsExecuted()
+     * cannot leave join-rule evaluations and live ConVar hooks permanently gated. */
+    g_PluginState.lateLoaded = false;
 
     for (int i = 1; i <= MaxClients; i++)
     {
