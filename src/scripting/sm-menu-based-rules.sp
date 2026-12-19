@@ -1163,6 +1163,11 @@ void ShowRulesMenu(int client, bool voluntary = false)
     Panel panel = new Panel();
 
     int titleLen = FormatEx(textBuffer, sizeof(textBuffer), "%T", "Rules menu title", client);
+    if (titleLen >= sizeof(textBuffer) - 1)
+    {
+        TrimIncompleteUtf8(textBuffer, 0, titleLen);
+        titleLen = strlen(textBuffer);
+    }
     panel.SetTitle(textBuffer);
 
     bool hasOptions = (!voluntary && (g_PluginState.showMenuOptions || g_Player[client].forceOptions));
@@ -1171,14 +1176,34 @@ void ShowRulesMenu(int client, bool voluntary = false)
     if (hasOptions)
     {
         int qLen = FormatEx(questionBuffer, sizeof(questionBuffer), "%T", "Agree Question", client);
+        if (qLen >= sizeof(questionBuffer) - 1)
+        {
+            TrimIncompleteUtf8(questionBuffer, 0, qLen);
+            qLen = strlen(questionBuffer);
+        }
         int yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
+        if (yLen >= sizeof(yesBuffer) - 1)
+        {
+            TrimIncompleteUtf8(yesBuffer, 0, yLen);
+            yLen = strlen(yesBuffer);
+        }
         int nLen = FormatEx(noBuffer, sizeof(noBuffer), "%T", "No Option", client);
-        reservedBytes += qLen + yLen + nLen + 24;
+        if (nLen >= sizeof(noBuffer) - 1)
+        {
+            TrimIncompleteUtf8(noBuffer, 0, nLen);
+            nLen = strlen(noBuffer);
+        }
+        reservedBytes += qLen + yLen + nLen + 28;
     }
     else
     {
         int cLen = FormatEx(closeBuffer, sizeof(closeBuffer), "%T", "Close Option", client);
-        reservedBytes += cLen + 12;
+        if (cLen >= sizeof(closeBuffer) - 1)
+        {
+            TrimIncompleteUtf8(closeBuffer, 0, cLen);
+            cLen = strlen(closeBuffer);
+        }
+        reservedBytes += cLen + 16;
     }
 
     int remainingBytes = MAX_PANEL_PAYLOAD - reservedBytes;
@@ -1191,6 +1216,11 @@ void ShowRulesMenu(int client, bool voluntary = false)
         }
 
         int lineLen = FormatEx(textBuffer, sizeof(textBuffer), "%T", g_RuleLinePhrase[i], client);
+        if (lineLen >= sizeof(textBuffer) - 1)
+        {
+            TrimIncompleteUtf8(textBuffer, 0, lineLen);
+            lineLen = strlen(textBuffer);
+        }
 
         if (textBuffer[0] != '\0')
         {
