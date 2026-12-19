@@ -1265,12 +1265,16 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
      * StripQuotes() / TrimString() natives so everyday short chat lines (e.g.
      * "medic!", "thanks", "gg wp!") exit with zero C++ native overhead. */
     int firstIdx = 0;
-    while (text[firstIdx] == ' ' || text[firstIdx] == '\t' || text[firstIdx] == '"')
+    while (firstIdx < len && (text[firstIdx] == ' ' || text[firstIdx] == '\t' || text[firstIdx] == '"'))
     {
         firstIdx++;
     }
 
-    if (text[firstIdx] != '!' && text[firstIdx] != '/')
+    /* Also verify the first command letter is 'r'/'R' in Pawn so unrelated chat
+     * triggers (!rtv, !nominate, !rank, /admin) skip StripQuotes/TrimString/StrEqual. */
+    if (firstIdx + 1 >= len ||
+        (text[firstIdx] != '!' && text[firstIdx] != '/') ||
+        (text[firstIdx + 1] != 'r' && text[firstIdx + 1] != 'R'))
     {
         return Plugin_Continue;
     }
