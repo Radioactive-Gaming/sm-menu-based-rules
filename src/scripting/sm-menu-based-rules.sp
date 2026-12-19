@@ -1282,25 +1282,39 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         return Plugin_Continue;
     }
 
-    StripQuotes(text);
-    len = TrimString(text);
-    if (len != 6 || (text[0] != '!' && text[0] != '/'))
+    /* Verify "rules" (case-insensitive) and trailing quotes/whitespace directly in
+     * Pawn so !rules / /rules parsing requires zero StripQuotes/TrimString natives. */
+    if (firstIdx + 6 > len)
     {
         return Plugin_Continue;
     }
 
-    if (StrEqual(text[1], "rules", false))
+    char prefix = text[firstIdx];
+    if (((text[firstIdx + 2] | 0x20) == 'u') &&
+        ((text[firstIdx + 3] | 0x20) == 'l') &&
+        ((text[firstIdx + 4] | 0x20) == 'e') &&
+        ((text[firstIdx + 5] | 0x20) == 's'))
     {
+        for (int i = firstIdx + 6; i < len; i++)
+        {
+            char ch = text[i];
+            if (ch != ' ' && ch != '\t' && ch != '\r' && ch != '\n' && ch != '"')
+            {
+                return Plugin_Continue;
+            }
+        }
+
+        bool isSlash = (prefix == '/');
         if (g_Player[client].mandatoryActive ||
             g_Player[client].retryTimer != null ||
             g_Player[client].kickPending ||
             GetClientMenu(client) != MenuSource_None)
         {
-            return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
+            return isSlash ? Plugin_Handled : Plugin_Continue;
         }
 
         ShowRulesMenu(client, true);
-        return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
+        return isSlash ? Plugin_Handled : Plugin_Continue;
     }
 
     return Plugin_Continue;
