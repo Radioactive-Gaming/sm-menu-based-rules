@@ -19,7 +19,7 @@
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
-#define PLUGIN_VERSION       "2.3.0"
+#define PLUGIN_VERSION       "2.3.1"
 
 /* ============================================================================
  * Data Structures
@@ -29,8 +29,8 @@ enum struct Player
 {
     int index;             /**< Client slot index (1 to MaxClients). */
     int userId;            /**< Cached client UserID for fast timer creation without native calls. */
+    int agreedTimestamp;   /**< Unix timestamp of the client's last valid rules agreement (0 if none). */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
-    bool cookieExists;     /**< True when a valid agreement timestamp cookie exists for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
@@ -71,7 +71,7 @@ enum struct Player
             this.userId = GetClientUserId(this.index);
         }
 
-        this.retryTimer = CreateTimer(3.0, Timer_CheckForMenu, this.userId, TIMER_REPEAT);
+        this.retryTimer = CreateTimer(3.0, Timer_CheckForMenu, this.userId, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
     }
 
     /**
@@ -426,7 +426,7 @@ public void OnClientCookiesCached(int client)
     g_Player[client].cookiesCached = true;
 
     int cookieTimestamp = g_PluginState.cookie.GetInt(client);
-    g_Player[client].cookieExists = (cookieTimestamp > 0 && cookieTimestamp <= GetTime());
+    g_Player[client].agreedTimestamp = (cookieTimestamp > 0 && cookieTimestamp <= GetTime()) ? cookieTimestamp : 0;
 
     if (g_Player[client].adminChecked)
     {
@@ -481,6 +481,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             {
                 delete g_Player[i].retryTimer;
                 g_Player[i].displayCount = 0;
+                g_Player[i].mandatoryActive = false;
             }
         }
     }
@@ -808,9 +809,34 @@ void ShowRulesMenu(int client, bool voluntary = false)
     /* Clear mandatoryActive before panel.Send() so any synchronous MenuCancel_Interrupted
      * callback from a superseded voluntary panel is ignored. */
     g_Player[client].mandatoryActive = false;
-    panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
-    g_Player[client].mandatoryActive = !voluntary;
+    bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
     delete panel;
+
+    if (!voluntary)
+    {
+        if (sent)
+        {
+            g_Player[client].mandatoryActive = true;
+        }
+        else if (!g_PluginState.intermissionCalled)
+        {
+            g_Player[client].displayCount++;
+
+            if (g_Player[client].displayCount >= g_PluginState.displayAttempts)
+            {
+                g_Player[client].ClearRetryTimerRef();
+
+                if (g_PluginState.displayFailureKick)
+                {
+                    g_Player[client].ScheduleKick();
+                }
+            }
+            else
+            {
+                g_Player[client].StartRetryTimer(false);
+            }
+        }
+    }
 }
 
 /**
@@ -840,18 +866,23 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
         if (!g_PluginState.showMenuOptions)
         {
-            return 0;
+            if (param2 == 4)
+            {
+                return 0;
+            }
         }
-
-        if (param2 == 4)
+        else if (param2 == 4)
         {
+            int now = GetTime();
+            g_Player[param1].agreedTimestamp = now;
+
             if (g_PluginState.cookie != null && AreClientCookiesCached(param1))
             {
-                g_PluginState.cookie.SetInt(param1, GetTime());
-                g_Player[param1].cookieExists = true;
+                g_PluginState.cookie.SetInt(param1, now);
             }
 
             PrintToChat(param1, "[SM] %t", "Player agrees to rules");
+            return 0;
         }
         else if (param2 == 5)
         {
@@ -869,6 +900,26 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
 
             g_Player[param1].ScheduleKick();
+            return 0;
+        }
+
+        if (!g_PluginState.intermissionCalled)
+        {
+            g_Player[param1].displayCount++;
+
+            if (g_Player[param1].displayCount >= g_PluginState.displayAttempts)
+            {
+                g_Player[param1].ClearRetryTimerRef();
+
+                if (g_PluginState.displayFailureKick)
+                {
+                    g_Player[param1].ScheduleKick();
+                }
+            }
+            else
+            {
+                g_Player[param1].StartRetryTimer(false);
+            }
         }
     }
     else if (action == MenuAction_Cancel)
@@ -942,7 +993,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
 
     if (GetClientTeam(client) != 0 && GetClientMenu(client) == MenuSource_None)
     {
-        g_Player[client].ClearRetryTimerRef();
+        g_Player[client].retryTimer = null;
         ShowRulesMenu(client, false);
         return Plugin_Stop;
     }
@@ -1014,16 +1065,15 @@ void EvaluateClientJoinRules(int client)
         return;
     }
 
-    if (g_Player[client].cookieExists && g_PluginState.cookie != null)
+    int agreedTimestamp = g_Player[client].agreedTimestamp;
+    if (agreedTimestamp > 0)
     {
         int now = GetTime();
-        int cookieTimestamp = g_PluginState.cookie.GetInt(client);
-
-        if (cookieTimestamp <= 0 || cookieTimestamp > now)
+        if (agreedTimestamp > now)
         {
-            g_Player[client].cookieExists = false;
+            g_Player[client].agreedTimestamp = 0;
         }
-        else if (g_PluginState.expiration <= 0 || (now - cookieTimestamp) < g_PluginState.expiration)
+        else if (g_PluginState.expiration <= 0 || (now - agreedTimestamp) < g_PluginState.expiration)
         {
             return;
         }
