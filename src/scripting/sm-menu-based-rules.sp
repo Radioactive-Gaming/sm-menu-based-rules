@@ -1309,6 +1309,29 @@ void ShowRulesMenu(int client, bool voluntary = false)
     }
 
     int remainingBytes = MAX_PANEL_PAYLOAD - reservedBytes;
+    if (remainingBytes < 0)
+    {
+        if (hasOptions)
+        {
+            int maxQuestionBytes = MAX_PANEL_PAYLOAD - (titleLen + yLen + nLen + 36);
+            if (maxQuestionBytes < 0)
+            {
+                maxQuestionBytes = 0;
+            }
+            if (qLen > maxQuestionBytes)
+            {
+                questionBuffer[maxQuestionBytes] = '\0';
+                TrimIncompleteUtf8(questionBuffer, 0, maxQuestionBytes);
+            }
+        }
+
+        char rawClientName[MAX_NAME_LENGTH];
+        char safeClientName[MAX_NAME_LENGTH];
+        GetClientName(client, rawClientName, sizeof(rawClientName));
+        SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+        LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", reservedBytes, MAX_PANEL_PAYLOAD, safeClientName);
+        remainingBytes = 0;
+    }
 
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
