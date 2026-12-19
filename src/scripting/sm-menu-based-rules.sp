@@ -924,7 +924,7 @@ public Action Command_AdminShowRules(int client, int args)
     {
         ReplyToCommand(client, "[SM] No eligible players available to display the rules menu.");
     }
-    if (successCount > 0)
+    else
     {
         SetGlobalTransTarget(client);
         if (tnIsMl)
@@ -1577,12 +1577,12 @@ void EvaluateClientJoinRules(int client)
         return;
     }
 
-    g_Player[client].joinRulesEvaluated = true;
-
     if (!g_PluginState.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
     {
         return;
     }
+
+    g_Player[client].joinRulesEvaluated = true;
 
     int agreedTimestamp = g_Player[client].agreedTimestamp;
     if (agreedTimestamp > 0)
