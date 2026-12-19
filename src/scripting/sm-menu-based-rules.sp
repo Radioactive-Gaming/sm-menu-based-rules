@@ -1747,9 +1747,13 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
     if (action == MenuAction_Select)
     {
+        /* Snapshot panelHasOptions and clear both active panel flags immediately so
+         * panelHasOptions is never left stale after the panel closes. */
+        bool hadOptions = g_Player[param1].panelHasOptions;
         g_Player[param1].mandatoryActive = false;
+        g_Player[param1].panelHasOptions = false;
 
-        if (!g_Player[param1].panelHasOptions)
+        if (!hadOptions)
         {
             if (param2 == 4)
             {
@@ -1828,13 +1832,15 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     }
     else if (action == MenuAction_Cancel)
     {
+        /* Snapshot panelHasOptions and clear both active panel flags immediately. */
+        bool hadOptions = g_Player[param1].panelHasOptions;
         g_Player[param1].mandatoryActive = false;
+        g_Player[param1].panelHasOptions = false;
 
         switch (param2)
         {
             case MenuCancel_Disconnected:
             {
-                g_Player[param1].panelHasOptions = false;
                 g_Player[param1].forceOptions = false;
                 delete g_Player[param1].retryTimer;
                 g_Player[param1].displayCount = 0;
@@ -1842,7 +1848,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Timeout:
             {
-                if (g_Player[param1].panelHasOptions)
+                if (hadOptions)
                 {
                     g_Player[param1].forceOptions = false;
                     delete g_Player[param1].retryTimer;
@@ -1876,7 +1882,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Exit:
             {
-                if (!g_Player[param1].panelHasOptions)
+                if (!hadOptions)
                 {
                     g_Player[param1].forceOptions = false;
                     delete g_Player[param1].retryTimer;
@@ -1898,7 +1904,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Interrupted:
             {
-                if (!g_Player[param1].panelHasOptions)
+                if (!hadOptions)
                 {
                     g_Player[param1].forceOptions = false;
                     delete g_Player[param1].retryTimer;
@@ -1917,7 +1923,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_ExitBack, MenuCancel_NoDisplay:
             {
-                if (!g_Player[param1].panelHasOptions)
+                if (!hadOptions)
                 {
                     g_Player[param1].forceOptions = false;
                     delete g_Player[param1].retryTimer;
