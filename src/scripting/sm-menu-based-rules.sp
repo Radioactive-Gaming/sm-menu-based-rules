@@ -828,7 +828,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
 
                 if (wasActive && IsClientInGame(i) && !IsFakeClient(i))
                 {
-                    CancelClientMenu(i, true);
+                    CancelRulesPanelIfOpen(i);
                 }
             }
         }
@@ -878,7 +878,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
 
                     if (wasActive && IsClientInGame(i) && !IsFakeClient(i))
                     {
-                        CancelClientMenu(i, true);
+                        CancelRulesPanelIfOpen(i);
                     }
                 }
             }
@@ -949,7 +949,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
 
                         if (wasActive)
                         {
-                            CancelClientMenu(i, true);
+                            CancelRulesPanelIfOpen(i);
                         }
                     }
                 }
@@ -991,7 +991,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     {
                         g_Player[i].mandatoryActive = false;
                         g_Player[i].panelHasOptions = false;
-                        CancelClientMenu(i, true);
+                        CancelRulesPanelIfOpen(i);
                         if (g_Player[i].retryTimer == null)
                         {
                             /* Reset attempt counter when re-rendering due to a server ConVar
@@ -1004,7 +1004,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 {
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].panelHasOptions = false;
-                    CancelClientMenu(i, true);
+                    CancelRulesPanelIfOpen(i);
                     if (g_Player[i].retryTimer == null)
                     {
                         g_Player[i].StartRetryTimer(true);
@@ -1125,7 +1125,7 @@ public Action Command_AdminShowRules(int client, int args)
         {
             g_Player[target].mandatoryActive = false;
             g_Player[target].panelHasOptions = false;
-            CancelClientMenu(target, true);
+            CancelRulesPanelIfOpen(target);
         }
 
         g_Player[target].joinRulesEvaluated = true;
@@ -1612,6 +1612,24 @@ int TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
 /* ============================================================================
  * Menu Display & Timers
  * ============================================================================ */
+
+/**
+ * @brief Cancels the client's active menu only when a standard panel/menu is open.
+ *
+ * Guards CancelClientMenu() with GetClientMenu() == MenuSource_Normal so
+ * stale mandatoryActive flags cannot dismiss unrelated non-panel HUD states
+ * or no-op across the native boundary when no menu is displayed.
+ *
+ * @param client    Target client index.
+ * @return          None.
+ */
+void CancelRulesPanelIfOpen(int client)
+{
+    if (GetClientMenu(client) == MenuSource_Normal)
+    {
+        CancelClientMenu(client, true);
+    }
+}
 
 /**
  * @brief Builds and sends the translated rules panel to a client.
