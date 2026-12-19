@@ -732,7 +732,7 @@ public Action Command_AdminShowRules(int client, int args)
     {
         int target = targetList[i];
 
-        if (!IsClientInGame(target))
+        if (!IsClientInGame(target) || g_Player[target].kickPending)
         {
             continue;
         }
@@ -1020,20 +1020,20 @@ void ShowRulesMenu(int client, bool voluntary = false)
     /* Clear mandatoryActive before panel.Send() so any synchronous MenuCancel_Interrupted
      * callback from a superseded voluntary panel is ignored. */
     g_Player[client].mandatoryActive = false;
-    g_Player[client].panelHasOptions = hasOptions;
     bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
     delete panel;
 
-    if (!voluntary)
+    if (sent)
     {
-        if (sent)
+        g_Player[client].panelHasOptions = hasOptions;
+        if (!voluntary)
         {
             g_Player[client].mandatoryActive = true;
         }
-        else if (!g_PluginState.intermissionCalled)
-        {
-            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
-        }
+    }
+    else if (!voluntary && !g_PluginState.intermissionCalled)
+    {
+        g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
     }
 }
 
