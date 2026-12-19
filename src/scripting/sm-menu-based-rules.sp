@@ -893,10 +893,7 @@ public Action Command_AdminShowRules(int client, int args)
             g_Player[target].userId = GetClientUserId(target);
         }
 
-        if (g_Player[target].adminChecked && g_Player[target].cookiesCached)
-        {
-            g_Player[target].joinRulesEvaluated = true;
-        }
+        g_Player[target].joinRulesEvaluated = true;
         g_Player[target].forceOptions = true;
 
         if (GetClientTeam(target) != 0 && GetClientMenu(target) == MenuSource_None)
