@@ -905,28 +905,29 @@ void ShowRulesMenu(int client, bool voluntary = false)
         }
     }
 
+    char optionText[MAX_MENU_TEXT_LENGTH];
+
     if (g_PluginState.showMenuOptions && !voluntary)
     {
-        char question[MAX_MENU_TEXT_LENGTH];
-        char yes[MAX_MENU_TEXT_LENGTH];
-        char no[MAX_MENU_TEXT_LENGTH];
+        FormatEx(optionText, sizeof(optionText), "%T", "Agree Question", client);
+        panel.DrawText(optionText);
 
-        FormatEx(question, sizeof(question), "%T", "Agree Question", client);
-        FormatEx(yes,      sizeof(yes),      "%T", "Yes Option",     client);
-        FormatEx(no,       sizeof(no),       "%T", "No Option",      client);
-
-        panel.DrawText(question);
         panel.CurrentKey = 4;
-        panel.DrawItem(yes);
-        panel.DrawItem(no);
+
+        FormatEx(optionText, sizeof(optionText), "%T", "Yes Option", client);
+        panel.DrawItem(optionText);
+
+        FormatEx(optionText, sizeof(optionText), "%T", "No Option", client);
+        panel.DrawItem(optionText);
     }
     else
     {
-        char close[MAX_MENU_TEXT_LENGTH];
-        FormatEx(close, sizeof(close), "%T", "Close Option", client);
         panel.CurrentKey = 4;
-        panel.DrawItem(close);
+
+        FormatEx(optionText, sizeof(optionText), "%T", "Close Option", client);
+        panel.DrawItem(optionText);
     }
+
 
     /* Clear mandatoryActive before panel.Send() so any synchronous MenuCancel_Interrupted
      * callback from a superseded voluntary panel is ignored. */
