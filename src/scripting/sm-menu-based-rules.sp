@@ -1278,22 +1278,25 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
     bool hasOptions = (!voluntary && (g_PluginState.showMenuOptions || g_Player[client].forceOptions));
     int reservedBytes = titleLen + 8;
+    int qLen = 0;
+    int yLen = 0;
+    int nLen = 0;
 
     if (hasOptions)
     {
-        int qLen = FormatEx(questionBuffer, sizeof(questionBuffer), "%T", "Agree Question", client);
+        qLen = FormatEx(questionBuffer, sizeof(questionBuffer), "%T", "Agree Question", client);
         if (qLen >= sizeof(questionBuffer) - 1)
         {
             TrimIncompleteUtf8(questionBuffer, 0, qLen);
             qLen = strlen(questionBuffer);
         }
-        int yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
+        yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
         if (yLen >= sizeof(yesBuffer) - 1)
         {
             TrimIncompleteUtf8(yesBuffer, 0, yLen);
             yLen = strlen(yesBuffer);
         }
-        int nLen = FormatEx(noBuffer, sizeof(noBuffer), "%T", "No Option", client);
+        nLen = FormatEx(noBuffer, sizeof(noBuffer), "%T", "No Option", client);
         if (nLen >= sizeof(noBuffer) - 1)
         {
             TrimIncompleteUtf8(noBuffer, 0, nLen);
