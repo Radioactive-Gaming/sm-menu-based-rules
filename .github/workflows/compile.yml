@@ -1,0 +1,55 @@
+name: Compile Menu Based Rules
+
+on:
+  push:
+    branches:
+      - main
+      - code-fix
+    paths:
+      - 'addons/sourcemod/scripting/**'
+      - '.github/workflows/compile.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'addons/sourcemod/scripting/**'
+      - '.github/workflows/compile.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build sm-menu-based-rules.smx (SourceMod 1.12 64-bit)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download and extract SourceMod 1.12 compiler
+        run: |
+          set -euo pipefail
+          SM_BASE_URL="https://alliedmods.net"
+          LATEST_PKG="$(curl -fsSL "${SM_BASE_URL}/sourcemod-latest-linux")"
+          echo "Downloading ${SM_BASE_URL}/${LATEST_PKG}..."
+          mkdir -p /tmp/sm
+          curl -fsSL "${SM_BASE_URL}/${LATEST_PKG}" -o /tmp/sm/sourcemod.tar.gz
+          tar -xzf /tmp/sm/sourcemod.tar.gz -C /tmp/sm addons/sourcemod/scripting/spcomp64 addons/sourcemod/scripting/include
+          chmod +x /tmp/sm/addons/sourcemod/scripting/spcomp64
+
+      - name: Compile plugin with spcomp64 (treat warnings as errors)
+        run: |
+          set -euo pipefail
+          mkdir -p build/addons/sourcemod/plugins
+          /tmp/sm/addons/sourcemod/scripting/spcomp64 \
+            addons/sourcemod/scripting/sm-menu-based-rules.sp \
+            -i/tmp/sm/addons/sourcemod/scripting/include \
+            -iaddons/sourcemod/scripting/include \
+            -E \
+            -obuild/addons/sourcemod/plugins/sm-menu-based-rules.smx
+
+      - name: Upload compiled .smx artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sm-menu-based-rules-sm1.12-x64
+          path: build/addons/sourcemod/plugins/sm-menu-based-rules.smx
+          if-no-files-found: error
