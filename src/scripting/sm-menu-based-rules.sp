@@ -1603,10 +1603,10 @@ void EvaluateClientJoinRules(int client)
         return;
     }
 
-    if (!g_PluginState.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
-    {
-        return;
-    }
+#if BENCHMARK_PLUGIN
+    Profiler prof = new Profiler();
+    prof.Start();
+#endif
 
     g_Player[client].joinRulesEvaluated = true;
 
@@ -1620,9 +1620,30 @@ void EvaluateClientJoinRules(int client)
         }
         else if (g_PluginState.expiration <= 0 || (now - agreedTimestamp) < g_PluginState.expiration)
         {
+#if BENCHMARK_PLUGIN
+            prof.Stop();
+            LogMessage("[BENCHMARK] EvaluateClientJoinRules (cached agreement, client %d): %f sec", client, prof.Time);
+            delete prof;
+#endif
             return;
         }
     }
 
+    if (!g_PluginState.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+    {
+#if BENCHMARK_PLUGIN
+        prof.Stop();
+        LogMessage("[BENCHMARK] EvaluateClientJoinRules (admin bypass, client %d): %f sec", client, prof.Time);
+        delete prof;
+#endif
+        return;
+    }
+
     g_Player[client].StartRetryTimer();
+
+#if BENCHMARK_PLUGIN
+    prof.Stop();
+    LogMessage("[BENCHMARK] EvaluateClientJoinRules (prompt queued, client %d): %f sec", client, prof.Time);
+    delete prof;
+#endif
 }
