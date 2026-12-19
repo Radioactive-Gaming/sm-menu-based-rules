@@ -1794,23 +1794,13 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             if (IsClientInGame(param1))
             {
                 char safeClientName[MAX_NAME_LENGTH];
-                bool nameSanitized = false;
+                char rawClientName[MAX_NAME_LENGTH];
+                GetClientName(param1, rawClientName, sizeof(rawClientName));
+                SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
 
-                for (int i = 1; i <= MaxClients; i++)
-                {
-                    if (IsClientInGame(i) && !IsFakeClient(i))
-                    {
-                        if (!nameSanitized)
-                        {
-                            char rawClientName[MAX_NAME_LENGTH];
-                            GetClientName(param1, rawClientName, sizeof(rawClientName));
-                            SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
-                            nameSanitized = true;
-                        }
-
-                        PrintToChat(i, "[SM] %s %T", safeClientName, "Player disagreed public", i);
-                    }
-                }
+                /* Delegate per-client translation (%t) and active human filtering to
+                 * SourceMod C++ core instead of looping up to MaxClients in Pawn. */
+                PrintToChatAll("[SM] %s %t", safeClientName, "Player disagreed public");
             }
 
             g_Player[param1].ScheduleKick();
