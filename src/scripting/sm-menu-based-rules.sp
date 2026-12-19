@@ -710,6 +710,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                         delete g_Player[i].retryTimer;
                         g_Player[i].displayCount = 0;
                     }
+                    delete g_Player[i].kickTimer;
+                    g_Player[i].kickPending = false;
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].panelHasOptions = false;
                     g_Player[i].joinRulesEvaluated = false;
