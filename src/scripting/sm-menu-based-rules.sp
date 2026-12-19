@@ -136,9 +136,9 @@ enum struct Player
     /**
      * @brief Clears cached timer handles without closing them.
      *
-     * Used inside timer callbacks immediately before returning Plugin_Stop,
-     * or after map transitions when TIMER_FLAG_NO_MAPCHANGE timers
-     * auto-close.
+     * Used inside Timer_CheckForMenu immediately before returning Plugin_Stop,
+     * or after map transitions when TIMER_FLAG_NO_MAPCHANGE timers auto-close.
+     * Does not null kickTimer so an active delayed kick handle is never orphaned.
      *
      * @param resetAttempts  True to also reset displayCount to 0.
      * @return               None.
@@ -146,7 +146,6 @@ enum struct Player
     void ClearRetryTimerRef(bool resetAttempts = true)
     {
         this.retryTimer = null;
-        this.kickTimer = null;
 
         if (resetAttempts)
         {
@@ -177,6 +176,9 @@ enum struct Player
 
         if (this.userId > 0)
         {
+            /* Ensure any residual kickTimer handle is closed before assigning a new one
+             * so handle table entries can never leak across state transitions. */
+            delete this.kickTimer;
             this.kickPending = true;
             this.kickTimer = CreateTimer(delay, Timer_KickPlayer, this.userId, TIMER_FLAG_NO_MAPCHANGE);
         }
@@ -492,6 +494,8 @@ public void OnMapStart()
     for (int i = 1; i <= MaxClients; i++)
     {
         g_Player[i].ClearRetryTimerRef();
+        /* TIMER_FLAG_NO_MAPCHANGE auto-closes kickTimer across map transitions. */
+        g_Player[i].kickTimer = null;
         g_Player[i].mandatoryActive = false;
         g_Player[i].panelHasOptions = false;
         g_Player[i].forceOptions = false;
@@ -575,6 +579,8 @@ public void OnMapEnd()
     for (int i = 1; i <= MaxClients; i++)
     {
         g_Player[i].ClearRetryTimerRef();
+        /* TIMER_FLAG_NO_MAPCHANGE auto-closes kickTimer across map transitions. */
+        g_Player[i].kickTimer = null;
         g_Player[i].mandatoryActive = false;
         g_Player[i].panelHasOptions = false;
         g_Player[i].forceOptions = false;
