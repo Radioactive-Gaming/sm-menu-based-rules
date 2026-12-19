@@ -1305,23 +1305,26 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             delete g_Player[param1].retryTimer;
             g_Player[param1].displayCount = 0;
 
-            char safeClientName[MAX_NAME_LENGTH];
-            bool nameSanitized = false;
-
-            for (int i = 1; i <= MaxClients; i++)
+            if (IsClientInGame(param1))
             {
-                if (IsClientInGame(i) && !IsFakeClient(i))
-                {
-                    if (!nameSanitized)
-                    {
-                        char rawClientName[MAX_NAME_LENGTH];
-                        GetClientName(param1, rawClientName, sizeof(rawClientName));
-                        SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
-                        nameSanitized = true;
-                    }
+                char safeClientName[MAX_NAME_LENGTH];
+                bool nameSanitized = false;
 
-                    SetGlobalTransTarget(i);
-                    PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
+                for (int i = 1; i <= MaxClients; i++)
+                {
+                    if (IsClientInGame(i) && !IsFakeClient(i))
+                    {
+                        if (!nameSanitized)
+                        {
+                            char rawClientName[MAX_NAME_LENGTH];
+                            GetClientName(param1, rawClientName, sizeof(rawClientName));
+                            SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+                            nameSanitized = true;
+                        }
+
+                        SetGlobalTransTarget(i);
+                        PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
+                    }
                 }
             }
 
