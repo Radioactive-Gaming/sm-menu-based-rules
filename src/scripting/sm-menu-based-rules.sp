@@ -433,17 +433,12 @@ public void OnConfigsExecuted()
 
     for (int i = 1; i <= MaxClients; i++)
     {
-        if (!IsClientConnected(i))
+        if (!IsClientInGame(i) || IsFakeClient(i))
         {
             continue;
         }
 
         g_Player[i].userId = GetClientUserId(i);
-
-        if (!IsClientInGame(i) || IsFakeClient(i))
-        {
-            continue;
-        }
 
         if (AreClientCookiesCached(i))
         {
