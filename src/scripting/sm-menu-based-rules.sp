@@ -505,6 +505,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 delete g_Player[i].retryTimer;
                 g_Player[i].displayCount = 0;
                 g_Player[i].mandatoryActive = false;
+                g_Player[i].kickPending = false;
             }
         }
     }
@@ -1055,7 +1056,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
     {
         g_Player[client].kickPending = false;
 
-        if (IsClientInGame(client))
+        if (IsClientInGame(client) && g_PluginState.enabled)
         {
             char rawClientName[MAX_NAME_LENGTH];
             char safeClientName[MAX_NAME_LENGTH];
