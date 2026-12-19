@@ -1633,9 +1633,6 @@ void ShowRulesMenu(int client, bool voluntary = false)
         {
             qLen = TrimIncompleteUtf8(questionBuffer, 0, qLen);
         }
-        /* Measure formatted display byte length rather than raw translation length
-         * so multi-byte UTF-8 strings and format expansions are accounted for accurately. */
-        qLen = strlen(questionBuffer);
 
         int yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
         if (yLen >= sizeof(yesBuffer) - 1)
@@ -1648,7 +1645,6 @@ void ShowRulesMenu(int client, bool voluntary = false)
         {
             yLen = strcopy(yesBuffer, sizeof(yesBuffer), "Yes");
         }
-        yLen = strlen(yesBuffer);
 
         int nLen = FormatEx(noBuffer, sizeof(noBuffer), "%T", "No Option", client);
         if (nLen >= sizeof(noBuffer) - 1)
@@ -1659,7 +1655,6 @@ void ShowRulesMenu(int client, bool voluntary = false)
         {
             nLen = strcopy(noBuffer, sizeof(noBuffer), "No");
         }
-        nLen = strlen(noBuffer);
 
         /* Reserve exact byte overhead for footer items:
          * "\n" + questionBuffer + "\n->4. " + yesBuffer + "\n->5. " + noBuffer + "\n"
@@ -1706,7 +1701,6 @@ void ShowRulesMenu(int client, bool voluntary = false)
         {
             cLen = strcopy(closeBuffer, sizeof(closeBuffer), "Close");
         }
-        cLen = strlen(closeBuffer);
 
         /* Reserve exact byte overhead for "\n->4. " + closeBuffer + "\n" (10 bytes). */
         int footerBytes = cLen + 10;
@@ -1799,10 +1793,10 @@ void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footer
             lineLen = TrimIncompleteUtf8(textBuffer, 0, lineLen);
         }
 
-        if (textBuffer[0] != '\0')
+        if (lineLen > 0 && textBuffer[0] != '\0')
         {
             /* DrawText appends a trailing newline (+1 byte) inside Radio menus. */
-            int lineCost = strlen(textBuffer) + 1;
+            int lineCost = lineLen + 1;
             if (hasByteLimit && lineCost > liveRemaining)
             {
                 FormatSafeClientName(client, safeClientName, safeClientNameLen, clientNameReady);
