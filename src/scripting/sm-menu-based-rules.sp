@@ -1867,12 +1867,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         }
 
         /* A client can manually send `menuselect <slot>` for an unbound key (e.g., 1-3 or 6-9),
-         * which closes the client's radio HUD without selecting a valid option. Re-queue the
-         * retry timer without incrementing displayCount so unbound key presses neither burn
-         * retry attempts nor permanently dismiss the mandatory panel. */
+         * which closes the client's radio HUD without selecting a valid option. Count this as a
+         * failed display attempt and fast-reprompt (0.1s) so players cannot indefinitely bypass
+         * mandatory rules prompts using console `menuselect` binds without reaching displayAttempts. */
         if (!g_PluginState.intermissionCalled)
         {
-            g_Player[param1].StartRetryTimer(false);
+            g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[param1].forceOptions, true, 0.1);
         }
         else
         {
