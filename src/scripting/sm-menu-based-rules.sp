@@ -891,6 +891,12 @@ void ShowRulesMenu(int client, bool voluntary = false)
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
         FormatEx(phrase, sizeof(phrase), "Rule Line %d", i);
+
+        if (!TranslationPhraseExists(phrase))
+        {
+            continue;
+        }
+
         FormatEx(ruleLine, sizeof(ruleLine), "%T", phrase, client);
 
         if (ruleLine[0] != '\0')
