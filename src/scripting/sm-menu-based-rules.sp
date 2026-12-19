@@ -653,6 +653,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 delete g_Player[i].retryTimer;
                 g_Player[i].displayCount = 0;
                 g_Player[i].mandatoryActive = false;
+                g_Player[i].panelHasOptions = false;
                 g_Player[i].forceOptions = false;
                 g_Player[i].kickPending = false;
             }
@@ -721,7 +722,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
         g_PluginState.showMenuOptions = convar.BoolValue;
         LogMessage("[INFO] Menu options %s.", g_PluginState.showMenuOptions ? "enabled" : "disabled");
 
-        if (g_PluginState.enabled && g_PluginState.showMenuOptions)
+        if (g_PluginState.enabled)
         {
             for (int i = 1; i <= MaxClients; i++)
             {
@@ -730,7 +731,16 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     continue;
                 }
 
-                if (g_Player[i].mandatoryActive && !g_Player[i].panelHasOptions)
+                if (g_PluginState.showMenuOptions)
+                {
+                    if (g_Player[i].mandatoryActive && !g_Player[i].panelHasOptions)
+                    {
+                        g_Player[i].mandatoryActive = false;
+                        g_Player[i].panelHasOptions = false;
+                        g_Player[i].StartRetryTimer();
+                    }
+                }
+                else if (g_Player[i].mandatoryActive && g_Player[i].panelHasOptions && !g_Player[i].forceOptions)
                 {
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].panelHasOptions = false;
