@@ -1,5 +1,17 @@
 # Change Log
 
+## [2.3.1] 2026-12-18
+
+### Changed
+- **Cached Agreement Timestamps (`Player.agreedTimestamp`):** Replaced `bool cookieExists` with `int agreedTimestamp` on `Player` so `EvaluateClientJoinRules()` reuses the timestamp read during `OnClientCookiesCached()` without a duplicate `Cookie.GetInt()` native call.
+- **Retry Timer Map-Change Safety:** Added `TIMER_FLAG_NO_MAPCHANGE` to `Player.StartRetryTimer()` and cleared `mandatoryActive` on all slots when `sm_showrules_enabled` is set to `0`.
+
+### Fixed
+- **Failed `panel.Send()` Handling:** Checked the boolean return value of `panel.Send()` in `ShowRulesMenu()` so failed mandatory panel sends increment `displayCount` and re-queue via `StartRetryTimer(false)` instead of leaving `mandatoryActive` stuck `true`.
+- **Preserve Retry Attempts Across Timer Handoffs:** Cleared only `g_Player[client].retryTimer = null` in `Timer_CheckForMenu()` before calling `ShowRulesMenu()` so cumulative `displayCount` attempts are preserved across failed sends and menu interruptions.
+- **Enforce Key `4` in Close-Only Mode & Block Out-of-Range `menuselect` Bypasses:** Required `param2 == 4` to dismiss a mandatory close-only panel (`sm_showrules_showmenuoptions 0`) and routed any out-of-range `MenuAction_Select` key values back through the retry counter.
+
+
 ## [2.3.0] 2026-12-18
 
 ### Added

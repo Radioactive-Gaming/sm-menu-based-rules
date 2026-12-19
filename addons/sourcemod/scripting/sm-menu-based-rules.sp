@@ -19,7 +19,7 @@
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
-#define PLUGIN_VERSION       "2.3.0"
+#define PLUGIN_VERSION       "2.3.1"
 
 /* ============================================================================
  * Data Structures
