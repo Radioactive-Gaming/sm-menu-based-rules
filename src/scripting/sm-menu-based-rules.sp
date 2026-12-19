@@ -388,34 +388,6 @@ public void OnPluginStart()
     /* Register ClientPrefs cookie for rule acceptance timestamps */
     g_PluginState.cookie = RegClientCookie("showrules", "Rules Agreement Timestamp", CookieAccess_Protected);
 
-    /* Initialize client slot indices and evaluate already-connected clients on late-load */
-    for (int i = 1; i <= MaxClients; i++)
-    {
-        g_Player[i].index = i;
-
-        if (!IsClientConnected(i))
-        {
-            continue;
-        }
-
-        g_Player[i].userId = GetClientUserId(i);
-
-        if (!IsClientInGame(i) || IsFakeClient(i))
-        {
-            continue;
-        }
-
-        if (AreClientCookiesCached(i))
-        {
-            OnClientCookiesCached(i);
-        }
-
-        if (IsClientAuthorized(i))
-        {
-            OnClientPostAdminCheck(i);
-        }
-    }
-
     /* Initialize client slot indices; defer late-load evaluation until OnConfigsExecuted */
     for (int i = 1; i <= MaxClients; i++)
     {
