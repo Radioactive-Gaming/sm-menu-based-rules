@@ -517,24 +517,22 @@ public void OnMapStart()
         g_Player[i].panelHasOptions = false;
         g_Player[i].forceOptions = false;
         g_Player[i].kickPending = false;
+        /* Clear joinRulesEvaluated on map start so OnConfigsExecuted() re-checks
+         * agreement expiration and per-map ConVar overrides for returning players. */
+        g_Player[i].joinRulesEvaluated = false;
     }
 }
 
 /**
  * @brief Called after all configuration files (including AutoExecConfig) have executed.
  *
- * Evaluates already-connected clients on plugin late-load once server ConVar
- * overrides are active.
+ * Evaluates already-connected clients on plugin late-load and after every map
+ * transition once server and per-map ConVar overrides are active.
  *
  * @return          None.
  */
 public void OnConfigsExecuted()
 {
-    if (!g_PluginState.lateLoaded)
-    {
-        return;
-    }
-
     g_PluginState.lateLoaded = false;
 
     for (int i = 1; i <= MaxClients; i++)
@@ -610,6 +608,7 @@ public void OnMapEnd()
         g_Player[i].panelHasOptions = false;
         g_Player[i].forceOptions = false;
         g_Player[i].kickPending = false;
+        g_Player[i].joinRulesEvaluated = false;
     }
 }
 
