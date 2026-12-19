@@ -452,13 +452,14 @@ public void OnConfigsExecuted()
 }
 
 /**
- * Called when a client connects to the server. Caches the client's UserID
- * for zero-overhead timer scheduling.
+ * Called when a client connects to the server. Resets any residual slot
+ * state and caches the client's UserID for zero-overhead timer scheduling.
  *
  * @param client    Client index.
  */
 public void OnClientConnected(int client)
 {
+    g_Player[client].Reset();
     g_Player[client].index = client;
     g_Player[client].userId = GetClientUserId(client);
 }
