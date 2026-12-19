@@ -1103,7 +1103,20 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_Player[param1].ScheduleKick();
                 }
             }
-            case MenuCancel_Exit, MenuCancel_ExitBack, MenuCancel_NoDisplay, MenuCancel_Interrupted:
+            case MenuCancel_Exit:
+            {
+                if (!g_Player[param1].panelHasOptions)
+                {
+                    g_Player[param1].forceOptions = false;
+                    delete g_Player[param1].retryTimer;
+                    g_Player[param1].displayCount = 0;
+                }
+                else if (!g_PluginState.intermissionCalled)
+                {
+                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
+                }
+            }
+            case MenuCancel_ExitBack, MenuCancel_NoDisplay, MenuCancel_Interrupted:
             {
                 if (!g_PluginState.intermissionCalled)
                 {
