@@ -1102,6 +1102,11 @@ public Action Command_AdminShowRules(int client, int args)
     char safeAdminName[MAX_NAME_LENGTH];
     char adminAuth[32] = "STEAM_ID_PENDING";
     bool adminInfoReady = false;
+    /* Hoist per-target string buffers outside the loop so spcomp64 emits a single
+     * VM stack allocation and zero-fill instead of re-zeroing 160 bytes per target
+     * when matching multi-target filters such as @all or @blue. */
+    char safeTargetName[MAX_NAME_LENGTH];
+    char targetAuth[32];
 
     for (int i = 0; i < targetCount; i++)
     {
@@ -1168,9 +1173,8 @@ public Action Command_AdminShowRules(int client, int args)
             adminInfoReady = true;
         }
 
-        char safeTargetName[MAX_NAME_LENGTH];
-        char targetAuth[32] = "STEAM_ID_PENDING";
         bool targetNameReady = false;
+        strcopy(targetAuth, sizeof(targetAuth), "STEAM_ID_PENDING");
         FormatSafeClientName(target, safeTargetName, sizeof(safeTargetName), targetNameReady);
         /* Require backend Steam authorization (validate = true) so unverified
          * client tickets are never logged as authenticated Steam2 IDs. */
