@@ -762,19 +762,25 @@ public Action Command_AdminShowRules(int client, int args)
 
         char rawTargetName[MAX_NAME_LENGTH];
         char safeTargetName[MAX_NAME_LENGTH];
-        char targetAuth[32];
+        char targetAuth[32] = "STEAM_ID_PENDING";
         GetClientName(target, rawTargetName, sizeof(rawTargetName));
         SanitizeClientName(rawTargetName, safeTargetName, sizeof(safeTargetName));
-        GetClientAuthId(target, AuthId_Steam2, targetAuth, sizeof(targetAuth), false);
+        if (!GetClientAuthId(target, AuthId_Steam2, targetAuth, sizeof(targetAuth), false))
+        {
+            strcopy(targetAuth, sizeof(targetAuth), "STEAM_ID_PENDING");
+        }
 
         if (client > 0 && IsClientInGame(client))
         {
             char rawAdminName[MAX_NAME_LENGTH];
             char safeAdminName[MAX_NAME_LENGTH];
-            char adminAuth[32];
+            char adminAuth[32] = "STEAM_ID_PENDING";
             GetClientName(client, rawAdminName, sizeof(rawAdminName));
             SanitizeClientName(rawAdminName, safeAdminName, sizeof(safeAdminName));
-            GetClientAuthId(client, AuthId_Steam2, adminAuth, sizeof(adminAuth), false);
+            if (!GetClientAuthId(client, AuthId_Steam2, adminAuth, sizeof(adminAuth), false))
+            {
+                strcopy(adminAuth, sizeof(adminAuth), "STEAM_ID_PENDING");
+            }
 
             LogAction(
                 client,
@@ -1267,8 +1273,11 @@ public Action Timer_KickPlayer(Handle timer, int userid)
             GetClientName(client, rawClientName, sizeof(rawClientName));
             SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
 
-            char authId[32];
-            GetClientAuthId(client, AuthId_Steam2, authId, sizeof(authId), false);
+            char authId[32] = "STEAM_ID_PENDING";
+            if (!GetClientAuthId(client, AuthId_Steam2, authId, sizeof(authId), false))
+            {
+                strcopy(authId, sizeof(authId), "STEAM_ID_PENDING");
+            }
             LogAction(0, client, "Kicked \"%s<%d><%s>\" (rules agreement declined or timed out)", safeClientName, userid, authId);
             SetGlobalTransTarget(client);
             KickClient(client, "%t", "Player disagrees to rules");
