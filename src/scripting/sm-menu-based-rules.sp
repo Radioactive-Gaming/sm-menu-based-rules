@@ -291,6 +291,7 @@ Player g_Player[MAXPLAYERS + 1];                   /**< Per-client rules state a
 PluginState g_PluginState;                         /**< Global cached ConVar settings and runtime state. */
 bool g_RuleLineExists[MAX_RULE_LINES + 1];         /**< Cached availability of Rule Line 1..10 translation phrases. */
 char g_RuleLinePhrase[MAX_RULE_LINES + 1][16];     /**< Pre-formatted translation phrase keys for Rule Line 1..10. */
+bool g_LogKickPhraseExists;                        /**< Cached availability of the Log kick message translation phrase. */
 
 /* ============================================================================
  * Plugin Metadata
@@ -458,6 +459,8 @@ public void OnPluginStart()
         FormatEx(g_RuleLinePhrase[i], sizeof(g_RuleLinePhrase[]), "Rule Line %d", i);
         g_RuleLineExists[i] = TranslationPhraseExists(g_RuleLinePhrase[i]);
     }
+
+    g_LogKickPhraseExists = TranslationPhraseExists("Log kick message");
 
     /* Register ClientPrefs cookie for rule acceptance timestamps */
     g_PluginState.cookie = RegClientCookie("showrules", "Rules Agreement Timestamp", CookieAccess_Protected);
@@ -1441,9 +1444,11 @@ void ShowRulesMenu(int client, bool voluntary = false)
     int remainingBytes = MAX_PANEL_PAYLOAD - reservedBytes;
     if (remainingBytes < 0)
     {
+        int baseReserved = titleLen + 8;
         if (hasOptions)
         {
-            int maxQuestionBytes = MAX_PANEL_PAYLOAD - (titleLen + yLen + nLen + 36);
+            int fixedOptionsBytes = titleLen + yLen + nLen + 36;
+            int maxQuestionBytes = MAX_PANEL_PAYLOAD - fixedOptionsBytes;
             if (maxQuestionBytes < 0)
             {
                 maxQuestionBytes = 0;
@@ -1452,7 +1457,13 @@ void ShowRulesMenu(int client, bool voluntary = false)
             {
                 questionBuffer[maxQuestionBytes] = '\0';
                 TrimIncompleteUtf8(questionBuffer, 0, maxQuestionBytes);
+                qLen = strlen(questionBuffer);
             }
+            baseReserved = fixedOptionsBytes + qLen;
+        }
+        else
+        {
+            baseReserved = reservedBytes;
         }
 
         if (!clientNameReady)
@@ -1463,7 +1474,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
             clientNameReady = true;
         }
         LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", reservedBytes, MAX_PANEL_PAYLOAD, safeClientName);
-        remainingBytes = 0;
+        remainingBytes = (MAX_PANEL_PAYLOAD > baseReserved) ? (MAX_PANEL_PAYLOAD - baseReserved) : 0;
     }
 
     for (int i = 1; i <= MAX_RULE_LINES; i++)
@@ -1836,7 +1847,14 @@ public Action Timer_KickPlayer(Handle timer, int userid)
             }
             LogAction(0, client, "Kicked \"%s<%d><%s>\" (rules agreement declined or timed out)", safeClientName, userid, authId);
             KickClient(client, "%T", "Player disagrees to rules", client);
-            LogMessage("%t %s", "Log kick message", safeClientName);
+            if (g_LogKickPhraseExists)
+            {
+                LogMessage("%t %s", "Log kick message", safeClientName);
+            }
+            else
+            {
+                LogMessage("Kicked player %s (disagreed with rules).", safeClientName);
+            }
         }
     }
 
