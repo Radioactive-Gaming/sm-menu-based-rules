@@ -2033,7 +2033,19 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
                 else if (!g_PluginState.intermissionCalled)
                 {
-                    g_Player[param1].StartRetryTimer(false);
+                    /* Only re-queue after an interruption if join-time prompts remain
+                     * enabled (or admin-forced) and displayAttempts is not yet exhausted. */
+                    if ((g_PluginState.showOnJoin || g_Player[param1].forceOptions) &&
+                        g_Player[param1].displayCount < g_PluginState.displayAttempts)
+                    {
+                        g_Player[param1].StartRetryTimer(false);
+                    }
+                    else
+                    {
+                        g_Player[param1].forceOptions = false;
+                        delete g_Player[param1].retryTimer;
+                        g_Player[param1].ClearRetryTimerRef();
+                    }
                 }
                 else
                 {
