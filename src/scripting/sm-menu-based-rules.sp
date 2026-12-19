@@ -910,6 +910,12 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
             }
         }
     }
+
+    TrimString(dest);
+    if (dest[0] == '\0')
+    {
+        strcopy(dest, maxlen, "Unnamed");
+    }
 }
 
 /**
