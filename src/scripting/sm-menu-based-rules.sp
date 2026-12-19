@@ -548,7 +548,10 @@ public void OnConfigsExecuted()
             OnClientCookiesCached(i);
         }
 
-        if (!g_Player[i].adminChecked && IsClientAuthorized(i))
+        /* Only synthesize OnClientPostAdminCheck on late-load if the client is
+         * already fully in-game and authorized, ensuring SourceMod's admin cache
+         * pass has completed rather than firing prematurely during connection. */
+        if (!g_Player[i].adminChecked && IsClientInGame(i) && IsClientAuthorized(i))
         {
             OnClientPostAdminCheck(i);
         }
@@ -781,7 +784,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 bool wasActive = g_Player[i].mandatoryActive;
                 delete g_Player[i].retryTimer;
                 delete g_Player[i].kickTimer;
-                g_Player[i].displayCount = 0;
+                /* Reset retryTimer metadata (including fastRetry) cleanly via helper. */
+                g_Player[i].ClearRetryTimerRef();
                 g_Player[i].mandatoryActive = false;
                 g_Player[i].panelHasOptions = false;
                 g_Player[i].forceOptions = false;
@@ -896,7 +900,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                          * matching the behavior when sm_showrules_showonjoin is toggled off. */
                         delete g_Player[i].kickTimer;
                         g_Player[i].kickPending = false;
-                        g_Player[i].displayCount = 0;
+                        /* Reset retryTimer metadata (including fastRetry) cleanly via helper. */
+                        g_Player[i].ClearRetryTimerRef();
                         g_Player[i].mandatoryActive = false;
                         g_Player[i].panelHasOptions = false;
                         g_Player[i].joinRulesEvaluated = false;
