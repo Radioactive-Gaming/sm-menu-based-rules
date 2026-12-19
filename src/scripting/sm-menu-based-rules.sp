@@ -870,14 +870,13 @@ void ShowRulesMenu(int client, bool voluntary = false)
         return;
     }
 
-    char title[MAX_MENU_TEXT_LENGTH];
+    char textBuffer[MAX_RULE_LINE_LENGTH];
     char phrase[24];
-    char ruleLine[MAX_RULE_LINE_LENGTH];
 
     Panel panel = new Panel();
 
-    FormatEx(title, sizeof(title), "%T", "Rules menu title", client);
-    panel.SetTitle(title);
+    FormatEx(textBuffer, sizeof(textBuffer), "%T", "Rules menu title", client);
+    panel.SetTitle(textBuffer);
 
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
@@ -888,59 +887,35 @@ void ShowRulesMenu(int client, bool voluntary = false)
             continue;
         }
 
-        FormatEx(ruleLine, sizeof(ruleLine), "%T", phrase, client);
+        FormatEx(textBuffer, sizeof(textBuffer), "%T", phrase, client);
 
-        if (ruleLine[0] != '\0')
+        if (textBuffer[0] != '\0')
         {
-            panel.DrawText(ruleLine);
+            panel.DrawText(textBuffer);
         }
     }
-
-    char optionText[MAX_MENU_TEXT_LENGTH];
-
-    if (g_PluginState.showMenuOptions && !voluntary)
-    {
-        FormatEx(optionText, sizeof(optionText), "%T", "Agree Question", client);
-        panel.DrawText(optionText);
-
-        panel.CurrentKey = 4;
-
-        FormatEx(optionText, sizeof(optionText), "%T", "Yes Option", client);
-        panel.DrawItem(optionText);
-
-        FormatEx(optionText, sizeof(optionText), "%T", "No Option", client);
-        panel.DrawItem(optionText);
-    }
-    else
-    {
-        panel.CurrentKey = 4;
-
-        FormatEx(optionText, sizeof(optionText), "%T", "Close Option", client);
-        panel.DrawItem(optionText);
-    }
-
 
     bool hasOptions = (g_PluginState.showMenuOptions && !voluntary);
 
     if (hasOptions)
     {
-        FormatEx(optionText, sizeof(optionText), "%T", "Agree Question", client);
-        panel.DrawText(optionText);
+        FormatEx(textBuffer, sizeof(textBuffer), "%T", "Agree Question", client);
+        panel.DrawText(textBuffer);
 
         panel.CurrentKey = 4;
 
-        FormatEx(optionText, sizeof(optionText), "%T", "Yes Option", client);
-        panel.DrawItem(optionText);
+        FormatEx(textBuffer, sizeof(textBuffer), "%T", "Yes Option", client);
+        panel.DrawItem(textBuffer);
 
-        FormatEx(optionText, sizeof(optionText), "%T", "No Option", client);
-        panel.DrawItem(optionText);
+        FormatEx(textBuffer, sizeof(textBuffer), "%T", "No Option", client);
+        panel.DrawItem(textBuffer);
     }
     else
     {
         panel.CurrentKey = 4;
 
-        FormatEx(optionText, sizeof(optionText), "%T", "Close Option", client);
-        panel.DrawItem(optionText);
+        FormatEx(textBuffer, sizeof(textBuffer), "%T", "Close Option", client);
+        panel.DrawItem(textBuffer);
     }
 
     /* Clear mandatoryActive before panel.Send() so any synchronous MenuCancel_Interrupted
