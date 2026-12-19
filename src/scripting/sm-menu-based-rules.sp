@@ -928,15 +928,21 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         }
         else if (param2 == 5)
         {
-            char rawClientName[MAX_NAME_LENGTH];
             char safeClientName[MAX_NAME_LENGTH];
-            GetClientName(param1, rawClientName, sizeof(rawClientName));
-            SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+            bool nameSanitized = false;
 
             for (int i = 1; i <= MaxClients; i++)
             {
                 if (IsClientInGame(i) && !IsFakeClient(i))
                 {
+                    if (!nameSanitized)
+                    {
+                        char rawClientName[MAX_NAME_LENGTH];
+                        GetClientName(param1, rawClientName, sizeof(rawClientName));
+                        SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+                        nameSanitized = true;
+                    }
+
                     PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
                 }
             }
