@@ -176,20 +176,18 @@ enum struct Player
      *
      * @param maxAttempts     Maximum allowed display attempts before failing.
      * @param kickOnFailure   True to schedule a kick once maxAttempts is reached.
-     * @param optionsEnabled  True if Agree/Disagree menu options are globally enabled.
      * @param restartTimer    True to start/restart the retry timer when attempts remain.
      */
-    void HandleDisplayAttemptFailed(int maxAttempts, bool kickOnFailure, bool optionsEnabled, bool restartTimer = true)
+    void HandleDisplayAttemptFailed(int maxAttempts, bool kickOnFailure, bool restartTimer = true)
     {
         this.displayCount++;
 
         if (this.displayCount >= maxAttempts)
         {
             this.ClearRetryTimerRef();
-            bool wasForced = this.forceOptions;
             this.forceOptions = false;
 
-            if (kickOnFailure && (!wasForced || optionsEnabled))
+            if (kickOnFailure)
             {
                 this.ScheduleKick();
             }
@@ -926,18 +924,17 @@ public Action Command_AdminShowRules(int client, int args)
     }
     else
     {
-        SetGlobalTransTarget(client);
+        char resolvedTarget[MAX_TARGET_LENGTH];
         if (tnIsMl)
         {
-            ReplyToCommand(client, "[SM] %t %t", "Client Command Success", targetName);
+            FormatEx(resolvedTarget, sizeof(resolvedTarget), "%T", targetName, client);
         }
         else
         {
-            char safeTargetGroup[MAX_TARGET_LENGTH];
-            SanitizeClientName(targetName, safeTargetGroup, sizeof(safeTargetGroup));
-            ReplyToCommand(client, "[SM] %t %s", "Client Command Success", safeTargetGroup);
+            SanitizeClientName(targetName, resolvedTarget, sizeof(resolvedTarget));
         }
-        SetGlobalTransTarget(LANG_SERVER);
+
+        ReplyToCommand(client, "[SM] %T %s", "Client Command Success", client, resolvedTarget);
     }
 
     return Plugin_Handled;
@@ -1306,7 +1303,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         if (!g_PluginState.intermissionCalled)
         {
-            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, g_PluginState.showMenuOptions);
+            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
         }
         else
         {
@@ -1370,9 +1367,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 g_PluginState.cookie.SetInt(param1, now);
             }
 
-            SetGlobalTransTarget(param1);
-            PrintToChat(param1, "[SM] %t", "Player agrees to rules");
-            SetGlobalTransTarget(LANG_SERVER);
+            PrintToChat(param1, "[SM] %T", "Player agrees to rules", param1);
             return 0;
         }
         else if (param2 == 5)
@@ -1398,13 +1393,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                             nameSanitized = true;
                         }
 
-                        SetGlobalTransTarget(i);
-                        PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
+                        PrintToChat(i, "[SM] %s %T", safeClientName, "Player disagreed public", i);
                     }
                 }
             }
-
-            SetGlobalTransTarget(LANG_SERVER);
 
             g_Player[param1].ScheduleKick();
             return 0;
@@ -1412,7 +1404,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
         if (!g_PluginState.intermissionCalled)
         {
-            g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, g_PluginState.showMenuOptions);
+            g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
         }
     }
     else if (action == MenuAction_Cancel)
@@ -1457,7 +1449,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
                 else if (!g_PluginState.intermissionCalled)
                 {
-                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, g_PluginState.showMenuOptions);
+                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
                 }
             }
             case MenuCancel_ExitBack, MenuCancel_NoDisplay, MenuCancel_Interrupted:
@@ -1470,7 +1462,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
                 else if (!g_PluginState.intermissionCalled)
                 {
-                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, g_PluginState.showMenuOptions);
+                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
                 }
             }
         }
@@ -1516,7 +1508,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, g_PluginState.showMenuOptions, false);
+    g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, false);
     return (g_Player[client].retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
 }
 
@@ -1549,9 +1541,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
                 strcopy(authId, sizeof(authId), "STEAM_ID_PENDING");
             }
             LogAction(0, client, "Kicked \"%s<%d><%s>\" (rules agreement declined or timed out)", safeClientName, userid, authId);
-            SetGlobalTransTarget(client);
-            KickClient(client, "%t", "Player disagrees to rules");
-            SetGlobalTransTarget(LANG_SERVER);
+            KickClient(client, "%T", "Player disagrees to rules", client);
             LogMessage("%t %s", "Log kick message", safeClientName);
         }
     }
