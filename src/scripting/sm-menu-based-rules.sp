@@ -991,6 +991,13 @@ public Action Command_AdminShowRules(int client, int args)
             g_Player[target].userId = GetClientUserId(target);
         }
 
+        if (g_Player[target].mandatoryActive)
+        {
+            g_Player[target].mandatoryActive = false;
+            g_Player[target].panelHasOptions = false;
+            CancelClientMenu(target, true);
+        }
+
         g_Player[target].joinRulesEvaluated = true;
         g_Player[target].forceOptions = true;
 
