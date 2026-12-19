@@ -75,13 +75,20 @@ enum struct Player
     }
 
     /**
-     * Clears the cached retry timer reference without closing it (used inside
-     * the timer callback immediately before returning Plugin_Stop).
+     * Clears the cached retry timer reference without closing it. Used inside
+     * timer callbacks immediately before returning Plugin_Stop, or after map
+     * transitions when TIMER_FLAG_NO_MAPCHANGE timers auto-close.
+     *
+     * @param resetAttempts  True to also reset displayCount to 0.
      */
-    void ClearRetryTimerRef()
+    void ClearRetryTimerRef(bool resetAttempts = true)
     {
         this.retryTimer = null;
-        this.displayCount = 0;
+
+        if (resetAttempts)
+        {
+            this.displayCount = 0;
+        }
     }
 
     /**
@@ -344,12 +351,20 @@ public void OnPluginStart()
 }
 
 /**
- * Called when the map starts. Ensures intermission tracking state is cleared
- * even if the previous map ended abruptly via console changelevel.
+ * Called when the map starts. Ensures intermission tracking state and any
+ * stale map-scoped timer references are cleared even if the previous map
+ * ended abruptly via console changelevel.
  */
 public void OnMapStart()
 {
     g_PluginState.intermissionCalled = false;
+
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        g_Player[i].ClearRetryTimerRef();
+        g_Player[i].mandatoryActive = false;
+        g_Player[i].kickPending = false;
+    }
 }
 
 /**
@@ -364,11 +379,19 @@ public void OnClientConnected(int client)
 }
 
 /**
- * Called when the map ends. Resets intermission tracking state.
+ * Called when the map ends. Resets intermission tracking state and clears
+ * stale timer references auto-destroyed by TIMER_FLAG_NO_MAPCHANGE.
  */
 public void OnMapEnd()
 {
     g_PluginState.intermissionCalled = false;
+
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        g_Player[i].ClearRetryTimerRef();
+        g_Player[i].mandatoryActive = false;
+        g_Player[i].kickPending = false;
+    }
 }
 
 /**
