@@ -32,6 +32,7 @@ enum struct Player
     bool cookieExists;     /**< True when a valid agreement timestamp cookie exists for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
+    bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
     Handle retryTimer;     /**< Active repeating timer handle awaiting an unobstructed menu slot. */
 
@@ -75,6 +76,23 @@ enum struct Player
     {
         this.retryTimer = null;
         this.displayCount = 0;
+    }
+
+    /**
+     * Schedules a single delayed kick timer for this client if one is not
+     * already pending, preventing duplicate timer allocations and log entries.
+     *
+     * @param delay  Delay in seconds before executing Timer_KickPlayer.
+     */
+    void ScheduleKick(float delay = 0.5)
+    {
+        if (this.kickPending)
+        {
+            return;
+        }
+
+        this.kickPending = true;
+        CreateTimer(delay, Timer_KickPlayer, GetClientUserId(this.index), TIMER_FLAG_NO_MAPCHANGE);
     }
 }
 
@@ -788,7 +806,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
 
             PrintToChatAll("[SM] %s %t", safeClientName, "Player disagreed public");
-            CreateTimer(0.5, Timer_KickPlayer, GetClientUserId(param1), TIMER_FLAG_NO_MAPCHANGE);
+            g_Player[param1].ScheduleKick();
         }
     }
     else if (action == MenuAction_Cancel)
@@ -806,7 +824,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 if (!g_PluginState.intermissionCalled && g_PluginState.showMenuOptions)
                 {
                     g_Player[param1].displayCount = 0;
-                    CreateTimer(0.5, Timer_KickPlayer, GetClientUserId(param1), TIMER_FLAG_NO_MAPCHANGE);
+                    g_Player[param1].ScheduleKick();
                 }
             }
             case MenuCancel_Exit, MenuCancel_ExitBack, MenuCancel_NoDisplay, MenuCancel_Interrupted:
@@ -821,7 +839,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                         if (g_PluginState.displayFailureKick)
                         {
-                            CreateTimer(0.5, Timer_KickPlayer, GetClientUserId(param1), TIMER_FLAG_NO_MAPCHANGE);
+                            g_Player[param1].ScheduleKick();
                         }
                     }
                     else
@@ -837,8 +855,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 }
 
 /**
- * Repeating timer callback that polls until a client is on a playable team
- * with no competing menus open, then displays the rules panel.
+ * Repeating timer callback that polls until a client has selected a team
+ * (including Spectator) with no competing menus open, then displays the
+ * rules panel.
  *
  * @param timer     Repeating timer handle.
  * @param userid    Target client UserID.
@@ -859,9 +878,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    bool isWaitingForTeam = (GetClientTeam(client) == 0 || IsClientObserver(client));
-
-    if (!isWaitingForTeam && GetClientMenu(client) == MenuSource_None)
+    if (GetClientTeam(client) != 0 && GetClientMenu(client) == MenuSource_None)
     {
         g_Player[client].ClearRetryTimerRef();
         ShowRulesMenu(client, false);
@@ -876,7 +893,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
 
         if (g_PluginState.displayFailureKick)
         {
-            CreateTimer(0.5, Timer_KickPlayer, userid, TIMER_FLAG_NO_MAPCHANGE);
+            g_Player[client].ScheduleKick();
         }
 
         return Plugin_Stop;
@@ -885,32 +902,36 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     return Plugin_Continue;
 }
 
-
 /**
  * Delayed timer callback that kicks a client who declined, timed out on, or
  * blocked the mandatory rules menu.
  *
  * @param timer     One-shot timer handle.
  * @param userid    Target client UserID.
- * @return          Plugin_Handled.
+ * @return          Plugin_Stop.
  */
 public Action Timer_KickPlayer(Handle timer, int userid)
 {
     int client = GetClientOfUserId(userid);
 
-    if (client > 0 && IsClientInGame(client))
+    if (client > 0)
     {
-        char rawClientName[MAX_NAME_LENGTH];
-        char safeClientName[MAX_NAME_LENGTH];
-        GetClientName(client, rawClientName, sizeof(rawClientName));
-        SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+        g_Player[client].kickPending = false;
 
-        LogAction(0, client, "Kicked \"%L\" (rules agreement declined or timed out)", client);
-        KickClient(client, "%t", "Player disagrees to rules");
-        LogMessage("%t %s", "Log kick message", safeClientName);
+        if (IsClientInGame(client))
+        {
+            char rawClientName[MAX_NAME_LENGTH];
+            char safeClientName[MAX_NAME_LENGTH];
+            GetClientName(client, rawClientName, sizeof(rawClientName));
+            SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+
+            LogAction(0, client, "Kicked \"%L\" (rules agreement declined or timed out)", client);
+            KickClient(client, "%t", "Player disagrees to rules");
+            LogMessage("%t %s", "Log kick message", safeClientName);
+        }
     }
 
-    return Plugin_Handled;
+    return Plugin_Stop;
 }
 
 /**
