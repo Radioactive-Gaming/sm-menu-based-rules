@@ -229,6 +229,7 @@ enum struct PluginState
     bool showMenuOptions;    /**< Cached boolean state of sm_showrules_showmenuoptions. */
     bool intermissionCalled; /**< True while the game is in round-end/map-end intermission. */
     bool lateLoaded;         /**< True on initial load so OnConfigsExecuted evaluates connected clients once. */
+    bool initialMapStartDone;/**< True once the initial OnMapStart following OnPluginStart has fired. */
 
     int menuTime;            /**< Cached duration in seconds of sm_showrules_menutime. */
     int displayAttempts;     /**< Cached retry limit of sm_showrules_displayattempts. */
@@ -496,9 +497,16 @@ public void OnPluginStart()
 public void OnMapStart()
 {
     g_PluginState.intermissionCalled = false;
-    /* Clear lateLoaded on map start so an early map transition before OnConfigsExecuted()
-     * cannot leave join-rule evaluations and live ConVar hooks permanently gated. */
-    g_PluginState.lateLoaded = false;
+
+    /* SourceMod invokes OnMapStart() immediately after OnPluginStart() and before
+     * OnConfigsExecuted() on a mid-map plugin load. Preserve lateLoaded across that
+     * initial OnMapStart(), but clear it on any subsequent map transition so an
+     * early changelevel before OnConfigsExecuted() cannot leave evaluations gated. */
+    if (g_PluginState.initialMapStartDone)
+    {
+        g_PluginState.lateLoaded = false;
+    }
+    g_PluginState.initialMapStartDone = true;
 
     for (int i = 1; i <= MaxClients; i++)
     {
