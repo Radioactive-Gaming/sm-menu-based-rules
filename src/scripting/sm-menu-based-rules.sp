@@ -1108,9 +1108,13 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                 int b1 = dest[i + 1] & 0xFF;
                 int b2 = dest[i + 2] & 0xFF;
 
-                if ((b0 == 0xE2 && ((b1 == 0x80 && ((b2 >= 0x8B && b2 <= 0x8F) || (b2 >= 0xAA && b2 <= 0xAE))) ||
-                                    (b1 == 0x81 && b2 >= 0xA6 && b2 <= 0xA9))) ||
-                    (b0 == 0xEF && b1 == 0xBB && b2 == 0xBF))
+                if ((b0 == 0xE1 && b1 == 0xA0 && b2 == 0x8E) ||
+                    (b0 == 0xE2 && ((b1 == 0x80 && ((b2 >= 0x8B && b2 <= 0x8F) || (b2 >= 0xAA && b2 <= 0xAE))) ||
+                                    (b1 == 0x81 && ((b2 >= 0xA0 && b2 <= 0xA4) || (b2 >= 0xA6 && b2 <= 0xA9))) ||
+                                    (b1 == 0xA0 && b2 == 0x80))) ||
+                    (b0 == 0xE3 && b1 == 0x85 && b2 == 0xA4) ||
+                    (b0 == 0xEF && ((b1 == 0xBB && b2 == 0xBF) ||
+                                    (b1 == 0xBE && b2 == 0xA0))))
                 {
                     dest[i]     = ' ';
                     dest[i + 1] = ' ';
