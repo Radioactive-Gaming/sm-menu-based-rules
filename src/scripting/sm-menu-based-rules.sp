@@ -680,6 +680,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
         {
             for (int i = 1; i <= MaxClients; i++)
             {
+                bool wasActive = g_Player[i].mandatoryActive;
                 delete g_Player[i].retryTimer;
                 delete g_Player[i].kickTimer;
                 g_Player[i].displayCount = 0;
@@ -688,6 +689,11 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 g_Player[i].forceOptions = false;
                 g_Player[i].kickPending = false;
                 g_Player[i].joinRulesEvaluated = false;
+
+                if (wasActive && IsClientInGame(i) && !IsFakeClient(i))
+                {
+                    CancelClientMenu(i, true);
+                }
             }
         }
         else if (!wasEnabled && !g_PluginState.lateLoaded)
@@ -717,6 +723,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             {
                 if (!g_Player[i].forceOptions)
                 {
+                    bool wasActive = g_Player[i].mandatoryActive;
                     if (g_Player[i].retryTimer != null)
                     {
                         delete g_Player[i].retryTimer;
@@ -727,6 +734,11 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].panelHasOptions = false;
                     g_Player[i].joinRulesEvaluated = false;
+
+                    if (wasActive && IsClientInGame(i) && !IsFakeClient(i))
+                    {
+                        CancelClientMenu(i, true);
+                    }
                 }
             }
         }
@@ -775,11 +787,17 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 {
                     if (!g_Player[i].forceOptions)
                     {
+                        bool wasActive = g_Player[i].mandatoryActive;
                         delete g_Player[i].retryTimer;
                         g_Player[i].displayCount = 0;
                         g_Player[i].mandatoryActive = false;
                         g_Player[i].panelHasOptions = false;
                         g_Player[i].joinRulesEvaluated = false;
+
+                        if (wasActive)
+                        {
+                            CancelClientMenu(i, true);
+                        }
                     }
                 }
                 else if (!g_Player[i].mandatoryActive && g_Player[i].retryTimer == null)
@@ -815,6 +833,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     {
                         g_Player[i].mandatoryActive = false;
                         g_Player[i].panelHasOptions = false;
+                        CancelClientMenu(i, true);
                         if (g_Player[i].retryTimer == null)
                         {
                             g_Player[i].StartRetryTimer(false);
@@ -825,6 +844,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 {
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].panelHasOptions = false;
+                    CancelClientMenu(i, true);
                     if (g_Player[i].retryTimer == null)
                     {
                         g_Player[i].StartRetryTimer(false);
