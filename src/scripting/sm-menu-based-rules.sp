@@ -794,6 +794,7 @@ public Action Command_AdminShowRules(int client, int args)
     {
         SetGlobalTransTarget(client);
         ReplyToCommand(client, "[SM] %t %s", "Client Command Success", targetName);
+        SetGlobalTransTarget(LANG_SERVER);
     }
 
     return Plugin_Handled;
