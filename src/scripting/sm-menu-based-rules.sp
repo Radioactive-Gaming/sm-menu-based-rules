@@ -1334,6 +1334,12 @@ void ShowRulesMenu(int client, bool voluntary = false)
         return;
     }
 
+    if (!voluntary && (g_PluginState.intermissionCalled || g_Player[client].kickPending))
+    {
+        g_Player[client].forceOptions = false;
+        return;
+    }
+
 #if BENCHMARK_PLUGIN
     Profiler prof = new Profiler();
     prof.Start();
