@@ -1968,11 +1968,17 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
 
     if (GetClientTeam(client) != 0 && GetClientMenu(client) == MenuSource_None)
     {
-        /* Keep retryTimer intact during ShowRulesMenu() so a synchronous panel.Send()
-         * failure reuses this TIMER_REPEAT handle instead of spawning a new timer.
-         * If ShowRulesMenu() exhausts displayAttempts and clears retryTimer, returning
-         * Plugin_Stop cleanly terminates this repeating timer. */
         ShowRulesMenu(client, false);
+
+        /* If ShowRulesMenu() succeeded, mandatoryActive is now true. Stop the
+         * repeating retry timer immediately so subsequent ticks do not mistake
+         * our own active rules panel for a competing menu and kick the client. */
+        if (g_Player[client].mandatoryActive)
+        {
+            g_Player[client].ClearRetryTimerRef();
+            return Plugin_Stop;
+        }
+
         return (g_Player[client].retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
     }
 
