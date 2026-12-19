@@ -174,11 +174,12 @@ enum struct Player
      * configured display attempt limit is reached, or re-queues the retry
      * timer otherwise.
      *
-     * @param maxAttempts    Maximum allowed display attempts before failing.
-     * @param kickOnFailure  True to schedule a kick once maxAttempts is reached.
-     * @param restartTimer   True to start/restart the retry timer when attempts remain.
+     * @param maxAttempts     Maximum allowed display attempts before failing.
+     * @param kickOnFailure   True to schedule a kick once maxAttempts is reached.
+     * @param optionsEnabled  True if Agree/Disagree menu options are globally enabled.
+     * @param restartTimer    True to start/restart the retry timer when attempts remain.
      */
-    void HandleDisplayAttemptFailed(int maxAttempts, bool kickOnFailure, bool restartTimer = true)
+    void HandleDisplayAttemptFailed(int maxAttempts, bool kickOnFailure, bool optionsEnabled, bool restartTimer = true)
     {
         this.displayCount++;
 
@@ -188,7 +189,7 @@ enum struct Player
             bool wasForced = this.forceOptions;
             this.forceOptions = false;
 
-            if (kickOnFailure && (!wasForced || g_PluginState.showMenuOptions))
+            if (kickOnFailure && (!wasForced || optionsEnabled))
             {
                 this.ScheduleKick();
             }
@@ -1295,7 +1296,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         if (!g_PluginState.intermissionCalled)
         {
-            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
+            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, g_PluginState.showMenuOptions);
         }
         else
         {
@@ -1401,7 +1402,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
         if (!g_PluginState.intermissionCalled)
         {
-            g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
+            g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, g_PluginState.showMenuOptions);
         }
     }
     else if (action == MenuAction_Cancel)
@@ -1446,7 +1447,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
                 else if (!g_PluginState.intermissionCalled)
                 {
-                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
+                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, g_PluginState.showMenuOptions);
                 }
             }
             case MenuCancel_ExitBack, MenuCancel_NoDisplay, MenuCancel_Interrupted:
@@ -1459,7 +1460,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
                 else if (!g_PluginState.intermissionCalled)
                 {
-                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
+                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, g_PluginState.showMenuOptions);
                 }
             }
         }
@@ -1505,7 +1506,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, false);
+    g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, g_PluginState.showMenuOptions, false);
     return (g_Player[client].retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
 }
 
