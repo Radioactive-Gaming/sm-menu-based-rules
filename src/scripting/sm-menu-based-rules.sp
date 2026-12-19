@@ -1767,7 +1767,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
         g_Player[client].kickTimer = null;
         g_Player[client].kickPending = false;
 
-        if (IsClientInGame(client) && g_PluginState.enabled)
+        if (IsClientInGame(client) && !IsClientInKickQueue(client) && g_PluginState.enabled)
         {
             char rawClientName[MAX_NAME_LENGTH];
             char safeClientName[MAX_NAME_LENGTH];
