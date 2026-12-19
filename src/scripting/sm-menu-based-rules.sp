@@ -775,6 +775,21 @@ public Action Command_AdminShowRules(int client, int args)
     }
 
     int successCount = 0;
+    int adminUserId = 0;
+    char safeAdminName[MAX_NAME_LENGTH];
+    char adminAuth[32] = "STEAM_ID_PENDING";
+
+    if (client > 0 && IsClientInGame(client))
+    {
+        char rawAdminName[MAX_NAME_LENGTH];
+        adminUserId = GetClientUserId(client);
+        GetClientName(client, rawAdminName, sizeof(rawAdminName));
+        SanitizeClientName(rawAdminName, safeAdminName, sizeof(safeAdminName));
+        if (!GetClientAuthId(client, AuthId_Steam2, adminAuth, sizeof(adminAuth), false))
+        {
+            strcopy(adminAuth, sizeof(adminAuth), "STEAM_ID_PENDING");
+        }
+    }
 
     for (int i = 0; i < targetCount; i++)
     {
@@ -812,24 +827,14 @@ public Action Command_AdminShowRules(int client, int args)
             strcopy(targetAuth, sizeof(targetAuth), "STEAM_ID_PENDING");
         }
 
-        if (client > 0 && IsClientInGame(client))
+        if (adminUserId > 0)
         {
-            char rawAdminName[MAX_NAME_LENGTH];
-            char safeAdminName[MAX_NAME_LENGTH];
-            char adminAuth[32] = "STEAM_ID_PENDING";
-            GetClientName(client, rawAdminName, sizeof(rawAdminName));
-            SanitizeClientName(rawAdminName, safeAdminName, sizeof(safeAdminName));
-            if (!GetClientAuthId(client, AuthId_Steam2, adminAuth, sizeof(adminAuth), false))
-            {
-                strcopy(adminAuth, sizeof(adminAuth), "STEAM_ID_PENDING");
-            }
-
             LogAction(
                 client,
                 target,
                 "\"%s<%d><%s>\" forced rules menu on \"%s<%d><%s>\"",
                 safeAdminName,
-                GetClientUserId(client),
+                adminUserId,
                 adminAuth,
                 safeTargetName,
                 g_Player[target].userId,
@@ -944,6 +949,9 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
         TrimIncompleteUtf8(dest, 0, maxlen - 1);
     }
 
+    int firstNonSpace = -1;
+    int lastNonSpace = -1;
+
     for (int i = 0; dest[i] != '\0'; i++)
     {
         int b0 = view_as<int>(dest[i]) & 0xFF;
@@ -951,6 +959,11 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
         if (b0 == 0x22)
         {
             dest[i] = '\'';
+            if (firstNonSpace == -1)
+            {
+                firstNonSpace = i;
+            }
+            lastNonSpace = i;
             continue;
         }
 
@@ -978,14 +991,35 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                 dest[i + 1] = ' ';
                 dest[i + 2] = ' ';
                 i += 2;
+                continue;
             }
+        }
+
+        if (dest[i] != ' ')
+        {
+            if (firstNonSpace == -1)
+            {
+                firstNonSpace = i;
+            }
+            lastNonSpace = i;
         }
     }
 
-    TrimString(dest);
-    if (dest[0] == '\0')
+    if (firstNonSpace == -1)
     {
         strcopy(dest, maxlen, "Unnamed");
+        return;
+    }
+
+    dest[lastNonSpace + 1] = '\0';
+    if (firstNonSpace > 0)
+    {
+        int outLen = (lastNonSpace - firstNonSpace) + 1;
+        for (int i = 0; i < outLen; i++)
+        {
+            dest[i] = dest[firstNonSpace + i];
+        }
+        dest[outLen] = '\0';
     }
 }
 
@@ -1199,7 +1233,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             int now = GetTime();
             g_Player[param1].agreedTimestamp = now;
 
-            if (g_PluginState.cookie != null && AreClientCookiesCached(param1))
+            if (g_PluginState.cookie != null && g_Player[param1].cookiesCached)
             {
                 g_PluginState.cookie.SetInt(param1, now);
             }
