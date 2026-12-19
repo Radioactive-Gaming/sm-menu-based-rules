@@ -1021,11 +1021,12 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
  * Copies and sanitizes an untrusted client display name in a single pass,
  * preserving UTF-8 character boundaries on truncation, replacing ASCII
  * control characters (0x01-0x1F, 0x7F), '"' (0x22), '%' (0x25), '\' (0x5C),
- * and illegal UTF-8 lead bytes (0xC0-0xC1, 0xF5-0xFF), and neutralizing
- * UTF-8 Unicode bidirectional formatting overrides (U+202A-U+202E,
- * U+2066-U+2069) with spaces to prevent chat color spoofing, text reversal,
- * log delimiter spoofing, escape sequence injection, malformed UTF-8 sequences, and
- * downstream log format-string injection.
+ * illegal UTF-8 lead bytes (0xC0-0xC1, 0xF5-0xFF), and orphaned UTF-8
+ * continuation bytes (0x80-0xBF), while neutralizing UTF-8 zero-width
+ * characters (U+200B-U+200F, U+FEFF) and bidirectional formatting overrides
+ * (U+202A-U+202E, U+2066-U+2069) with spaces to prevent chat color spoofing,
+ * invisible name spoofing, text reversal, log delimiter spoofing, escape
+ * sequence injection, malformed UTF-8 sequences, and format-string injection.
  *
  * @param src       Source display name.
  * @param dest      Sanitized output buffer.
@@ -1072,6 +1073,7 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
             b0 == 0x25 ||
             b0 == 0x5C ||
             b0 == 0x7F ||
+            (b0 >= 0x80 && b0 <= 0xBF) ||
             b0 == 0xC0 ||
             b0 == 0xC1 ||
             b0 >= 0xF5)
@@ -1080,20 +1082,68 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
             continue;
         }
 
-        if (b0 == 0xE2 && dest[i + 1] != '\0' && dest[i + 2] != '\0')
+        if (b0 >= 0xC2 && b0 <= 0xDF)
         {
-            int b1 = dest[i + 1] & 0xFF;
-            int b2 = dest[i + 2] & 0xFF;
-
-            if ((b1 == 0x80 && b2 >= 0xAA && b2 <= 0xAE) ||
-                (b1 == 0x81 && b2 >= 0xA6 && b2 <= 0xA9))
+            if ((dest[i + 1] & 0xC0) == 0x80)
             {
-                dest[i]     = ' ';
-                dest[i + 1] = ' ';
-                dest[i + 2] = ' ';
+                if (firstNonSpace == -1)
+                {
+                    firstNonSpace = i;
+                }
+                lastNonSpace = i + 1;
+                i += 1;
+                continue;
+            }
+            dest[i] = ' ';
+            continue;
+        }
+
+        if (b0 >= 0xE0 && b0 <= 0xEF)
+        {
+            if ((dest[i + 1] & 0xC0) == 0x80 && (dest[i + 2] & 0xC0) == 0x80)
+            {
+                int b1 = dest[i + 1] & 0xFF;
+                int b2 = dest[i + 2] & 0xFF;
+
+                if ((b0 == 0xE2 && ((b1 == 0x80 && ((b2 >= 0x8B && b2 <= 0x8F) || (b2 >= 0xAA && b2 <= 0xAE))) ||
+                                    (b1 == 0x81 && b2 >= 0xA6 && b2 <= 0xA9))) ||
+                    (b0 == 0xEF && b1 == 0xBB && b2 == 0xBF))
+                {
+                    dest[i]     = ' ';
+                    dest[i + 1] = ' ';
+                    dest[i + 2] = ' ';
+                    i += 2;
+                    continue;
+                }
+
+                if (firstNonSpace == -1)
+                {
+                    firstNonSpace = i;
+                }
+                lastNonSpace = i + 2;
                 i += 2;
                 continue;
             }
+            dest[i] = ' ';
+            continue;
+        }
+
+        if (b0 >= 0xF0 && b0 <= 0xF4)
+        {
+            if ((dest[i + 1] & 0xC0) == 0x80 &&
+                (dest[i + 2] & 0xC0) == 0x80 &&
+                (dest[i + 3] & 0xC0) == 0x80)
+            {
+                if (firstNonSpace == -1)
+                {
+                    firstNonSpace = i;
+                }
+                lastNonSpace = i + 3;
+                i += 3;
+                continue;
+            }
+            dest[i] = ' ';
+            continue;
         }
 
         if (dest[i] != ' ')
