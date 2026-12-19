@@ -28,6 +28,7 @@
 enum struct Player
 {
     int index;             /**< Client slot index (1 to MaxClients). */
+    int userId;            /**< Cached client UserID for fast timer creation without native calls. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookieExists;     /**< True when a valid agreement timestamp cookie exists for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
@@ -65,7 +66,12 @@ enum struct Player
             this.displayCount = 0;
         }
 
-        this.retryTimer = CreateTimer(3.0, Timer_CheckForMenu, GetClientUserId(this.index), TIMER_REPEAT);
+        if (this.userId <= 0)
+        {
+            this.userId = GetClientUserId(this.index);
+        }
+
+        this.retryTimer = CreateTimer(3.0, Timer_CheckForMenu, this.userId, TIMER_REPEAT);
     }
 
     /**
@@ -91,8 +97,13 @@ enum struct Player
             return;
         }
 
+        if (this.userId <= 0)
+        {
+            this.userId = GetClientUserId(this.index);
+        }
+
         this.kickPending = true;
-        CreateTimer(delay, Timer_KickPlayer, GetClientUserId(this.index), TIMER_FLAG_NO_MAPCHANGE);
+        CreateTimer(delay, Timer_KickPlayer, this.userId, TIMER_FLAG_NO_MAPCHANGE);
     }
 }
 
@@ -305,6 +316,13 @@ public void OnPluginStart()
     {
         g_Player[i].index = i;
 
+        if (!IsClientConnected(i))
+        {
+            continue;
+        }
+
+        g_Player[i].userId = GetClientUserId(i);
+
         if (!IsClientInGame(i) || IsFakeClient(i))
         {
             continue;
@@ -332,6 +350,17 @@ public void OnPluginStart()
 public void OnMapStart()
 {
     g_PluginState.intermissionCalled = false;
+}
+
+/**
+ * Called when a client connects to the server. Caches the client's UserID
+ * for zero-overhead timer scheduling.
+ *
+ * @param client    Client index.
+ */
+public void OnClientConnected(int client)
+{
+    g_Player[client].userId = GetClientUserId(client);
 }
 
 /**
@@ -730,46 +759,43 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
 void ShowRulesMenu(int client, bool voluntary = false)
 {
     char title[MAX_MENU_TEXT_LENGTH];
-    char question[MAX_MENU_TEXT_LENGTH];
-    char yes[MAX_MENU_TEXT_LENGTH];
-    char no[MAX_MENU_TEXT_LENGTH];
-    char close[MAX_MENU_TEXT_LENGTH];
     char phrase[16];
     char ruleLine[MAX_RULE_LINE_LENGTH];
 
     Panel panel = new Panel();
 
-    FormatEx(title,    sizeof(title),    "%T", "Rules menu title", client);
-    FormatEx(question, sizeof(question), "%T", "Agree Question",   client);
-    FormatEx(yes,      sizeof(yes),      "%T", "Yes Option",       client);
-    FormatEx(no,       sizeof(no),       "%T", "No Option",        client);
-    FormatEx(close,    sizeof(close),    "%T", "Close Option",     client);
-
+    FormatEx(title, sizeof(title), "%T", "Rules menu title", client);
     panel.SetTitle(title);
-    panel.DrawItem(" ", ITEMDRAW_SPACER | ITEMDRAW_RAWLINE);
 
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
         FormatEx(phrase, sizeof(phrase), "Rule Line %d", i);
         FormatEx(ruleLine, sizeof(ruleLine), "%T", phrase, client);
 
-        if (strlen(ruleLine) > 1)
+        if (ruleLine[0] != '\0' && ruleLine[1] != '\0')
         {
             panel.DrawText(ruleLine);
         }
     }
 
-    panel.DrawItem(" ", ITEMDRAW_SPACER | ITEMDRAW_RAWLINE);
-
     if (g_PluginState.showMenuOptions && !voluntary)
     {
+        char question[MAX_MENU_TEXT_LENGTH];
+        char yes[MAX_MENU_TEXT_LENGTH];
+        char no[MAX_MENU_TEXT_LENGTH];
+
+        FormatEx(question, sizeof(question), "%T", "Agree Question", client);
+        FormatEx(yes,      sizeof(yes),      "%T", "Yes Option",     client);
+        FormatEx(no,       sizeof(no),       "%T", "No Option",      client);
+
         panel.DrawText(question);
-        panel.DrawItem(" ", ITEMDRAW_SPACER | ITEMDRAW_RAWLINE);
         panel.DrawItem(yes);
         panel.DrawItem(no);
     }
     else
     {
+        char close[MAX_MENU_TEXT_LENGTH];
+        FormatEx(close, sizeof(close), "%T", "Close Option", client);
         panel.DrawItem(close);
     }
 
@@ -828,7 +854,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             GetClientName(param1, rawClientName, sizeof(rawClientName));
             SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
 
-            PrintToChatAll("[SM] %s %t", safeClientName, "Player disagreed public");
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (IsClientInGame(i) && !IsFakeClient(i))
+                {
+                    PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
+                }
+            }
+
             g_Player[param1].ScheduleKick();
         }
     }
