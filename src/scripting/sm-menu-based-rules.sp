@@ -1968,9 +1968,22 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 bool nameReady = false;
                 FormatSafeClientName(param1, safeClientName, sizeof(safeClientName), nameReady);
 
-                /* Delegate per-client translation (%t) and active human filtering to
-                 * SourceMod C++ core instead of looping up to MaxClients in Pawn. */
-                PrintToChatAll("[SM] %s %t", safeClientName, "Player disagreed public");
+                /* Format per human recipient into a 250-byte buffer (inside Source's
+                 * 255-byte SayText2/TextMsg payload limit) and trim trailing partial
+                 * UTF-8 sequences so long multi-byte names + translations never split. */
+                char chatMsg[250];
+                for (int i = 1; i <= MaxClients; i++)
+                {
+                    if (IsClientInGame(i) && !IsFakeClient(i))
+                    {
+                        int msgLen = FormatEx(chatMsg, sizeof(chatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", i);
+                        if (msgLen >= sizeof(chatMsg) - 1)
+                        {
+                            TrimIncompleteUtf8(chatMsg, 0, msgLen);
+                        }
+                        PrintToChat(i, "%s", chatMsg);
+                    }
+                }
             }
 
             g_Player[param1].ScheduleKick();
@@ -2209,7 +2222,15 @@ public Action Timer_KickPlayer(Handle timer, int userid)
                 strcopy(authId, sizeof(authId), "STEAM_ID_PENDING");
             }
             LogAction(0, client, "Kicked \"%s<%d><%s>\" (rules agreement declined or timed out)", safeClientName, userid, authId);
-            KickClient(client, "%T", "Player disagrees to rules", client);
+            /* Bound and UTF-8 sanitize the translated kick reason within Source's
+             * ~255-byte SVC_Disconnect message limit before disconnecting the client. */
+            char kickReason[250];
+            int reasonLen = FormatEx(kickReason, sizeof(kickReason), "%T", "Player disagrees to rules", client);
+            if (reasonLen >= sizeof(kickReason) - 1)
+            {
+                TrimIncompleteUtf8(kickReason, 0, reasonLen);
+            }
+            KickClient(client, "%s", kickReason);
             if (g_LogKickPhraseExists)
             {
                 LogMessage("%t %s", "Log kick message", safeClientName);
