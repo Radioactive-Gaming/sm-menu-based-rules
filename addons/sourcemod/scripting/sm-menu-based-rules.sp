@@ -191,7 +191,9 @@ public void OnPluginStart()
         "Time in seconds to display rules menu to client before dissolving (and kicking them).",
         FCVAR_NONE,
         true,
-        1.0
+        1.0,
+        true,
+        3600.0
     );
 
     g_cvShowOnJoin = CreateConVar(
@@ -222,7 +224,9 @@ public void OnPluginStart()
         "Number of times to attempt to display the rules menu. (3 second intervals)",
         FCVAR_NONE,
         true,
-        1.0
+        1.0,
+        true,
+        200.0
     );
 
     g_cvDisplayFailureKick = CreateConVar(
@@ -253,7 +257,9 @@ public void OnPluginStart()
         "Number of hours before the previous terms agreement expires. (0 = Never expires)",
         FCVAR_NONE,
         true,
-        0.0
+        0.0,
+        true,
+        87600.0
     );
 
     /* Initialize cached ConVar values immediately */
@@ -613,9 +619,10 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
 
 /**
  * Copies and sanitizes an untrusted client display name in a single pass,
- * preserving UTF-8 character boundaries on truncation and replacing ASCII
- * control characters (0x01-0x1F, 0x7F) with spaces to prevent chat color
- * spoofing and log injection.
+ * preserving UTF-8 character boundaries on truncation, replacing ASCII
+ * control characters (0x01-0x1F, 0x7F), and neutralizing UTF-8 Unicode
+ * bidirectional formatting overrides (U+202A-U+202E, U+2066-U+2069) with
+ * spaces to prevent chat color spoofing, text reversal, and log injection.
  *
  * @param src       Source display name.
  * @param dest      Sanitized output buffer.
@@ -637,11 +644,27 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
 
     for (int i = 0; dest[i] != '\0'; i++)
     {
-        char ch = dest[i];
+        int b0 = view_as<int>(dest[i]) & 0xFF;
 
-        if ((ch > '\0' && ch < '\x20') || ch == '\x7F')
+        if ((b0 > 0x00 && b0 < 0x20) || b0 == 0x7F)
         {
             dest[i] = ' ';
+            continue;
+        }
+
+        if (b0 == 0xE2 && dest[i + 1] != '\0' && dest[i + 2] != '\0')
+        {
+            int b1 = view_as<int>(dest[i + 1]) & 0xFF;
+            int b2 = view_as<int>(dest[i + 2]) & 0xFF;
+
+            if ((b1 == 0x80 && b2 >= 0xAA && b2 <= 0xAE) ||
+                (b1 == 0x81 && b2 >= 0xA6 && b2 <= 0xA9))
+            {
+                dest[i]     = ' ';
+                dest[i + 1] = ' ';
+                dest[i + 2] = ' ';
+                i += 2;
+            }
         }
     }
 }
