@@ -1257,10 +1257,10 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         return Plugin_Continue;
     }
 
-    /* Use a compact 32-byte buffer to halve per-message Pawn VM zero-fill overhead
-     * on high-traffic chat while still accommodating quoted/padded "!rules" and
-     * "/rules" commands without truncation. */
-    char text[32];
+    /* Use a compact 64-byte buffer to keep per-message Pawn VM zero-fill minimal
+     * on high-traffic chat while accommodating heavily padded "!rules" and
+     * "/rules" commands without mid-token truncation. */
+    char text[64];
     int len = GetCmdArgString(text, sizeof(text));
     if (len < 6)
     {
