@@ -259,9 +259,10 @@ ConVar g_cvExpiration;         /**< Hours before a prior rules agreement expires
  * Globals
  * ============================================================================ */
 
-Player g_Player[MAXPLAYERS + 1];               /**< Per-client rules state and retry timer tracking. */
-PluginState g_PluginState;                     /**< Global cached ConVar settings and runtime state. */
-bool g_RuleLineExists[MAX_RULE_LINES + 1];     /**< Cached availability of Rule Line 1..10 translation phrases. */
+Player g_Player[MAXPLAYERS + 1];                   /**< Per-client rules state and retry timer tracking. */
+PluginState g_PluginState;                         /**< Global cached ConVar settings and runtime state. */
+bool g_RuleLineExists[MAX_RULE_LINES + 1];         /**< Cached availability of Rule Line 1..10 translation phrases. */
+char g_RuleLinePhrase[MAX_RULE_LINES + 1][16];     /**< Pre-formatted translation phrase keys for Rule Line 1..10. */
 
 /* ============================================================================
  * Plugin Metadata
@@ -419,11 +420,10 @@ public void OnPluginStart()
     LoadTranslations("showrules.phrases");
     LoadTranslations("showrulesdata.phrases");
 
-    char phrase[24];
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
-        FormatEx(phrase, sizeof(phrase), "Rule Line %d", i);
-        g_RuleLineExists[i] = TranslationPhraseExists(phrase);
+        FormatEx(g_RuleLinePhrase[i], sizeof(g_RuleLinePhrase[]), "Rule Line %d", i);
+        g_RuleLineExists[i] = TranslationPhraseExists(g_RuleLinePhrase[i]);
     }
 
     /* Register ClientPrefs cookie for rule acceptance timestamps */
@@ -1001,7 +1001,6 @@ void ShowRulesMenu(int client, bool voluntary = false)
     }
 
     char textBuffer[MAX_RULE_LINE_LENGTH];
-    char phrase[24];
 
     Panel panel = new Panel();
 
@@ -1015,8 +1014,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
             continue;
         }
 
-        FormatEx(phrase, sizeof(phrase), "Rule Line %d", i);
-        FormatEx(textBuffer, sizeof(textBuffer), "%T", phrase, client);
+        FormatEx(textBuffer, sizeof(textBuffer), "%T", g_RuleLinePhrase[i], client);
 
         if (textBuffer[0] != '\0')
         {
