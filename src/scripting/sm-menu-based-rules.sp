@@ -1240,10 +1240,10 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         return Plugin_Continue;
     }
 
-    /* Use a 64-byte buffer so whitespace-padded commands (e.g. say "   !rules   ")
-     * are not truncated before StripQuotes/TrimString, while keeping the zero-native
-     * fast-path byte scan for ordinary chat messages. */
-    char text[64];
+    /* Use a compact 32-byte buffer to halve per-message Pawn VM zero-fill overhead
+     * on high-traffic chat while still accommodating quoted/padded "!rules" and
+     * "/rules" commands without truncation. */
+    char text[32];
     int len = GetCmdArgString(text, sizeof(text));
     if (len < 6)
     {
@@ -1925,9 +1925,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             if (IsClientInGame(param1))
             {
                 char safeClientName[MAX_NAME_LENGTH];
-                char rawClientName[MAX_NAME_LENGTH];
-                GetClientName(param1, rawClientName, sizeof(rawClientName));
-                SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+                bool nameReady = false;
+                FormatSafeClientName(param1, safeClientName, sizeof(safeClientName), nameReady);
 
                 /* Delegate per-client translation (%t) and active human filtering to
                  * SourceMod C++ core instead of looping up to MaxClients in Pawn. */
@@ -2158,10 +2157,9 @@ public Action Timer_KickPlayer(Handle timer, int userid)
 
         if (IsClientInGame(client) && !IsClientInKickQueue(client) && g_PluginState.enabled)
         {
-            char rawClientName[MAX_NAME_LENGTH];
             char safeClientName[MAX_NAME_LENGTH];
-            GetClientName(client, rawClientName, sizeof(rawClientName));
-            SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+            bool nameReady = false;
+            FormatSafeClientName(client, safeClientName, sizeof(safeClientName), nameReady);
 
             char authId[32] = "STEAM_ID_PENDING";
             /* Require backend Steam authorization (validate = true) before logging
