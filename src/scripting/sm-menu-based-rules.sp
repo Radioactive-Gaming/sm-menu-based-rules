@@ -1602,21 +1602,11 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
     Panel panel = new Panel();
 
-    int titleLen = FormatEx(textBuffer, sizeof(textBuffer), "%T", "Rules menu title", client);
-    if (titleLen >= sizeof(textBuffer) - 1)
-    {
-        /* Use the byte length returned directly by TrimIncompleteUtf8() to avoid
-         * a redundant O(n) strlen() pass over the formatted translation buffer. */
-        titleLen = TrimIncompleteUtf8(textBuffer, 0, titleLen);
-    }
-    panel.SetTitle(textBuffer);
-
-    /* Query SourceMod's exact remaining byte budget for the active menu style
-     * (511 bytes for Radio menus, or -1 if unlimited such as Valve/VGUI menus)
-     * rather than relying on hardcoded byte estimates that can drift and cause
-     * SourceMod to silently truncate the Agree/Disagree options at the bottom. */
-    int styleRemaining = panel.TextRemaining;
-    bool hasByteLimit = (styleRemaining >= 0);
+    /* Query SourceMod's initial byte budget before drawing the title (511 bytes
+     * for Radio menus, or -1 if unlimited such as Valve/VGUI menus) so an
+     * oversized translated title cannot crowd out the selectable footer keys. */
+    int initialRemaining = panel.TextRemaining;
+    bool hasByteLimit = (initialRemaining >= 0);
 
     bool hasOptions = (!voluntary && (g_PluginState.showMenuOptions || g_Player[client].forceOptions));
 
@@ -1660,6 +1650,34 @@ void ShowRulesMenu(int client, bool voluntary = false)
          * "\n" + questionBuffer + "\n->4. " + yesBuffer + "\n->5. " + noBuffer + "\n"
          * (18 bytes of SourceMod radio-menu markup/numbering + NUL safety margin). */
         int footerBytes = qLen + yLen + nLen + 18;
+
+        /* Format and bound the panel title before SetTitle() so title + footer
+         * never exceed initialRemaining on Radio menus (leaving options intact). */
+        int titleLen = FormatEx(textBuffer, sizeof(textBuffer), "%T", "Rules menu title", client);
+        if (titleLen >= sizeof(textBuffer) - 1)
+        {
+            /* Use the byte length returned directly by TrimIncompleteUtf8() to avoid
+             * a redundant O(n) strlen() pass over the formatted translation buffer. */
+            titleLen = TrimIncompleteUtf8(textBuffer, 0, titleLen);
+        }
+        if (hasByteLimit)
+        {
+            /* Account for SetTitle() trailing newline (+1 byte) and minimum button reserve. */
+            int minButtonsBytes = yLen + nLen + 18;
+            int maxTitleBytes = initialRemaining - minButtonsBytes - 1;
+            if (maxTitleBytes < 0)
+            {
+                maxTitleBytes = 0;
+            }
+            if (titleLen > maxTitleBytes)
+            {
+                textBuffer[maxTitleBytes] = '\0';
+                titleLen = TrimIncompleteUtf8(textBuffer, 0, maxTitleBytes);
+            }
+        }
+        panel.SetTitle(textBuffer);
+
+        int styleRemaining = panel.TextRemaining;
         int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
 
         if (hasByteLimit && remainingBytes < 0)
@@ -1704,6 +1722,30 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
         /* Reserve exact byte overhead for "\n->4. " + closeBuffer + "\n" (10 bytes). */
         int footerBytes = cLen + 10;
+
+        /* Format and bound the panel title before SetTitle() so an oversized title
+         * cannot silently truncate the mandatory Close option on Radio menus. */
+        int titleLen = FormatEx(textBuffer, sizeof(textBuffer), "%T", "Rules menu title", client);
+        if (titleLen >= sizeof(textBuffer) - 1)
+        {
+            titleLen = TrimIncompleteUtf8(textBuffer, 0, titleLen);
+        }
+        if (hasByteLimit)
+        {
+            int maxTitleBytes = initialRemaining - footerBytes - 1;
+            if (maxTitleBytes < 0)
+            {
+                maxTitleBytes = 0;
+            }
+            if (titleLen > maxTitleBytes)
+            {
+                textBuffer[maxTitleBytes] = '\0';
+                titleLen = TrimIncompleteUtf8(textBuffer, 0, maxTitleBytes);
+            }
+        }
+        panel.SetTitle(textBuffer);
+
+        int styleRemaining = panel.TextRemaining;
         int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
 
         if (hasByteLimit && remainingBytes < 0)
