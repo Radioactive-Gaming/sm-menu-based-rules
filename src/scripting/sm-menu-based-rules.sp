@@ -886,7 +886,7 @@ public Action Command_AdminShowRules(int client, int args)
     {
         int target = targetList[i];
 
-        if (!IsClientInGame(target) || g_Player[target].kickPending)
+        if (!IsClientInGame(target) || IsClientInKickQueue(target) || g_Player[target].kickPending)
         {
             continue;
         }
@@ -1254,7 +1254,7 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
  */
 void ShowRulesMenu(int client, bool voluntary = false)
 {
-    if (!IsClientInGame(client) || IsFakeClient(client))
+    if (!IsClientInGame(client) || IsFakeClient(client) || IsClientInKickQueue(client))
     {
         return;
     }
@@ -1269,6 +1269,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
     char yesBuffer[64];
     char noBuffer[64];
     char closeBuffer[64];
+    char safeClientName[MAX_NAME_LENGTH];
+    bool clientNameReady = false;
 
     Panel panel = new Panel();
 
@@ -1336,10 +1338,13 @@ void ShowRulesMenu(int client, bool voluntary = false)
             }
         }
 
-        char rawClientName[MAX_NAME_LENGTH];
-        char safeClientName[MAX_NAME_LENGTH];
-        GetClientName(client, rawClientName, sizeof(rawClientName));
-        SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+        if (!clientNameReady)
+        {
+            char rawClientName[MAX_NAME_LENGTH];
+            GetClientName(client, rawClientName, sizeof(rawClientName));
+            SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+            clientNameReady = true;
+        }
         LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", reservedBytes, MAX_PANEL_PAYLOAD, safeClientName);
         remainingBytes = 0;
     }
@@ -1363,10 +1368,13 @@ void ShowRulesMenu(int client, bool voluntary = false)
             int lineCost = lineLen + 2;
             if (lineCost > remainingBytes)
             {
-                char rawClientName[MAX_NAME_LENGTH];
-                char safeClientName[MAX_NAME_LENGTH];
-                GetClientName(client, rawClientName, sizeof(rawClientName));
-                SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+                if (!clientNameReady)
+                {
+                    char rawClientName[MAX_NAME_LENGTH];
+                    GetClientName(client, rawClientName, sizeof(rawClientName));
+                    SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+                    clientNameReady = true;
+                }
                 LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", i, safeClientName);
                 break;
             }
@@ -1616,7 +1624,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
 {
     int client = GetClientOfUserId(userid);
 
-    if (client <= 0 || !IsClientInGame(client))
+    if (client <= 0 || !IsClientInGame(client) || IsClientInKickQueue(client))
     {
         return Plugin_Stop;
     }
