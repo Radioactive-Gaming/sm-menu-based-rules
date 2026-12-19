@@ -163,6 +163,7 @@ enum struct PluginState
     bool displayFailureKick; /**< Cached boolean state of sm_showrules_displayfailurekick. */
     bool showMenuOptions;    /**< Cached boolean state of sm_showrules_showmenuoptions. */
     bool intermissionCalled; /**< True while the game is in round-end/map-end intermission. */
+    bool lateLoaded;         /**< True on initial load so OnConfigsExecuted evaluates connected clients once. */
 
     int menuTime;            /**< Cached duration in seconds of sm_showrules_menutime. */
     int displayAttempts;     /**< Cached retry limit of sm_showrules_displayattempts. */
@@ -409,6 +410,14 @@ public void OnPluginStart()
         }
     }
 
+    /* Initialize client slot indices; defer late-load evaluation until OnConfigsExecuted */
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        g_Player[i].index = i;
+    }
+
+    g_PluginState.lateLoaded = true;
+
     AutoExecConfig(true, "plugin.sm-menu-based-rules");
     LogMessage("[INFO] Plugin loaded.");
 }
@@ -427,6 +436,46 @@ public void OnMapStart()
         g_Player[i].ClearRetryTimerRef();
         g_Player[i].mandatoryActive = false;
         g_Player[i].kickPending = false;
+    }
+}
+
+/**
+ * Called after all configuration files (including AutoExecConfig) have
+ * executed. Evaluates already-connected clients on plugin late-load once
+ * server ConVar overrides are active.
+ */
+public void OnConfigsExecuted()
+{
+    if (!g_PluginState.lateLoaded)
+    {
+        return;
+    }
+
+    g_PluginState.lateLoaded = false;
+
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (!IsClientConnected(i))
+        {
+            continue;
+        }
+
+        g_Player[i].userId = GetClientUserId(i);
+
+        if (!IsClientInGame(i) || IsFakeClient(i))
+        {
+            continue;
+        }
+
+        if (AreClientCookiesCached(i))
+        {
+            OnClientCookiesCached(i);
+        }
+
+        if (IsClientAuthorized(i))
+        {
+            OnClientPostAdminCheck(i);
+        }
     }
 }
 
