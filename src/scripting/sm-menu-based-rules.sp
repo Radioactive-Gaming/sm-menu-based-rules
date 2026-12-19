@@ -408,9 +408,9 @@ public void OnPluginStart()
     AddCommandListener(Command_PlayerShowRules, "say_team");
 
     /* Hook TF2 round/game state events */
-    HookEvent("teamplay_round_start", Event_RoundStart, EventHookMode_PostNoCopy);
-    HookEvent("teamplay_game_over", Event_GameOver, EventHookMode_PostNoCopy);
-    HookEvent("tf_game_over", Event_GameOver, EventHookMode_PostNoCopy);
+    HookEventEx("teamplay_round_start", Event_RoundStart, EventHookMode_PostNoCopy);
+    HookEventEx("teamplay_game_over", Event_GameOver, EventHookMode_PostNoCopy);
+    HookEventEx("tf_game_over", Event_GameOver, EventHookMode_PostNoCopy);
 
     /* Load translation files */
     LoadTranslations("common.phrases");
