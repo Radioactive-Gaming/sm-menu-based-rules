@@ -1196,10 +1196,20 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         return Plugin_Continue;
     }
 
+#if BENCHMARK_PLUGIN
+    Profiler prof = new Profiler();
+    prof.Start();
+#endif
+
     char text[16];
     int len = GetCmdArgString(text, sizeof(text));
     if (len < 6 || len > 12)
     {
+#if BENCHMARK_PLUGIN
+        prof.Stop();
+        LogMessage("[BENCHMARK] Command_PlayerShowRules (fast-reject): %f sec", prof.Time);
+        delete prof;
+#endif
         return Plugin_Continue;
     }
 
@@ -1207,6 +1217,11 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
     len = TrimString(text);
     if (len != 6 || (text[0] != '!' && text[0] != '/'))
     {
+#if BENCHMARK_PLUGIN
+        prof.Stop();
+        LogMessage("[BENCHMARK] Command_PlayerShowRules (non-match): %f sec", prof.Time);
+        delete prof;
+#endif
         return Plugin_Continue;
     }
 
@@ -1217,13 +1232,28 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
             g_Player[client].kickPending ||
             GetClientMenu(client) != MenuSource_None)
         {
+#if BENCHMARK_PLUGIN
+            prof.Stop();
+            LogMessage("[BENCHMARK] Command_PlayerShowRules (blocked): %f sec", prof.Time);
+            delete prof;
+#endif
             return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
         }
 
         ShowRulesMenu(client, true);
+#if BENCHMARK_PLUGIN
+        prof.Stop();
+        LogMessage("[BENCHMARK] Command_PlayerShowRules (matched): %f sec", prof.Time);
+        delete prof;
+#endif
         return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
     }
 
+#if BENCHMARK_PLUGIN
+    prof.Stop();
+    LogMessage("[BENCHMARK] Command_PlayerShowRules (fallthrough): %f sec", prof.Time);
+    delete prof;
+#endif
     return Plugin_Continue;
 }
 
