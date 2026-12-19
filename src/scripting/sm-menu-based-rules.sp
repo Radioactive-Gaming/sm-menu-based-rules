@@ -1305,7 +1305,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         if (!g_PluginState.intermissionCalled)
         {
-            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
+            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[client].forceOptions);
         }
         else
         {
@@ -1521,7 +1521,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, false);
+    g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[client].forceOptions, false);
     return (g_Player[client].retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
 }
 
