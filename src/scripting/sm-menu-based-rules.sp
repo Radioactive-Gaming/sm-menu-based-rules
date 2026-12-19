@@ -301,6 +301,7 @@ PluginState g_PluginState;                         /**< Global cached ConVar set
 bool g_RuleLineExists[MAX_RULE_LINES + 1];         /**< Cached availability of Rule Line 1..10 translation phrases. */
 char g_RuleLinePhrase[MAX_RULE_LINES + 1][16];     /**< Pre-formatted translation phrase keys for Rule Line 1..10. */
 bool g_LogKickPhraseExists;                        /**< Cached availability of the Log kick message translation phrase. */
+bool g_CmdSuccessPhraseExists;                     /**< Cached availability of the Client Command Success translation phrase. */
 
 /* ============================================================================
  * Plugin Metadata
@@ -470,6 +471,7 @@ public void OnPluginStart()
     }
 
     g_LogKickPhraseExists = TranslationPhraseExists("Log kick message");
+    g_CmdSuccessPhraseExists = TranslationPhraseExists("Client Command Success");
 
     /* Register ClientPrefs cookie for rule acceptance timestamps */
     g_PluginState.cookie = RegClientCookie("showrules", "Rules Agreement Timestamp", CookieAccess_Protected);
@@ -1032,7 +1034,7 @@ public Action Command_AdminShowRules(int client, int args)
         client,
         targetList,
         sizeof(targetList),
-        COMMAND_FILTER_NO_BOTS,
+        COMMAND_FILTER_CONNECTED | COMMAND_FILTER_NO_BOTS,
         targetName,
         sizeof(targetName),
         tnIsMl
@@ -1179,7 +1181,14 @@ public Action Command_AdminShowRules(int client, int args)
             SanitizeClientName(targetName, resolvedTarget, sizeof(resolvedTarget));
         }
 
-        ReplyToCommand(client, "[SM] %T %s", "Client Command Success", client, resolvedTarget);
+        if (g_CmdSuccessPhraseExists)
+        {
+            ReplyToCommand(client, "[SM] %T %s", "Client Command Success", client, resolvedTarget);
+        }
+        else
+        {
+            ReplyToCommand(client, "[SM] Displayed rules menu to %s.", resolvedTarget);
+        }
     }
 
     return Plugin_Handled;
