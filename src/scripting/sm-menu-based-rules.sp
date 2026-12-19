@@ -626,6 +626,7 @@ public Action Command_AdminShowRules(int client, int args)
 
     if (successCount > 0)
     {
+        SetGlobalTransTarget(client);
         ReplyToCommand(client, "[SM] %t %s", "Client Command Success", targetName);
     }
 
