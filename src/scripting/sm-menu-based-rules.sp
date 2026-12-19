@@ -814,7 +814,10 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
         {
             for (int i = 1; i <= MaxClients; i++)
             {
-                if (!IsClientInGame(i) || IsFakeClient(i) || g_Player[i].kickPending)
+                /* Do not skip kickPending here: if sm_showrules_showtoadmins is toggled off
+                 * during the 0.5s delayed kick window of an automatic join prompt, bypass
+                 * admins without an explicit admin-forced override should have the kick aborted. */
+                if (!IsClientInGame(i) || IsFakeClient(i))
                 {
                     continue;
                 }
@@ -836,6 +839,10 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     {
                         bool wasActive = g_Player[i].mandatoryActive;
                         delete g_Player[i].retryTimer;
+                        /* Abort any queued join-prompt kick timer alongside the retry timer,
+                         * matching the behavior when sm_showrules_showonjoin is toggled off. */
+                        delete g_Player[i].kickTimer;
+                        g_Player[i].kickPending = false;
                         g_Player[i].displayCount = 0;
                         g_Player[i].mandatoryActive = false;
                         g_Player[i].panelHasOptions = false;
@@ -847,7 +854,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                         }
                     }
                 }
-                else if (!g_Player[i].mandatoryActive && g_Player[i].retryTimer == null)
+                else if (!g_Player[i].kickPending && !g_Player[i].mandatoryActive && g_Player[i].retryTimer == null)
                 {
                     g_Player[i].joinRulesEvaluated = false;
                     EvaluateClientJoinRules(i);
