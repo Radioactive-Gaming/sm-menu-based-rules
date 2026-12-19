@@ -58,6 +58,9 @@
  * Data Structures
  * ============================================================================ */
 
+/**
+ * Per-client rules evaluation state, panel status, and retry timer tracking.
+ */
 enum struct Player
 {
     int index;               /**< Client slot index (1 to MaxClients). */
@@ -155,6 +158,9 @@ enum struct Player
     }
 }
 
+/**
+ * Global cached ConVar settings and runtime plugin state.
+ */
 enum struct PluginState
 {
     bool enabled;            /**< Cached boolean state of sm_showrules_enabled. */
