@@ -934,6 +934,13 @@ public void EntityOutput_GameOver(const char[] output, int caller, int activator
  */
 public Action CommandListener_MapTransition(int client, const char[] command, int argc)
 {
+    /* Ignore unauthorized client console invocations of changelevel or mp_restartgame
+     * so non-admin players cannot spoof intermissionCalled to suppress kicks. */
+    if (client > 0 && !CheckCommandAccess(client, "sm_map", ADMFLAG_CHANGEMAP))
+    {
+        return Plugin_Continue;
+    }
+
     g_PluginState.intermissionCalled = true;
     CancelPendingKicks();
     return Plugin_Continue;
