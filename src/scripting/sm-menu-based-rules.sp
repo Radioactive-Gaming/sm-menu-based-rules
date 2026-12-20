@@ -2543,10 +2543,10 @@ void ShowRulesMenu(int client, bool voluntary = false)
         return;
     }
 
-    /* Allocate scratch buffers and construct a fresh SourceMod Panel handle */
-    char textBuffer[MAX_RULE_LINE_LENGTH];
-
+    /* Construct Panel and allocate textBuffer after early-return guards so
+     * obstructed retry ticks never zero-initialize 256 bytes on the Pawn stack. */
     Panel panel = new Panel();
+    char textBuffer[MAX_RULE_LINE_LENGTH];
 
     /* Query SourceMod's initial byte budget before drawing the title (511 bytes
      * for Radio menus, or -1 if unlimited such as Valve/VGUI menus) so an
