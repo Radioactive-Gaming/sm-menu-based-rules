@@ -64,6 +64,7 @@ enum struct Player
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
+    bool adminForced;      /**< True when the active/queued prompt was triggered manually via sm_showrules. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
     Handle retryTimer;     /**< Active repeating timer handle awaiting an unobstructed menu slot. */
@@ -513,6 +514,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 delete g_Player[i].retryTimer;
                 g_Player[i].displayCount = 0;
                 g_Player[i].mandatoryActive = false;
+                g_Player[i].adminForced = false;
             }
         }
     }
@@ -616,6 +618,10 @@ public Action Command_AdminShowRules(int client, int args)
         {
             continue;
         }
+
+        /* Mark this display as admin-forced so menu timeouts or display retries
+         * do not trigger automatic join-enforcement kicks. */
+        g_Player[target].adminForced = true;
 
         if (GetClientMenu(target) == MenuSource_None)
         {
@@ -857,7 +863,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
             {
                 g_Player[client].ClearRetryTimerRef();
 
-                if (g_PluginState.displayFailureKick)
+        /* Do not kick if the queued menu was triggered manually by an admin. */
+        if (g_PluginState.displayFailureKick && !g_Player[client].adminForced)
                 {
                     g_Player[client].ScheduleKick();
                 }
@@ -904,6 +911,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     if (action == MenuAction_Select)
     {
         g_Player[param1].mandatoryActive = false;
+        g_Player[param1].adminForced = false;
 
         if (!g_PluginState.showMenuOptions)
         {
@@ -952,7 +960,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             {
                 g_Player[param1].ClearRetryTimerRef();
 
-                if (g_PluginState.displayFailureKick)
+                /* Never kick for display failures on admin-forced sm_showrules prompts. */
+                if (g_PluginState.displayFailureKick && !g_Player[param1].adminForced)
                 {
                     g_Player[param1].ScheduleKick();
                 }
@@ -975,7 +984,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Timeout:
             {
-                if (!g_PluginState.intermissionCalled && g_PluginState.showMenuOptions)
+                /* Do not kick players who let an admin-forced sm_showrules panel time out. */
+                if (!g_PluginState.intermissionCalled && g_PluginState.showMenuOptions && !g_Player[param1].adminForced)
                 {
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
@@ -991,7 +1001,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     {
                         g_Player[param1].ClearRetryTimerRef();
 
-                        if (g_PluginState.displayFailureKick)
+                        /* Never kick for display interruptions on admin-forced sm_showrules prompts. */
+                        if (g_PluginState.displayFailureKick && !g_Player[param1].adminForced)
                         {
                             g_Player[param1].ScheduleKick();
                         }
@@ -1136,5 +1147,6 @@ void EvaluateClientJoinRules(int client)
         }
     }
 
+    g_Player[client].adminForced = false;
     g_Player[client].StartRetryTimer();
 }
