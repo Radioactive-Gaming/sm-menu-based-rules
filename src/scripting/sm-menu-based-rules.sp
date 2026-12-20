@@ -1344,9 +1344,11 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         }
 
         /* Re-display the mandatory panel without penalizing displayCount if an
-         * unexpected menu slot selection arrived (e.g., stale keypress race). */
+         * unexpected menu slot selection arrived (e.g., stale keypress race),
+         * preserving adminForced so sm_showrules prompts remain non-kicking. */
         if (!g_PluginState.intermissionCalled && hadOptions)
         {
+            g_Player[param1].adminForced = wasAdminForced;
             ShowRulesMenu(param1, false);
         }
     }
