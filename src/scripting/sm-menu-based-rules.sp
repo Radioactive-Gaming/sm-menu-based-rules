@@ -2496,20 +2496,37 @@ enum struct RulesPanelRenderer
             {
                 /* DrawText appends a trailing newline (+1 byte) inside Radio menus. */
                 int lineCost = lineLen + 1;
-                if (hasByteLimit && lineCost > liveRemaining)
-                {
-                    this.LogPayloadTruncation(client, player, i, sanitizer);
-                    break;
-                }
+                bool payloadTruncated = false;
 
-                /* Panel.DrawText() accepts a literal string directly (non-variadic). */
-                panel.DrawText(textBuffer);
-                if (hasByteLimit)
+                /* Dispatch bounded-style line fitting and post-draw budget sync via a 2-bit switch:
+                 *   bit 1 (2..3): !hasByteLimit -> draw rule line without byte-budget tracking
+                 *   bit 0 (1):    hasByteLimit and lineCost > liveRemaining -> log truncation and exit loop
+                 *   0:            hasByteLimit and lineCost <= liveRemaining -> draw line and sync budget */
+                int fitBits = (view_as<int>(!hasByteLimit) << 1) | view_as<int>(lineCost > liveRemaining);
+                switch (fitBits)
                 {
-                    /* Re-sync remainingBytes from Panel.TextRemaining after drawing so any
-                     * style-specific escaping or overhead is accounted for before the next line. */
-                    int expectedRemaining = remainingBytes - lineCost;
-                    remainingBytes = this.SyncPostDrawRemaining(panel.TextRemaining, expectedRemaining);
+                    case 2, 3:
+                    {
+                        /* Active menu style reports no byte cap; draw rule line directly. */
+                        panel.DrawText(textBuffer);
+                    }
+                    case 1:
+                    {
+                        /* Remaining ShowMenu payload cannot fit this line + newline; preserve footer buttons. */
+                        this.LogPayloadTruncation(client, player, i, sanitizer);
+                        payloadTruncated = true;
+                    }
+                    default:
+                    {
+                        /* Draw line and re-sync remainingBytes from Panel.TextRemaining for style overhead. */
+                        panel.DrawText(textBuffer);
+                        int expectedRemaining = remainingBytes - lineCost;
+                        remainingBytes = this.SyncPostDrawRemaining(panel.TextRemaining, expectedRemaining);
+                    }
+                }
+                if (payloadTruncated)
+                {
+                    break;
                 }
             }
         }
