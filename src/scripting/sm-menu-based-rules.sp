@@ -2425,6 +2425,12 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         g_Player[client].expectedEndGen = sentGen;
         g_Player[client].panelHasOptions = hasOptions;
+        /* Ensure forceOptions is never retained when a Close-only panel is displayed,
+         * preventing stale admin-override flags from leaking into later evaluations. */
+        if (!hasOptions)
+        {
+            g_Player[client].forceOptions = false;
+        }
         if (voluntary)
         {
             g_Player[client].voluntaryActive = true;
