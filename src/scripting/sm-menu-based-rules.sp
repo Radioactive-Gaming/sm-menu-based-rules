@@ -1919,16 +1919,6 @@ enum struct TextSanitizer
                         }
                     }
 
-                    if (isInvisibleFiller)
-                    {
-                        if (seenNonSpace && dest[writeIdx - 1] != ' ')
-                        {
-                            dest[writeIdx++] = ' ';
-                        }
-                        i += 2;
-                        continue;
-                    }
-
                     /* Strip stacking non-Latin combining marks and invisible variation selectors:
                      * - U+1AB0..U+1AFF (0xE1 0xAA 0xB0..0xE1 0xAB 0xBF): Combining Diacritical Marks Extended
                      * - U+180B..U+180D (0xE1 0xA0 0x8B..0x8D): Mongolian Free Variation Selectors
@@ -1964,28 +1954,44 @@ enum struct TextSanitizer
                         }
                     }
 
-                    if (isStackingMark)
-                    {
-                        i += 2;
-                        continue;
-                    }
+                    /* Detect BMP Unicode non-characters (U+FDD0..U+FDEF: 0xEF 0xB7 0x90..0xAF
+                     * and U+FFFE..U+FFFF: 0xEF 0xBF 0xBE..0xBF) to normalize into a single space. */
+                    bool isBmpNonChar = (b0 == 0xEF &&
+                        ((b1 == 0xB7 && b2 >= 0x90 && b2 <= 0xAF) || (b1 == 0xBF && b2 >= 0xBE)));
 
-                    /* Replace BMP Unicode non-characters (U+FDD0..U+FDEF: 0xEF 0xB7 0x90..0xAF
-                     * and U+FFFE..U+FFFF: 0xEF 0xBF 0xBE..0xBF) with a single space. */
-                    switch (b0)
+                    /* Dispatch 3-byte UTF-8 sanitization into four mutually exclusive outcomes:
+                     *   0: Invisible filler / directional control -> replace with a single space.
+                     *   1: Non-Latin stacking combining mark / variation selector -> strip completely.
+                     *   2: BMP Unicode non-character -> replace with a single space.
+                     *   default: Valid 3-byte code point -> copy verbatim to destination buffer. */
+                    switch (isInvisibleFiller ? 0 : (isStackingMark ? 1 : (isBmpNonChar ? 2 : 3)))
                     {
-                        case 0xEF:
+                        case 0:
                         {
-                            if ((b1 == 0xB7 && b2 >= 0x90 && b2 <= 0xAF) ||
-                                (b1 == 0xBF && b2 >= 0xBE))
+                            if (seenNonSpace && dest[writeIdx - 1] != ' ')
                             {
-                                if (seenNonSpace && dest[writeIdx - 1] != ' ')
-                                {
-                                    dest[writeIdx++] = ' ';
-                                }
-                                i += 2;
-                                continue;
+                                dest[writeIdx++] = ' ';
                             }
+                            i += 2;
+                            continue;
+                        }
+                        case 1:
+                        {
+                            i += 2;
+                            continue;
+                        }
+                        case 2:
+                        {
+                            if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                            {
+                                dest[writeIdx++] = ' ';
+                            }
+                            i += 2;
+                            continue;
+                        }
+                        default:
+                        {
+                            /* Valid 3-byte UTF-8 sequence; copy bytes below if buffer space allows. */
                         }
                     }
 
