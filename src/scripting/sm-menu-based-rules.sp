@@ -2596,7 +2596,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         }
                         else
                         {
-                            /* Format using LANG_SERVER so clients with language IDs >= 16 never
+                            /* Format using LANG_SERVER so clients with language IDs >= MAX_CACHED_LANGUAGES never
                              * receive another player's non-default language string. */
                             if (!fallbackReady)
                             {
