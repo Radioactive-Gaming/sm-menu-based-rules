@@ -3065,13 +3065,20 @@ void EvaluateClientJoinRules(int client, int currentTime = 0)
     int agreedTimestamp = g_Player[client].agreedTimestamp;
     if (agreedTimestamp > 0)
     {
+        /* When expiration is disabled (0 = never expires), skip GetTime() native calls
+         * because OnClientCookiesCached() already rejected future timestamps on load. */
+        if (g_PluginState.expiration <= 0)
+        {
+            return;
+        }
+
         /* Reuse caller-supplied timestamp when iterating over multiple clients. */
         int now = (currentTime > 0) ? currentTime : GetTime();
         if (agreedTimestamp > now)
         {
             g_Player[client].agreedTimestamp = 0;
         }
-        else if (g_PluginState.expiration <= 0 || (now - agreedTimestamp) < g_PluginState.expiration)
+        else if ((now - agreedTimestamp) < g_PluginState.expiration)
         {
             return;
         }
