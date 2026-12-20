@@ -3081,86 +3081,35 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Interrupted:
             {
-                if (!hadOptions)
+                bool shouldRetry = (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending &&
+                                    (g_PluginState.showOnJoin || (hadOptions && g_Player[param1].forceOptions)));
+                if (shouldRetry)
                 {
-                    /* Informational panels (sm_showrules_showmenuoptions 0) interrupted by a
-                     * competing menu should retry once the menu slot clears instead of being
-                     * silently dropped, while never kicking on display-attempt exhaustion. */
-                    if (g_PluginState.showOnJoin && !g_PluginState.intermissionCalled && !g_Player[param1].kickPending)
-                    {
-                        float retryDelay = (IsClientInGame(param1) && GetClientTeam(param1) != 0) ? 0.5 : 3.0;
-                        g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, false, true, retryDelay);
-                    }
-                    else
-                    {
-                        g_Player[param1].forceOptions = false;
-                        delete g_Player[param1].retryTimer;
-                        g_Player[param1].ClearRetryTimerRef();
-                    }
-                }
-                else if (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending)
-                {
-                    /* Count competing menu interruptions toward displayAttempts so repeated
-                     * menu-opening plugins or commands cannot indefinitely suppress the
-                     * mandatory rules prompt without triggering displayFailureKick. */
-                    if (g_PluginState.showOnJoin || g_Player[param1].forceOptions)
-                    {
-                        /* Use a 0.5s initial retry when on an active team so transient menu interruptions
-                         * reprompt promptly; Timer_CheckForMenu backs off to 3.0s if still obstructed. */
-                        float retryDelay = (IsClientInGame(param1) && GetClientTeam(param1) != 0) ? 0.5 : 3.0;
-                        g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, true, retryDelay);
-                    }
-                    else
-                    {
-                        g_Player[param1].forceOptions = false;
-                        delete g_Player[param1].retryTimer;
-                        g_Player[param1].ClearRetryTimerRef();
-                    }
+                    /* Use a 0.5s initial retry when on an active team so transient menu interruptions
+                     * reprompt promptly; Timer_CheckForMenu backs off to 3.0s if still obstructed.
+                     * Only kick on attempt exhaustion when Agree/Disagree options were required (hadOptions). */
+                    float retryDelay = (IsClientInGame(param1) && GetClientTeam(param1) != 0) ? 0.5 : 3.0;
+                    bool kickOnFail = (hadOptions && g_PluginState.displayFailureKick);
+                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, true, retryDelay);
                 }
                 else
                 {
-                    g_Player[param1].forceOptions = false;
-                    delete g_Player[param1].retryTimer;
-                    g_Player[param1].ClearRetryTimerRef();
+                    g_Player[param1].StopRetryAndClearForce();
                 }
             }
             case MenuCancel_ExitBack, MenuCancel_NoDisplay:
             {
-                if (!hadOptions)
+                bool shouldRetry = (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending &&
+                                    (g_PluginState.showOnJoin || (hadOptions && g_Player[param1].forceOptions)));
+                if (shouldRetry)
                 {
-                    /* Re-queue informational panels if the client engine could not display the
-                     * panel yet, without scheduling a kick if display attempts are exhausted. */
-                    if (g_PluginState.showOnJoin && !g_PluginState.intermissionCalled && !g_Player[param1].kickPending)
-                    {
-                        g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, false);
-                    }
-                    else
-                    {
-                        g_Player[param1].forceOptions = false;
-                        delete g_Player[param1].retryTimer;
-                        g_Player[param1].ClearRetryTimerRef();
-                    }
-                }
-                else if (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending)
-                {
-                    /* Match MenuCancel_Interrupted: only retry or penalize automatic prompts while
-                     * sm_showrules_showonjoin remains enabled, unless an admin forced the prompt. */
-                    if (g_PluginState.showOnJoin || g_Player[param1].forceOptions)
-                    {
-                        g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
-                    }
-                    else
-                    {
-                        g_Player[param1].forceOptions = false;
-                        delete g_Player[param1].retryTimer;
-                        g_Player[param1].ClearRetryTimerRef();
-                    }
+                    /* Only kick on attempt exhaustion when Agree/Disagree options were required (hadOptions). */
+                    bool kickOnFail = (hadOptions && g_PluginState.displayFailureKick);
+                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail);
                 }
                 else
                 {
-                    g_Player[param1].forceOptions = false;
-                    delete g_Player[param1].retryTimer;
-                    g_Player[param1].ClearRetryTimerRef();
+                    g_Player[param1].StopRetryAndClearForce();
                 }
             }
         }
