@@ -1285,7 +1285,8 @@ public Action Command_AdminShowRules(int client, int args)
     GetCmdArg(1, arg, sizeof(arg));
 
     char targetName[MAX_TARGET_LENGTH];
-    int targetList[MAXPLAYERS + 1];
+    /* ProcessTargetString populates a 0-indexed array up to MAXPLAYERS entries. */
+    int targetList[MAXPLAYERS];
     bool tnIsMl;
 
     int targetCount = ProcessTargetString(
