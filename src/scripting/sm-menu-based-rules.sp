@@ -910,6 +910,16 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
  */
 void ShowRulesMenu(int client, bool voluntary = false)
 {
+    /* Never allow a voluntary read-only display to overwrite active, queued,
+     * or pending-kick mandatory enforcement state on the same tick. */
+    if (voluntary &&
+        (g_Player[client].mandatoryActive ||
+         g_Player[client].retryTimer != null ||
+         g_Player[client].kickPending))
+    {
+        return;
+    }
+
     char title[MAX_MENU_TEXT_LENGTH];
     char phrase[16];
     char ruleLine[MAX_RULE_LINE_LENGTH];
