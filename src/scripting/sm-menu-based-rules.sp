@@ -268,15 +268,17 @@ enum struct PluginState
     int disagreeFlags;       /**< Cached admin flag bitmask for sm_showrules_disagreeflag (0 = broadcast to all). */
 
     Cookie cookie;           /**< ClientPrefs cookie handle storing agreement Unix timestamps. */
+    Handle lateLoadTimer;    /**< One-shot fallback timer handle for late-load evaluation. */
 
     /**
-     * @brief Frees the cookie handle and resets all global plugin state fields.
+     * @brief Frees owned handles and resets all global plugin state fields.
      *
      * @return          None.
      */
     void Reset()
     {
         delete this.cookie;
+        delete this.lateLoadTimer;
 
         PluginState def;
         this = def;
@@ -669,7 +671,7 @@ public void OnPluginStart()
     /* Fallback timer ensures lateLoaded is cleared and connected players are
      * evaluated even if the plugin is reloaded mid-map when OnConfigsExecuted()
      * has already fired for the current map cycle. */
-    CreateTimer(0.1, Timer_FinalizeLateLoad, _, TIMER_FLAG_NO_MAPCHANGE);
+    g_PluginState.lateLoadTimer = CreateTimer(0.1, Timer_FinalizeLateLoad, _, TIMER_FLAG_NO_MAPCHANGE);
     LogMessage("[INFO] Plugin loaded.");
 }
 
@@ -760,6 +762,12 @@ public void OnConfigsExecuted()
  */
 public Action Timer_FinalizeLateLoad(Handle timer)
 {
+    if (g_PluginState.lateLoadTimer != timer)
+    {
+        return Plugin_Stop;
+    }
+
+    g_PluginState.lateLoadTimer = null;
     if (g_PluginState.lateLoaded)
     {
         FinalizeLateLoadEvaluation();
@@ -775,6 +783,9 @@ public Action Timer_FinalizeLateLoad(Handle timer)
  */
 void FinalizeLateLoadEvaluation()
 {
+    /* Close any pending fallback timer if OnConfigsExecuted() ran first. */
+    delete g_PluginState.lateLoadTimer;
+
     /* Lift the late-load gate so normal connection callbacks and loops can evaluate clients */
     g_PluginState.lateLoaded = false;
 
@@ -851,6 +862,8 @@ public void OnClientConnected(int client)
 public void OnMapEnd()
 {
     g_PluginState.intermissionCalled = false;
+    /* TIMER_FLAG_NO_MAPCHANGE auto-closes lateLoadTimer across map transitions. */
+    g_PluginState.lateLoadTimer = null;
 
     /* Iterate up to MAXPLAYERS to guarantee full array cleanup across map boundaries. */
     for (int i = 1; i <= MAXPLAYERS; i++)
