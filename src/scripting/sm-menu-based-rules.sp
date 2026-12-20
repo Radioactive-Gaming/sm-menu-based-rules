@@ -1566,9 +1566,9 @@ public Action Command_AdminShowRules(int client, int args)
         {
             adminUserId = (g_Player[client].userId > 0) ? g_Player[client].userId : GetClientUserId(client);
             FormatSafeClientName(client, safeAdminName, sizeof(safeAdminName), adminInfoReady);
-            /* Require backend Steam authorization (validate = true) before recording
-             * an admin SteamID in server audit logs. */
-            if (!IsClientAuthorized(client) || !GetClientAuthId(client, AuthId_Steam2, adminAuth, sizeof(adminAuth), true))
+            /* GetClientAuthId(..., validate = true) enforces backend Steam ticket
+             * validation internally without a separate IsClientAuthorized() native call. */
+            if (!GetClientAuthId(client, AuthId_Steam2, adminAuth, sizeof(adminAuth), true))
             {
                 strcopy(adminAuth, sizeof(adminAuth), "STEAM_ID_PENDING");
             }
@@ -1577,9 +1577,8 @@ public Action Command_AdminShowRules(int client, int args)
 
         bool targetNameReady = false;
         FormatSafeClientName(target, safeTargetName, sizeof(safeTargetName), targetNameReady);
-        /* Require backend Steam authorization (validate = true) so unverified
-         * client tickets are never logged as authenticated Steam2 IDs. */
-        if (!IsClientAuthorized(target) || !GetClientAuthId(target, AuthId_Steam2, targetAuth, sizeof(targetAuth), true))
+        /* Require backend Steam authorization (validate = true) directly via GetClientAuthId(). */
+        if (!GetClientAuthId(target, AuthId_Steam2, targetAuth, sizeof(targetAuth), true))
         {
             strcopy(targetAuth, sizeof(targetAuth), "STEAM_ID_PENDING");
         }
@@ -2892,9 +2891,8 @@ public Action Timer_KickPlayer(Handle timer, int userid)
         FormatSafeClientName(client, safeClientName, sizeof(safeClientName), nameReady);
 
         char authId[32] = "STEAM_ID_PENDING";
-        /* Require backend Steam authorization (validate = true) before logging
-         * the kicked client's SteamID. */
-        if (!IsClientAuthorized(client) || !GetClientAuthId(client, AuthId_Steam2, authId, sizeof(authId), true))
+        /* GetClientAuthId(..., validate = true) checks backend Steam validation directly. */
+        if (!GetClientAuthId(client, AuthId_Steam2, authId, sizeof(authId), true))
         {
             strcopy(authId, sizeof(authId), "STEAM_ID_PENDING");
         }
