@@ -932,6 +932,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
         {
             /* Only enforce mandatory agreement tracking when Agree/Disagree options
              * are actually enabled; Close-only mode (showmenuoptions 0) is informational. */
+            /* Reset cumulative retry attempts once the panel has successfully rendered
+             * so prior display delays do not carry over into future menu interruptions. */
+            g_Player[client].displayCount    = 0;
             g_Player[client].mandatoryActive = showOptions;
             g_Player[client].optionsActive   = showOptions;
             g_Player[client].menuShownTime = GetTime();
@@ -1104,8 +1107,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     {
                         g_Player[param1].ClearRetryTimerRef();
 
-                        /* Never kick for display interruptions on admin-forced sm_showrules prompts. */
-                        if (g_PluginState.displayFailureKick && !g_Player[param1].adminForced)
+                        /* Never kick for display interruptions on admin-forced sm_showrules prompts
+                         * or when Agree/Disagree enforcement is disabled. */
+                        if (g_PluginState.displayFailureKick && hadOptions && g_PluginState.showMenuOptions && !g_Player[param1].adminForced)
                         {
                             g_Player[param1].ScheduleKick();
                         }
@@ -1135,8 +1139,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     {
                         g_Player[param1].ClearRetryTimerRef();
 
-                        /* Never kick for display failures on admin-forced sm_showrules prompts. */
-                        if (g_PluginState.displayFailureKick && !g_Player[param1].adminForced)
+                        /* Never kick for display failures on admin-forced sm_showrules prompts
+                         * or when Agree/Disagree enforcement is disabled. */
+                        if (g_PluginState.displayFailureKick && hadOptions && g_PluginState.showMenuOptions && !g_Player[param1].adminForced)
                         {
                             g_Player[param1].ScheduleKick();
                         }
