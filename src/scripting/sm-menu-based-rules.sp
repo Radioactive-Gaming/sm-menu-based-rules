@@ -2908,19 +2908,31 @@ enum struct RulesController
      */
     int ClassifyAgreementStatus(int agreedTimestamp, int expiration, int now)
     {
-        if (expiration <= 0)
+        /* Dispatch stored agreement timestamp classification into four mutually exclusive states:
+         *   1: Expiration disabled (<= 0) -> never expires (0).
+         *   2: Clock-skewed future timestamp (agreedTimestamp > now) -> invalid future timestamp (1).
+         *   3: Elapsed age within configured expiration window -> valid unexpired agreement (2).
+         *   default: Elapsed age reached or exceeded expiration window -> expired (3). */
+        int status = (expiration <= 0) ? 1 : ((agreedTimestamp > now) ? 2 : (((now - agreedTimestamp) < expiration) ? 3 : 0));
+        switch (status)
         {
-            return 0;
+            case 1:
+            {
+                return 0;
+            }
+            case 2:
+            {
+                return 1;
+            }
+            case 3:
+            {
+                return 2;
+            }
+            default:
+            {
+                return 3;
+            }
         }
-        if (agreedTimestamp > now)
-        {
-            return 1;
-        }
-        if ((now - agreedTimestamp) < expiration)
-        {
-            return 2;
-        }
-        return 3;
     }
 
     /**
