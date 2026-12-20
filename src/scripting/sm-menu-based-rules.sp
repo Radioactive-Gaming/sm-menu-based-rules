@@ -1394,8 +1394,12 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                          * premature kick when sm_showrules_displayattempts is set to 1. */
                         g_Player[i].activePanelGen++;
                         CancelRulesPanelIfOpen(i);
-                        /* Preserve accumulated displayCount so toggling options does not forgive prior failures. */
-                        g_Player[i].StartRetryTimer(false);
+                        /* Only re-queue automatic prompts while sm_showrules_showonjoin remains enabled. */
+                        if (g_PluginState.showOnJoin || g_Player[i].forceOptions)
+                        {
+                            /* Preserve accumulated displayCount so toggling options does not forgive prior failures. */
+                            g_Player[i].StartRetryTimer(false);
+                        }
                     }
                 }
                 else if (g_Player[i].mandatoryActive && g_Player[i].panelHasOptions && !g_Player[i].forceOptions)
