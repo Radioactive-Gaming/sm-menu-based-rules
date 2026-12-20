@@ -1005,6 +1005,13 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 g_Player[client].StartRetryTimer(false);
             }
         }
+        else
+        {
+            /* Clear mandatory and admin-forced flags if send failed during intermission. */
+            g_Player[client].mandatoryActive = false;
+            g_Player[client].optionsActive   = false;
+            g_Player[client].adminForced     = false;
+        }
     }
 }
 
@@ -1131,6 +1138,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 {
                     g_Player[param1].StartRetryTimer(false);
                 }
+                else
+                {
+                    g_Player[param1].adminForced = false;
+                }
             }
             case MenuCancel_Exit, MenuCancel_ExitBack:
             {
@@ -1139,6 +1150,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 if (!g_PluginState.intermissionCalled)
                 {
                     g_Player[param1].StartRetryTimer(false);
+                }
+                else
+                {
+                    g_Player[param1].adminForced = false;
                 }
             }
             case MenuCancel_NoDisplay:
@@ -1172,6 +1187,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         g_Player[param1].StartRetryTimer(false);
                     }
                 }
+                else
+                {
+                    g_Player[param1].adminForced = false;
+                }
             }
         }
     }
@@ -1200,6 +1219,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     if (!g_PluginState.enabled || g_PluginState.intermissionCalled)
     {
         g_Player[client].ClearRetryTimerRef();
+        g_Player[client].adminForced = false;
         return Plugin_Stop;
     }
 
@@ -1208,6 +1228,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     if (!g_PluginState.showOnJoin && !g_Player[client].adminForced)
     {
         g_Player[client].ClearRetryTimerRef();
+        g_Player[client].adminForced = false;
         return Plugin_Stop;
     }
 
@@ -1217,6 +1238,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
     {
         g_Player[client].ClearRetryTimerRef();
+        g_Player[client].adminForced = false;
         return Plugin_Stop;
     }
 
