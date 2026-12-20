@@ -1186,61 +1186,63 @@ enum struct RulesPanelRenderer
     /**
      * @brief Dispatches a populated Panel handle and updates per-client tracking state.
      *
-     * @param[in] panel       Populated Panel handle (closed automatically).
-     * @param[in] client      Target client index.
-     * @param[in] voluntary   True if opened voluntarily via chat command.
-     * @param[in] hasOptions  True if Agree/Disagree items were rendered.
-     * @return                None.
+     * @param[in]     panel       Populated Panel handle (closed automatically).
+     * @param[in]     client      Target client index.
+     * @param[in,out] player      Target client Player state struct.
+     * @param[in]     state       Global PluginState configuration struct.
+     * @param[in]     voluntary   True if opened voluntarily via chat command.
+     * @param[in]     hasOptions  True if Agree/Disagree items were rendered.
+     * @return                    None.
      */
-    void DispatchPanel(Panel panel, int client, bool voluntary, bool hasOptions)
+    void DispatchPanel(Panel panel, int client, Player player, PluginState state, bool voluntary, bool hasOptions)
     {
-        bool prevVoluntaryActive = g_Player[client].voluntaryActive;
-        g_Player[client].mandatoryActive = false;
-        g_Player[client].voluntaryActive = false;
-        g_Player[client].panelHasOptions = false;
+        bool prevVoluntaryActive = player.voluntaryActive;
+        player.mandatoryActive = false;
+        player.voluntaryActive = false;
+        player.panelHasOptions = false;
 
-        int sentGen = ++g_Player[client].activePanelGen;
+        int sentGen = ++player.activePanelGen;
         if (sentGen == 0)
         {
-            sentGen = ++g_Player[client].activePanelGen;
+            sentGen = ++player.activePanelGen;
         }
-        bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
+        bool sent = panel.Send(client, MenuHandler_RulesPanel, state.menuTime);
         delete panel;
 
         if (sent)
         {
-            g_Player[client].expectedEndGen = sentGen;
-            g_Player[client].panelHasOptions = hasOptions;
+            player.expectedEndGen = sentGen;
+            player.panelHasOptions = hasOptions;
             if (!hasOptions)
             {
-                g_Player[client].forceOptions = false;
+                player.forceOptions = false;
             }
             if (voluntary)
             {
-                g_Player[client].voluntaryActive = true;
-                g_Player[client].forceOptions = false;
+                player.voluntaryActive = true;
+                player.forceOptions = false;
             }
             else
             {
-                g_Player[client].mandatoryActive = true;
+                player.mandatoryActive = true;
             }
         }
         else if (voluntary)
         {
-            g_Player[client].voluntaryActive = prevVoluntaryActive;
-            g_Player[client].forceOptions = false;
+            player.voluntaryActive = prevVoluntaryActive;
+            player.forceOptions = false;
         }
         else
         {
-            g_Player[client].voluntaryActive = prevVoluntaryActive;
-            if (!g_PluginState.intermissionCalled)
+            player.voluntaryActive = prevVoluntaryActive;
+            if (!state.intermissionCalled)
             {
-                bool kickOnFail = g_PluginState.displayFailureKick && (g_PluginState.showMenuOptions || g_Player[client].forceOptions);
-                g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, g_Player[client].retryTimer == null);
+                bool kickOnFail = state.displayFailureKick && (state.showMenuOptions || player.forceOptions);
+                player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, player.retryTimer == null);
             }
             else
             {
-                g_Player[client].forceOptions = false;
+                player.forceOptions = false;
             }
         }
     }
