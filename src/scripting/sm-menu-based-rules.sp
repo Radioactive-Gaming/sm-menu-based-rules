@@ -485,13 +485,19 @@ enum struct Player
             sanitizer.FormatSanitizedPhrase(kickReason, sizeof(kickReason), "Player disagrees to rules", this.index);
             KickClient(this.index, "%s", kickReason);
 
-            if (cache.logKickPhraseExists)
+            /* Dispatch kick log formatting by translation phrase availability:
+             *   case 1: "Log kick message" phrase exists -> emit localized %t log message.
+             *   default: Phrase missing -> emit built-in English fallback log message. */
+            switch (view_as<int>(cache.logKickPhraseExists))
             {
-                LogMessage("%t %s", "Log kick message", safeClientName);
-            }
-            else
-            {
-                LogMessage("Kicked player %s (disagreed with rules).", safeClientName);
+                case 1:
+                {
+                    LogMessage("%t %s", "Log kick message", safeClientName);
+                }
+                default:
+                {
+                    LogMessage("Kicked player %s (disagreed with rules).", safeClientName);
+                }
             }
         }
     }
