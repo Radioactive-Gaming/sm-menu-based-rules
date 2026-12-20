@@ -557,16 +557,12 @@ public void OnPluginStart()
     LoadTranslations("showrules.phrases");
     LoadTranslations("showrulesdata.phrases");
 
-    /* Pre-format rule line keys and cache phrase existence so panel rendering avoids repeated lookups */
+    /* Pre-format rule line keys once and populate cached phrase availability flags */
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
         FormatEx(g_RuleLinePhrase[i], sizeof(g_RuleLinePhrase[]), "Rule Line %d", i);
-        g_RuleLineExists[i] = TranslationPhraseExists(g_RuleLinePhrase[i]);
     }
-
-    /* Cache optional log and command feedback translation phrase availability */
-    g_LogKickPhraseExists = TranslationPhraseExists("Log kick message");
-    g_CmdSuccessPhraseExists = TranslationPhraseExists("Client Command Success");
+    RefreshTranslationPhraseCache();
 
     /* Register ClientPrefs cookie for rule acceptance timestamps */
     g_PluginState.cookie = RegClientCookie("showrules", "Rules Agreement Timestamp", CookieAccess_Protected);
@@ -594,6 +590,25 @@ public void OnPluginStart()
 }
 
 /**
+ * @brief Refreshes cached availability flags for optional translation phrases.
+ *
+ * Re-queries TranslationPhraseExists() on plugin start and map transitions so
+ * edits applied via sm_reload_translations take effect without reloading the plugin.
+ *
+ * @return          None.
+ */
+void RefreshTranslationPhraseCache()
+{
+    for (int i = 1; i <= MAX_RULE_LINES; i++)
+    {
+        g_RuleLineExists[i] = TranslationPhraseExists(g_RuleLinePhrase[i]);
+    }
+
+    g_LogKickPhraseExists = TranslationPhraseExists("Log kick message");
+    g_CmdSuccessPhraseExists = TranslationPhraseExists("Client Command Success");
+}
+
+/**
  * @brief Called when the map starts.
  *
  * Ensures intermission tracking state and any stale map-scoped timer references
@@ -604,6 +619,9 @@ public void OnPluginStart()
 public void OnMapStart()
 {
     g_PluginState.intermissionCalled = false;
+
+    /* Re-sync cached phrase flags in case sm_reload_translations ran since last map */
+    RefreshTranslationPhraseCache();
 
     /* Keep lateLoaded active across OnMapStart() transitions so connected clients
      * are never evaluated before OnConfigsExecuted() (or Timer_FinalizeLateLoad)
