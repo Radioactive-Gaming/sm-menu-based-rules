@@ -2936,18 +2936,30 @@ enum struct RulesController
      */
     int ClassifyAgreementStatus(int agreedTimestamp, int expiration, int now)
     {
-        /* Classify stored agreement timestamp via sequential range and clock-skew guards. */
-        if (expiration <= 0)
+        /* Encode expiration-disabled (expiration <= 0), clock-skewed future timestamp
+         * (agreedTimestamp > now), and unexpired window ((now - agreedTimestamp) < expiration)
+         * into a 3-bit integer so agreement status dispatches via a single switch table:
+         *   bit 2 (4..7): expiration disabled -> return 0 (never expires)
+         *   bit 1 (2..3): timestamp ahead of server clock -> return 1 (clock skew)
+         *   bit 0 (1):    within expiration window -> return 2 (valid)
+         *   0:            window elapsed -> return 3 (expired) */
+        int stateBits = (view_as<int>(expiration <= 0) << 2) |
+                        (view_as<int>(agreedTimestamp > now) << 1) |
+                        view_as<int>((now - agreedTimestamp) < expiration);
+        switch (stateBits)
         {
-            return 0;
-        }
-        if (agreedTimestamp > now)
-        {
-            return 1;
-        }
-        if ((now - agreedTimestamp) < expiration)
-        {
-            return 2;
+            case 4, 5, 6, 7:
+            {
+                return 0;
+            }
+            case 2, 3:
+            {
+                return 1;
+            }
+            case 1:
+            {
+                return 2;
+            }
         }
         return 3;
     }
