@@ -2142,24 +2142,32 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
             if (IsClientInGame(param1))
             {
-                char safeClientName[MAX_NAME_LENGTH];
-                bool nameReady = false;
-                FormatSafeClientName(param1, safeClientName, sizeof(safeClientName), nameReady);
-
-                /* Format per human recipient into a 250-byte buffer (inside Source's
-                 * 255-byte SayText2/TextMsg payload limit) and trim trailing partial
-                 * UTF-8 sequences so long multi-byte names + translations never split. */
-                char chatMsg[250];
-                for (int i = 1; i <= MaxClients; i++)
+                /* Probe the server's default translation first; if the server admin cleared
+                 * "Player disagreed public" to mute public notices, skip formatting and
+                 * dispatching SayText2 network usermessages to every connected player. */
+                char probePhrase[64];
+                FormatEx(probePhrase, sizeof(probePhrase), "%T", "Player disagreed public", LANG_SERVER);
+                if (TrimString(probePhrase) > 0)
                 {
-                    if (IsClientInGame(i) && !IsFakeClient(i))
+                    char safeClientName[MAX_NAME_LENGTH];
+                    bool nameReady = false;
+                    FormatSafeClientName(param1, safeClientName, sizeof(safeClientName), nameReady);
+
+                    /* Format per human recipient into a 250-byte buffer (inside Source's
+                     * 255-byte SayText2/TextMsg payload limit) and trim trailing partial
+                     * UTF-8 sequences so long multi-byte names + translations never split. */
+                    char chatMsg[250];
+                    for (int i = 1; i <= MaxClients; i++)
                     {
-                        int msgLen = FormatEx(chatMsg, sizeof(chatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", i);
-                        if (msgLen >= sizeof(chatMsg) - 1)
+                        if (IsClientInGame(i) && !IsFakeClient(i))
                         {
-                            TrimIncompleteUtf8(chatMsg, 0, msgLen);
+                            int msgLen = FormatEx(chatMsg, sizeof(chatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", i);
+                            if (msgLen > 0)
+                            {
+                                TrimIncompleteUtf8(chatMsg, 0, msgLen);
+                            }
+                            PrintToChat(i, "%s", chatMsg);
                         }
-                        PrintToChat(i, "%s", chatMsg);
                     }
                 }
             }
@@ -2352,11 +2360,14 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
+    /* Cache GetClientTeam() once per timer tick to avoid duplicate C++ native calls. */
+    int clientTeam = GetClientTeam(client);
+
     /* If the client is viewing our own voluntary (!rules) panel, dismiss it so the
      * mandatory prompt can take over immediately instead of counting failed attempts
      * and kicking the player while they are reading !rules. */
     MenuSource currentMenu = GetClientMenu(client);
-    if (GetClientTeam(client) != 0 &&
+    if (clientTeam != 0 &&
         (currentMenu == MenuSource_None || (currentMenu == MenuSource_Normal && g_Player[client].voluntaryActive)))
     {
         if (currentMenu == MenuSource_Normal && g_Player[client].voluntaryActive)
@@ -2390,7 +2401,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     /* If the player returned to the team-selection screen (team 0) during a 0.1s
      * fast-reprompt tick, switch back to the normal 3.0s polling interval before
      * counting a failed attempt so they are not kicked in 0.1s while picking a team. */
-    if (g_Player[client].fastRetry && GetClientTeam(client) == 0)
+    if (g_Player[client].fastRetry && clientTeam == 0)
     {
         g_Player[client].StartRetryTimer(false, 3.0);
         return Plugin_Stop;
