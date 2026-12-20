@@ -2394,6 +2394,70 @@ enum struct RulesController
     }
 
     /**
+     * @brief Initializes per-slot session state when a client connects.
+     *
+     * @param[in]     client  Client index (1..MAXPLAYERS).
+     * @param[in,out] player  Target client Player state struct.
+     * @return                None.
+     */
+    void OnClientConnected(int client, Player player)
+    {
+        /* Wipe any residual state from a previous occupant; Reset() preserves this.index. */
+        player.Reset();
+
+        /* Skip GetClientUserId() native calls for bots/Replay/SourceTV slots ignored by this plugin. */
+        if (!IsFakeClient(client))
+        {
+            player.EnsureUserId();
+        }
+    }
+
+    /**
+     * @brief Processes cookie readiness for a client and evaluates join rules if admin checks completed.
+     *
+     * @param[in]     client  Client index (1..MAXPLAYERS).
+     * @param[in,out] player  Target client Player state struct.
+     * @param[in]     state   Global PluginState configuration struct.
+     * @return                None.
+     */
+    void OnClientCookiesReady(int client, Player player, PluginState state)
+    {
+        player.LoadCookieTimestamp(state.cookie, state.expiration);
+
+        /* Trigger join-rules evaluation if admin verification already completed. */
+        if (player.adminChecked)
+        {
+            this.EvaluateJoinRules(client, player, state);
+        }
+    }
+
+    /**
+     * @brief Marks admin verification complete and evaluates join rules once cookies are ready.
+     *
+     * @param[in]     client  Client index (1..MAXPLAYERS).
+     * @param[in,out] player  Target client Player state struct.
+     * @param[in]     state   Global PluginState configuration struct.
+     * @return                None.
+     */
+    void OnClientAdminChecked(int client, Player player, PluginState state)
+    {
+        player.EnsureUserId();
+        player.adminChecked = true;
+
+        /* Fall back immediately when cookie registration failed so join rules still enforce in-memory. */
+        if (!player.cookiesCached && (state.cookie == null || AreClientCookiesCached(client)))
+        {
+            this.OnClientCookiesReady(client, player, state);
+            return;
+        }
+
+        if (player.cookiesCached)
+        {
+            this.EvaluateJoinRules(client, player, state);
+        }
+    }
+
+    /**
      * @brief Clears the late-load gate and evaluates all already-connected human clients.
      *
      * Encapsulated inside RulesController so late-load and map-start client sweeps
@@ -2425,15 +2489,15 @@ enum struct RulesController
             /* Fall back immediately when cookie registration failed so late-loaded clients are still evaluated. */
             if (!players[i].cookiesCached && (state.cookie == null || AreClientCookiesCached(i)))
             {
-                OnClientCookiesCached(i);
+                this.OnClientCookiesReady(i, players[i], state);
             }
 
-            /* Only synthesize OnClientPostAdminCheck on late-load if the client is
+            /* Only synthesize admin check on late-load if the client is
              * already fully in-game and authorized, ensuring SourceMod's admin cache
              * pass has completed rather than firing prematurely during connection. */
             if (!players[i].adminChecked && IsClientInGame(i) && IsClientAuthorized(i))
             {
-                OnClientPostAdminCheck(i);
+                this.OnClientAdminChecked(i, players[i], state);
             }
             else if (players[i].adminChecked && players[i].cookiesCached && !players[i].joinRulesEvaluated)
             {
@@ -2509,6 +2573,57 @@ enum struct RulesController
         }
 
         return (player.retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
+    }
+
+    /**
+     * @brief Validates a repeating retry timer callback before advancing its polling tick.
+     *
+     * @param[in]     timer      Active repeating timer handle.
+     * @param[in]     userid     Target client UserID.
+     * @param[in,out] players    Global per-slot Player state array.
+     * @param[in]     state      Global PluginState configuration struct.
+     * @param[in]     renderer   Stateless bounded panel renderer helper.
+     * @param[in]     cache      Cached translation phrase metadata.
+     * @param[in]     sanitizer  UTF-8 and panel text sanitizer helper.
+     * @return                   Plugin_Continue to keep polling, or Plugin_Stop when finished.
+     */
+    Action OnMenuRetryTimer(Handle timer, int userid, Player[] players, PluginState state, RulesPanelRenderer renderer, TranslationCache cache, TextSanitizer sanitizer)
+    {
+        int client = GetClientOfUserId(userid);
+        if (client <= 0 || client > MaxClients || !IsClientInGame(client) || IsClientInKickQueue(client))
+        {
+            return Plugin_Stop;
+        }
+
+        if (players[client].retryTimer != timer)
+        {
+            return Plugin_Stop;
+        }
+
+        return this.ProcessMenuRetryTick(timer, client, players[client], state, renderer, cache, sanitizer);
+    }
+
+    /**
+     * @brief Validates and dispatches a delayed kick timer callback.
+     *
+     * @param[in]     timer      One-shot kick timer handle.
+     * @param[in]     userid     Target client UserID.
+     * @param[in,out] players    Global per-slot Player state array.
+     * @param[in]     state      Global PluginState configuration struct.
+     * @param[in]     cache      Cached translation phrase metadata.
+     * @param[in]     sanitizer  UTF-8 and client/panel text sanitizer helper.
+     * @return                   Plugin_Stop.
+     */
+    Action OnKickTimer(Handle timer, int userid, Player[] players, PluginState state, TranslationCache cache, TextSanitizer sanitizer)
+    {
+        int client = GetClientOfUserId(userid);
+        if (client <= 0 || client > MaxClients || players[client].kickTimer != timer)
+        {
+            return Plugin_Stop;
+        }
+
+        players[client].ExecutePendingKick(userid, state, cache, sanitizer);
+        return Plugin_Stop;
     }
 }
 
@@ -3111,14 +3226,7 @@ public void OnClientConnected(int client)
         return;
     }
 
-    /* Wipe any residual state from a previous occupant; Reset() preserves this.index. */
-    g_Player[client].Reset();
-
-    /* Skip GetClientUserId() native calls for bots/Replay/SourceTV slots ignored by this plugin. */
-    if (!IsFakeClient(client))
-    {
-        g_Player[client].EnsureUserId();
-    }
+    g_RulesController.OnClientConnected(client, g_Player[client]);
 }
 
 /**
@@ -3178,23 +3286,7 @@ public void OnClientPostAdminCheck(int client)
         return;
     }
 
-    /* Ensure UserID is cached before scheduling any retry or kick timers */
-    g_Player[client].EnsureUserId();
-
-    /* Mark admin verification complete so CheckCommandAccess() can safely evaluate bypass flags */
-    g_Player[client].adminChecked = true;
-
-    /* Fall back immediately when cookie registration failed so join rules still enforce in-memory. */
-    if (!g_Player[client].cookiesCached && (g_PluginState.cookie == null || AreClientCookiesCached(client)))
-    {
-        OnClientCookiesCached(client);
-    }
-
-    /* Proceed to join-rules evaluation once both admin checks and cookies are ready */
-    if (g_Player[client].cookiesCached)
-    {
-        g_RulesController.EvaluateJoinRules(client, g_Player[client], g_PluginState);
-    }
+    g_RulesController.OnClientAdminChecked(client, g_Player[client], g_PluginState);
 }
 
 /**
@@ -3215,13 +3307,7 @@ public void OnClientCookiesCached(int client)
         return;
     }
 
-    g_Player[client].LoadCookieTimestamp(g_PluginState.cookie, g_PluginState.expiration);
-
-    /* Trigger join-rules evaluation if OnClientPostAdminCheck() already completed */
-    if (g_Player[client].adminChecked)
-    {
-        g_RulesController.EvaluateJoinRules(client, g_Player[client], g_PluginState);
-    }
+    g_RulesController.OnClientCookiesReady(client, g_Player[client], g_PluginState);
 }
 
 /**
@@ -3397,19 +3483,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
  */
 public Action Timer_CheckForMenu(Handle timer, int userid)
 {
-    int client = GetClientOfUserId(userid);
-
-    if (client <= 0 || !IsClientInGame(client) || IsClientInKickQueue(client))
-    {
-        return Plugin_Stop;
-    }
-
-    if (g_Player[client].retryTimer != timer)
-    {
-        return Plugin_Stop;
-    }
-
-    return g_RulesController.ProcessMenuRetryTick(timer, client, g_Player[client], g_PluginState, g_PanelRenderer, g_TranslationCache, g_Sanitizer);
+    return g_RulesController.OnMenuRetryTimer(timer, userid, g_Player, g_PluginState, g_PanelRenderer, g_TranslationCache, g_Sanitizer);
 }
 
 /**
@@ -3421,19 +3495,5 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
  */
 public Action Timer_KickPlayer(Handle timer, int userid)
 {
-    int client = GetClientOfUserId(userid);
-
-    if (client <= 0 || client > MaxClients)
-    {
-        return Plugin_Stop;
-    }
-
-    /* Ignore stale timer callbacks if kickTimer was superseded or cleared. */
-    if (g_Player[client].kickTimer != timer)
-    {
-        return Plugin_Stop;
-    }
-
-    g_Player[client].ExecutePendingKick(userid, g_PluginState, g_TranslationCache, g_Sanitizer);
-    return Plugin_Stop;
+    return g_RulesController.OnKickTimer(timer, userid, g_Player, g_PluginState, g_TranslationCache, g_Sanitizer);
 }
