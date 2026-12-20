@@ -124,9 +124,9 @@ enum struct Player
     /**
      * @brief Starts or restarts the repeating menu display retry timer.
      *
-     * @param resetAttempts  True to reset displayCount to 0 (new prompt), false
-     *                       to preserve cumulative attempts across re-queues.
-     * @param interval       Delay in seconds before the first timer tick.
+     * @param[in] resetAttempts  True to reset displayCount to 0 (new prompt), false
+     *                           to preserve cumulative attempts across re-queues.
+     * @param[in] interval       Delay in seconds before the first timer tick.
      * @return               None.
      */
     void StartRetryTimer(bool resetAttempts = true, float interval = 3.0)
@@ -167,7 +167,7 @@ enum struct Player
      * or after map transitions when TIMER_FLAG_NO_MAPCHANGE timers auto-close.
      * Does not null kickTimer so an active delayed kick handle is never orphaned.
      *
-     * @param resetAttempts  True to also reset displayCount to 0.
+     * @param[in] resetAttempts  True to also reset displayCount to 0.
      * @return               None.
      */
     void ClearRetryTimerRef(bool resetAttempts = true)
@@ -188,8 +188,8 @@ enum struct Player
      * Prevents duplicate timer allocations and log entries if a kick is
      * already pending for this slot.
      *
-     * @param delay             Delay in seconds before executing Timer_KickPlayer.
-     * @param fromDisplayFail   True if triggered by exhausting display attempts rather than explicit decline/timeout.
+     * @param[in] delay             Delay in seconds before executing Timer_KickPlayer.
+     * @param[in] fromDisplayFail   True if triggered by exhausting display attempts rather than explicit decline/timeout.
      * @return                  None.
      */
     void ScheduleKick(float delay = 0.5, bool fromDisplayFail = false)
@@ -222,10 +222,10 @@ enum struct Player
      * configured display attempt limit is reached, or re-queues the retry
      * timer otherwise.
      *
-     * @param maxAttempts     Maximum allowed display attempts before failing.
-     * @param kickOnFailure   True to schedule a kick once maxAttempts is reached.
-     * @param restartTimer    True to start/restart the retry timer when attempts remain.
-     * @param retryInterval   Delay in seconds before the next retry attempt when restarting.
+     * @param[in] maxAttempts     Maximum allowed display attempts before failing.
+     * @param[in] kickOnFailure   True to schedule a kick once maxAttempts is reached.
+     * @param[in] restartTimer    True to start/restart the retry timer when attempts remain.
+     * @param[in] retryInterval   Delay in seconds before the next retry attempt when restarting.
      * @return                None.
      */
     void HandleDisplayAttemptFailed(int maxAttempts, bool kickOnFailure, bool restartTimer = true, float retryInterval = 3.0)
@@ -293,7 +293,7 @@ enum struct PluginState
      *         signed overflow if an admin forces `sm_showrules_expiration` past
      *         its ConVar upper bound via `sm_cvar`.
      *
-     * @param hours  Expiration window in hours (0 = never expires).
+     * @param[in] hours  Expiration window in hours (0 = never expires).
      * @return       None.
      */
     void SetExpirationHours(int hours)
@@ -315,7 +315,7 @@ enum struct PluginState
     /**
      * @brief Parses and caches admin flag characters from sm_showrules_disagreeflag.
      *
-     * @param flagStr  Admin flag string (empty string broadcasts to all clients).
+     * @param[in] flagStr  Admin flag string (empty string broadcasts to all clients).
      * @return         None.
      */
     void SetDisagreeFlags(const char[] flagStr)
