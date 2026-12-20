@@ -2683,11 +2683,26 @@ enum struct RulesPanelRenderer
      */
     int ClassifyPanelSendOutcome(bool sent, bool voluntary)
     {
-        if (sent)
+        /* Encode sent and voluntary into a 2-bit integer for switch dispatch:
+         *   bit 1 (2..3): sent is true -> return 0 (panel sent successfully)
+         *   bit 0 (1):    sent is false and voluntary is true -> return 1 (voluntary send failed)
+         *   0:            sent is false and voluntary is false -> return 2 (mandatory send failed) */
+        int stateBits = (view_as<int>(sent) << 1) | view_as<int>(voluntary);
+        switch (stateBits)
         {
-            return 0;
+            case 2, 3:
+            {
+                return 0;
+            }
+            case 1:
+            {
+                return 1;
+            }
+            default:
+            {
+                return 2;
+            }
         }
-        return voluntary ? 1 : 2;
     }
 
     /**
