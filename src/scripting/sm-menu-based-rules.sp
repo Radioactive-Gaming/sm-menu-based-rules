@@ -68,6 +68,8 @@
 
 /** @def PLUGIN_NAME Display name of the plugin registered in myinfo. */
 #define PLUGIN_NAME          "Menu Based Rules"
+
+/** @def PLUGIN_URL Project repository URL registered in myinfo. */
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
 
 /** @def PLUGIN_VERSION Semantic version string registered in myinfo and sm_showrules_version. */
@@ -78,7 +80,7 @@
  * ============================================================================ */
 
 /**
- * Per-client rules evaluation state, panel status, and retry timer tracking.
+ * @brief Per-client rules evaluation state, panel status, and retry timer tracking.
  */
 enum struct Player
 {
@@ -250,7 +252,7 @@ enum struct Player
 }
 
 /**
- * Global cached ConVar settings and runtime plugin state.
+ * @brief Global cached ConVar settings and runtime plugin state.
  */
 enum struct PluginState
 {
