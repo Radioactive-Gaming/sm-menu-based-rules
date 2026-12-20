@@ -93,6 +93,8 @@ enum struct Player
     bool fastRetry;          /**< True when retryTimer was scheduled with a sub-second fast-reprompt interval. */
     bool deferredGraceTick;  /**< True when an admin-forced prompt was queued while the target was busy, granting one initial non-penalized poll tick. */
     int displayCount;        /**< Number of consecutive menu display retry attempts for the slot. */
+    int activePanelGen;      /**< Generation ID of the currently displayed panel to ignore stale MenuAction_End callbacks. */
+    int expectedEndGen;      /**< Generation ID expected by the next MenuAction_End callback for this slot. */
     Handle retryTimer;       /**< Active repeating timer handle awaiting an unobstructed menu slot. */
     Handle kickTimer;        /**< Active one-shot delayed kick timer handle for the slot. */
 
@@ -2058,11 +2060,16 @@ void ShowRulesMenu(int client, bool voluntary = false)
     g_Player[client].mandatoryActive = false;
     g_Player[client].voluntaryActive = false;
     g_Player[client].panelHasOptions = false;
+    /* Increment generation ID so any delayed MenuAction_End from a superseded panel
+     * cannot clear state belonging to this newly dispatched panel instance. */
+    g_Player[client].activePanelGen++;
+    int sentGen = g_Player[client].activePanelGen;
     bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
     delete panel;
 
     if (sent)
     {
+        g_Player[client].expectedEndGen = sentGen;
         g_Player[client].panelHasOptions = hasOptions;
         if (voluntary)
         {
@@ -2207,6 +2214,12 @@ void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footer
 public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int param2)
 {
     if (param1 <= 0 || param1 > MaxClients || !g_PluginState.enabled)
+    {
+        return 0;
+    }
+
+    /* Ignore lifecycle callbacks belonging to an older superseded panel generation. */
+    if (g_Player[param1].expectedEndGen != g_Player[param1].activePanelGen)
     {
         return 0;
     }
