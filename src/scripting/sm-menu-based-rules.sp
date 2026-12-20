@@ -1546,6 +1546,20 @@ enum struct TextSanitizer
                                 continue;
                             }
                         }
+                        /* Strip U+061C (Arabic Letter Mark: 0xD8 0x9C), an invisible bidirectional
+                         * formatting character that can spoof text direction in chat and logs. */
+                        case 0xD8:
+                        {
+                            if (b1 == 0x9C)
+                            {
+                                if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                                {
+                                    dest[writeIdx++] = ' ';
+                                }
+                                i += 1;
+                                continue;
+                            }
+                        }
                         case 0xCC, 0xCD:
                         {
                             if (b0 == 0xCC || b1 <= 0xAF)
