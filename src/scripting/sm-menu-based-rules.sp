@@ -665,33 +665,40 @@ enum struct TextSanitizer
                 continue;
             }
 
-            /* Fast-path ASCII space (0x20). */
-            if (b0 == 0x20)
+            /* Dispatch exact single-byte delimiters and invalid UTF-8 lead bytes via switch. */
+            switch (b0)
             {
-                if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                /* ASCII space (0x20): collapse consecutive whitespace. */
+                case 0x20:
                 {
-                    dest[writeIdx++] = ' ';
+                    if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                    {
+                        dest[writeIdx++] = ' ';
+                    }
+                    continue;
                 }
-                continue;
+                /* Double quote (0x22): convert to single quote so log delimiters cannot be spoofed. */
+                case 0x22:
+                {
+                    dest[writeIdx++] = '\'';
+                    seenNonSpace = true;
+                    lastNonSpaceEnd = writeIdx;
+                    continue;
+                }
+                /* Format specifier '%', escape '\', DEL, and overlong UTF-8 leads (0xC0, 0xC1). */
+                case 0x25, 0x5C, 0x7F, 0xC0, 0xC1:
+                {
+                    if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                    {
+                        dest[writeIdx++] = ' ';
+                    }
+                    continue;
+                }
             }
 
-            /* Convert double quotes to single quotes so log delimiters cannot be spoofed. */
-            if (b0 == 0x22)
-            {
-                dest[writeIdx++] = '\'';
-                seenNonSpace = true;
-                lastNonSpaceEnd = writeIdx;
-                continue;
-            }
-
-            /* Strip ASCII C0 controls, '%', '\', DEL, orphaned continuations, and invalid leads. */
+            /* Strip ASCII C0 controls (0x01..0x1F), orphaned continuations (0x80..0xBF), and invalid leads (0xF5..0xFF). */
             if ((b0 > 0x00 && b0 < 0x20) ||
-                b0 == 0x25 ||
-                b0 == 0x5C ||
-                b0 == 0x7F ||
                 (b0 >= 0x80 && b0 <= 0xBF) ||
-                b0 == 0xC0 ||
-                b0 == 0xC1 ||
                 b0 >= 0xF5)
             {
                 if (seenNonSpace && dest[writeIdx - 1] != ' ')
