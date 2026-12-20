@@ -2461,9 +2461,18 @@ enum struct RulesPanelRenderer
         int styleRemaining = hasByteLimit ? (initialRemaining - titleCost) : -1;
 
         int qLen = 0;
-        if (!hasByteLimit || styleRemaining > fixedOptionsBytes)
+        /* Dispatch Agree Question formatting based on whether the active menu style
+         * enforces a byte cap and retains room beyond the fixed option buttons. */
+        switch (view_as<int>(!hasByteLimit || styleRemaining > fixedOptionsBytes))
         {
-            qLen = sanitizer.FormatSanitizedPhrase(textBuffer, textBufferLen, "Agree Question", client);
+            case 1:
+            {
+                qLen = sanitizer.FormatSanitizedPhrase(textBuffer, textBufferLen, "Agree Question", client);
+            }
+            default:
+            {
+                /* Style payload cap already exceeded by title and fixed options; leave qLen = 0. */
+            }
         }
 
         int footerBytes = fixedOptionsBytes + qLen;
