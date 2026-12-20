@@ -2610,6 +2610,22 @@ enum struct RulesPanelRenderer
     }
 
     /**
+     * @brief Classifies the post-send panel state transition.
+     *
+     * @param[in] sent       True if Panel.Send() succeeded.
+     * @param[in] voluntary  True if opened voluntarily via chat command.
+     * @return               0 if sent, 1 if voluntary send failed, or 2 if mandatory send failed.
+     */
+    int ClassifyPanelSendOutcome(bool sent, bool voluntary)
+    {
+        if (sent)
+        {
+            return 0;
+        }
+        return voluntary ? 1 : 2;
+    }
+
+    /**
      * @brief Dispatches a populated Panel handle and updates per-client tracking state.
      *
      * @param[in]     panel       Populated Panel handle (closed automatically).
@@ -2639,7 +2655,7 @@ enum struct RulesPanelRenderer
          *   0: Panel sent successfully -> update generation & active mode flags.
          *   1: Voluntary panel failed to send -> restore prior voluntary flag.
          *   default: Mandatory panel failed to send -> record failed attempt or clear forceOptions. */
-        switch (sent ? 0 : (voluntary ? 1 : 2))
+        switch (this.ClassifyPanelSendOutcome(sent, voluntary))
         {
             case 0:
             {
@@ -3212,6 +3228,23 @@ enum struct RulesController
     }
 
     /**
+     * @brief Classifies obstructed or unassigned menu retry tick behavior.
+     *
+     * @param[in] fastRetry   True if timer is running at a sub-second fast-reprompt interval.
+     * @param[in] clientTeam  Client's current team index (0 = unassigned).
+     * @return                0 for fast-retry on team 0, 1 for fast-retry on active team,
+     *                        or 2 for standard 3.0s polling tick.
+     */
+    int ClassifyObstructedRetryTick(bool fastRetry, int clientTeam)
+    {
+        if (!fastRetry)
+        {
+            return 2;
+        }
+        return (clientTeam == 0) ? 0 : 1;
+    }
+
+    /**
      * @brief Advances one polling tick of a client's repeating menu-display retry timer.
      *
      * Checks whether the client has selected a team with an unobstructed menu slot
@@ -3272,7 +3305,7 @@ enum struct RulesController
          *   0: Fast-reprompt timer while player is on team 0 -> back off to 3.0s without counting an attempt.
          *   1: Fast-reprompt timer while obstructed on a valid team -> record failed attempt and back off to 3.0s.
          *   default: Standard 3.0s retry timer -> record failed attempt and continue polling if still armed. */
-        switch (player.fastRetry ? ((clientTeam == 0) ? 0 : 1) : 2)
+        switch (this.ClassifyObstructedRetryTick(player.fastRetry, clientTeam))
         {
             case 0:
             {
@@ -3411,6 +3444,28 @@ enum struct RulesCommandHandler
     }
 
     /**
+     * @brief Classifies a MenuAction_Select slot choice on an active mandatory rules panel.
+     *
+     * @param[in] slot                Selected item slot position.
+     * @param[in] hadOptions          True if Agree/Disagree options were rendered.
+     * @param[in] intermissionCalled  True if map/round intermission is currently active.
+     * @return                        0 for Agree/Close, 1 for Disagree, 2 for unexpected slot
+     *                                outside intermission, or 3 for unexpected slot during intermission.
+     */
+    int ClassifyPanelSelection(int slot, bool hadOptions, bool intermissionCalled)
+    {
+        if (slot == 4)
+        {
+            return 0;
+        }
+        if (slot == 5 && hadOptions)
+        {
+            return 1;
+        }
+        return intermissionCalled ? 3 : 2;
+    }
+
+    /**
      * @brief Handles `MenuAction_Select` choices on an active mandatory rules panel.
      *
      * @param[in]     client      Client index (1..MaxClients).
@@ -3430,7 +3485,7 @@ enum struct RulesCommandHandler
          *   1: Slot 5 with Agree/Disagree options -> broadcast disagreement and queue kick.
          *   2: Unexpected slot outside intermission -> count as failed attempt and fast-reprompt.
          *   default: Unexpected slot during intermission -> clear retry and forced-option state. */
-        switch ((slot == 4) ? 0 : ((slot == 5 && hadOptions) ? 1 : (!state.intermissionCalled ? 2 : 3)))
+        switch (this.ClassifyPanelSelection(slot, hadOptions, state.intermissionCalled))
         {
             case 0:
             {
@@ -3459,6 +3514,22 @@ enum struct RulesCommandHandler
     }
 
     /**
+     * @brief Classifies panel timeout/exit handling when not suppressed by intermission or pending kick.
+     *
+     * @param[in] suppress    True if intermission is active (or kick is pending on exit).
+     * @param[in] hadOptions  True if Agree/Disagree options were rendered.
+     * @return                0 if suppressed, 1 if Agree/Disagree options active, or 2 if Close-only.
+     */
+    int ClassifyPanelDismissal(bool suppress, bool hadOptions)
+    {
+        if (suppress)
+        {
+            return 0;
+        }
+        return hadOptions ? 1 : 2;
+    }
+
+    /**
      * @brief Handles `MenuAction_Cancel` reasons on an active mandatory rules panel.
      *
      * @param[in]     client      Client index (1..MaxClients).
@@ -3483,7 +3554,7 @@ enum struct RulesCommandHandler
                  *   0: Intermission active -> stop retries and allow re-evaluation next round.
                  *   1: Mandatory Agree/Disagree panel timed out -> queue delayed kick.
                  *   default: Close-only panel timed out -> treat as implicit agreement. */
-                switch (state.intermissionCalled ? 0 : (hadOptions ? 1 : 2))
+                switch (this.ClassifyPanelDismissal(state.intermissionCalled, hadOptions))
                 {
                     case 0:
                     {
@@ -3507,7 +3578,7 @@ enum struct RulesCommandHandler
                  *   0: Intermission active or kick already pending -> stop retry timers and clear forced options.
                  *   1: Mandatory Agree/Disagree panel exited -> count as failed attempt and re-prompt shortly.
                  *   default: Close-only panel exited -> record implicit rules agreement. */
-                switch ((state.intermissionCalled || player.kickPending) ? 0 : (hadOptions ? 1 : 2))
+                switch (this.ClassifyPanelDismissal(state.intermissionCalled || player.kickPending, hadOptions))
                 {
                     case 0:
                     {
