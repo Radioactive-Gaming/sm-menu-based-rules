@@ -1207,11 +1207,11 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     {
                         g_Player[i].mandatoryActive = false;
                         g_Player[i].panelHasOptions = false;
+                        /* Bump activePanelGen before cancelling so MenuHandler_RulesPanel ignores
+                         * the synthetic MenuCancel_Interrupted callback and never triggers a
+                         * premature kick when sm_showrules_displayattempts is set to 1. */
+                        g_Player[i].activePanelGen++;
                         CancelRulesPanelIfOpen(i);
-                        /* Closing the open panel immediately triggers MenuCancel_Interrupted,
-                         * which adds 1 failed attempt and starts retryTimer. Always call
-                         * StartRetryTimer(true) afterward so the player's attempt counter
-                         * resets back to 0 instead of punishing them for an admin change. */
                         g_Player[i].StartRetryTimer(true);
                     }
                 }
@@ -1220,9 +1220,10 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     /* Downgrade automatic Agree/Disagree panels to Close-only panels unless admin-forced */
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].panelHasOptions = false;
+                    /* Bump activePanelGen before cancelling so MenuHandler_RulesPanel ignores
+                     * the synthetic MenuCancel_Interrupted callback cleanly. */
+                    g_Player[i].activePanelGen++;
                     CancelRulesPanelIfOpen(i);
-                    /* Always reset the attempt counter after closing the old panel so the
-                     * player is not penalized for an admin toggling showmenuoptions. */
                     g_Player[i].StartRetryTimer(true);
                 }
             }
