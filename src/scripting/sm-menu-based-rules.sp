@@ -71,6 +71,7 @@ enum struct Player
     bool adminForced;      /**< True when the active/queued prompt was triggered manually via sm_showrules. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
+    int kickSerial;        /**< Monotonic generation counter invalidating cancelled kick timers. */
     Handle retryTimer;     /**< Active repeating timer handle awaiting an unobstructed menu slot. */
 
     /**
@@ -139,6 +140,7 @@ enum struct Player
         }
 
         this.kickPending = true;
+        this.kickSerial++;
         CreateTimer(delay, Timer_KickPlayer, this.userId, TIMER_FLAG_NO_MAPCHANGE);
     }
 
@@ -436,11 +438,12 @@ public void OnClientConnected(int client)
 }
 
 /**
- * Called when the map ends. Resets intermission tracking state.
+ * Called when the map ends. Marks intermission active through map teardown so
+ * late MenuCancel_Timeout callbacks during level transition never kick players.
  */
 public void OnMapEnd()
 {
-    g_PluginState.intermissionCalled = false;
+    g_PluginState.intermissionCalled = true;
 }
 
 /**
@@ -510,6 +513,7 @@ public void OnRebuildAdminCache(AdminCachePart part)
             g_Player[i].mandatoryActive = false;
             g_Player[i].optionsActive   = false;
             g_Player[i].kickPending     = false;
+            g_Player[i].kickSerial++;
         }
     }
 }
@@ -596,6 +600,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 g_Player[i].optionsActive = false;
                 g_Player[i].adminForced = false;
                 g_Player[i].kickPending = false;
+                g_Player[i].kickSerial++;
             }
         }
     }
@@ -617,6 +622,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].optionsActive = false;
                     g_Player[i].kickPending = false;
+                    g_Player[i].kickSerial++;
                 }
             }
         }
@@ -640,6 +646,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].optionsActive = false;
                     g_Player[i].kickPending = false;
+                    g_Player[i].kickSerial++;
                 }
             }
         }
@@ -673,6 +680,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 g_Player[i].optionsActive   = false;
                 g_Player[i].kickPending     = false;
                 g_Player[i].displayCount    = 0;
+                g_Player[i].kickSerial++;
             }
         }
     }
@@ -778,6 +786,7 @@ public Action Command_AdminShowRules(int client, int args)
         /* Cancel any pending join-enforcement kick flag if an admin manually
          * overrides the prompt with sm_showrules. */
         g_Player[target].kickPending = false;
+        g_Player[target].kickSerial++;
         g_Player[target].displayCount = 0;
 
         if (GetClientMenu(target) == MenuSource_None)
@@ -1204,6 +1213,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             int now = GetTime();
             g_Player[param1].agreedTimestamp = now;
             g_Player[param1].kickPending     = false;
+            g_Player[param1].kickSerial++;
             g_Player[param1].adminForced     = false;
 
             if (g_PluginState.cookie != null && AreClientCookiesCached(param1))
@@ -1448,6 +1458,13 @@ public Action Timer_KickPlayer(Handle timer, int userid)
 
     if (client > 0)
     {
+        /* Ignore stale kick timers whose pending flag was already cleared by a
+         * live ConVar toggle, admin override, or late Agree selection. */
+        if (!g_Player[client].kickPending)
+        {
+            return Plugin_Stop;
+        }
+
         g_Player[client].kickPending = false;
 
         /* Do not kick if the plugin was disabled, map intermission began,
