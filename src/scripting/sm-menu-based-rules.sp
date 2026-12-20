@@ -1373,7 +1373,6 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         return 0;
                     }
 
-                    g_Player[param1].hasSpawned = true;
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
                 }
