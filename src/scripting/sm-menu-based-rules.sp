@@ -1280,8 +1280,10 @@ public Action Command_AdminShowRules(int client, int args)
     {
         int target = targetList[i];
 
-        /* Skip targets still connecting, already queued for disconnect, or awaiting a rules kick */
-        if (!IsClientInGame(target) || IsClientInKickQueue(target) || g_Player[target].kickPending)
+        /* Skip targets still connecting or already queued for engine disconnect.
+         * Do not skip g_Player[target].kickPending here: StartRetryTimer() cancels
+         * any pending plugin kickTimer, allowing an admin force-prompt to rescue a player. */
+        if (!IsClientInGame(target) || IsClientInKickQueue(target))
         {
             continue;
         }
