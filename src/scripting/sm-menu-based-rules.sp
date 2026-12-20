@@ -2342,7 +2342,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     delete g_Player[param1].retryTimer;
                     g_Player[param1].ClearRetryTimerRef();
                 }
-                else if (!g_PluginState.intermissionCalled)
+                else if (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending)
                 {
                     /* Player explicitly pressed 0 (Exit) on a mandatory Agree/Disagree panel;
                      * count the attempt toward displayAttempts and re-display after 0.1s
@@ -2364,7 +2364,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     delete g_Player[param1].retryTimer;
                     g_Player[param1].ClearRetryTimerRef();
                 }
-                else if (!g_PluginState.intermissionCalled)
+                else if (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending)
                 {
                     /* Count competing menu interruptions toward displayAttempts so repeated
                      * menu-opening plugins or commands cannot indefinitely suppress the
@@ -2398,7 +2398,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     delete g_Player[param1].retryTimer;
                     g_Player[param1].ClearRetryTimerRef();
                 }
-                else if (!g_PluginState.intermissionCalled)
+                else if (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending)
                 {
                     g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[param1].forceOptions);
                 }
