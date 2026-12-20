@@ -65,6 +65,7 @@ enum struct Player
     float menuShownTime;   /**< Engine timestamp when the active mandatory rules panel was sent. */
     float readySinceTime;  /**< Engine timestamp when the client first passed team/class readiness checks. */
     float actedSinceTime;  /**< Engine timestamp when the client first sent confirmed input this map. */
+    float lastInputTime;   /**< Engine timestamp of the client's most recent confirmed input tick. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
@@ -427,8 +428,10 @@ public void OnPluginStart()
 
             /* On late plugin load, assume already-alive players have active input
              * so existing connected players are not indefinitely deferred. */
+            float nowEngine = GetEngineTime();
             g_Player[i].hasActed = true;
-            g_Player[i].actedSinceTime = GetEngineTime();
+            g_Player[i].actedSinceTime = nowEngine;
+            g_Player[i].lastInputTime = nowEngine;
         }
         else if (GetClientButtons(i) != 0 && IsClientReadyForMenu(i))
         {
@@ -441,8 +444,10 @@ public void OnPluginStart()
             int team = GetClientTeam(i);
             if (team == 1)
             {
+                float nowEngine = GetEngineTime();
                 g_Player[i].hasActed = true;
-                g_Player[i].actedSinceTime = GetEngineTime();
+                g_Player[i].actedSinceTime = nowEngine;
+                g_Player[i].lastInputTime = nowEngine;
             }
         }
 
@@ -480,6 +485,7 @@ public void OnMapStart()
             g_Player[i].hasSpawned     = false;
             g_Player[i].hasActed       = false;
             g_Player[i].actedSinceTime = 0.0;
+            g_Player[i].lastInputTime  = 0.0;
             g_Player[i].readySinceTime = 0.0;
         }
     }
@@ -648,15 +654,26 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
      * Active-team players (team > 1) must also be alive so clicking to dismiss
      * VGUI screens while dead mid-round does not count as active gameplay input. */
     int team = GetClientTeam(client);
-    if (!g_Player[client].hasActed &&
-        (buttons != 0 || impulse != 0) &&
+    if ((buttons != 0 || impulse != 0) &&
         !IsFakeClient(client) &&
         (team == 1 || (team > 1 && IsPlayerAlive(client))) &&
-        IsClientReadyForMenu(client) &&
-        (GetEngineTime() - g_Player[client].readySinceTime) >= 1.0)
+        IsClientReadyForMenu(client))
     {
-        g_Player[client].hasActed = true;
-        g_Player[client].actedSinceTime = GetEngineTime();
+        float nowEngine = GetEngineTime();
+        if ((nowEngine - g_Player[client].readySinceTime) >= 1.0)
+        {
+            if (!g_Player[client].hasActed)
+            {
+                g_Player[client].hasActed = true;
+                g_Player[client].actedSinceTime = nowEngine;
+            }
+
+            /**
+             * Continuously refresh lastInputTime so mid-map AFK transitions
+             * are distinguished from players actively playing during a prompt.
+             */
+            g_Player[client].lastInputTime = nowEngine;
+        }
     }
 
     return Plugin_Continue;
@@ -916,6 +933,7 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
          * while in Spectator before timeout or display-failure kicks can trigger. */
         g_Player[client].hasActed = false;
         g_Player[client].actedSinceTime = 0.0;
+        g_Player[client].lastInputTime = 0.0;
         g_Player[client].readySinceTime = (newTeam == 1) ? GetEngineTime() : 0.0;
 
         /* Cancel any pending delayed kick if an AFK manager or team switch moved
@@ -1465,8 +1483,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         if (action == MenuAction_Select && param2 == 4 && g_Player[param1].kickPending)
         {
             /* Player actively selected Agree; mark input as confirmed. */
+            float nowEngine = GetEngineTime();
             g_Player[param1].hasActed = true;
-            g_Player[param1].actedSinceTime = GetEngineTime();
+            g_Player[param1].actedSinceTime = nowEngine;
+            g_Player[param1].lastInputTime = nowEngine;
 
             int now = GetTime();
             g_Player[param1].agreedTimestamp = now;
@@ -1488,10 +1508,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     if (action == MenuAction_Select)
     {
         /* Any menu slot selection proves the client is actively at their keyboard. */
+        float nowEngine = GetEngineTime();
         g_Player[param1].hasActed = true;
+        g_Player[param1].lastInputTime = nowEngine;
         if (g_Player[param1].actedSinceTime <= 0.0)
         {
-            g_Player[param1].actedSinceTime = GetEngineTime();
+            g_Player[param1].actedSinceTime = nowEngine;
         }
 
         bool hadOptions     = g_Player[param1].optionsActive;
@@ -1614,11 +1636,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                      * unready team/class VGUI screen, has not yet sent any control input
                      * after becoming ready (covering AFK Spectators and auto-assigned
                      * active-team players), has frozen controls (e.g., unhooked end-of-map
-                     * scoreboard intermission), or if an active-team player is currently
-                     * dead (e.g., waiting in a single-life round or Alt-Tabbed while dead). */
+                     * scoreboard intermission), went AFK prior to the menu being shown
+                     * (no input during the panel or within 15s beforehand), or if an
+                     * active-team player is currently dead. */
+                    bool recentlyActive = (g_Player[param1].lastInputTime >= g_Player[param1].menuShownTime) ||
+                                          ((GetEngineTime() - g_Player[param1].lastInputTime) <= 15.0);
+
                     if (!IsClientReadyForMenu(param1) ||
                         IsClientControlsFrozen(param1) ||
                         (team >= 1 && !g_Player[param1].hasActed) ||
+                        (team >= 1 && !recentlyActive) ||
                         (team > 1 && !IsPlayerAlive(param1)))
                     {
                         g_Player[param1].displayCount = 0;
@@ -1660,13 +1687,15 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 /* Only treat pressing 0 (slot10) as confirmed player activity if
                  * the client is ready in-game and the panel has been displayed for
                  * at least 1.5s, avoiding stray HUD-dismiss keypress races. */
+                float nowEngine = GetEngineTime();
                 if (IsClientReadyForMenu(param1) &&
-                    (GetEngineTime() - g_Player[param1].menuShownTime) >= 1.5)
+                    (nowEngine - g_Player[param1].menuShownTime) >= 1.5)
                 {
                     g_Player[param1].hasActed = true;
+                    g_Player[param1].lastInputTime = nowEngine;
                     if (g_Player[param1].actedSinceTime <= 0.0)
                     {
-                        g_Player[param1].actedSinceTime = GetEngineTime();
+                        g_Player[param1].actedSinceTime = nowEngine;
                     }
                 }
 
