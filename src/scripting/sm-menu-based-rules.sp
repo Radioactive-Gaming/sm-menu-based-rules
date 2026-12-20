@@ -1845,14 +1845,37 @@ enum struct TextSanitizer
                      * - U+3164 (0xE3 0x85 0xA4): Hangul Filler
                      * - U+FEFF (0xEF 0xBB 0xBF): Byte Order Mark / Zero-Width No-Break Space
                      * - U+FFA0 (0xEF 0xBE 0xA0), U+FFF9..U+FFFC (0xEF 0xBF 0xB9..0xBC): Halfwidth Filler & Specials */
-                    if ((b0 == 0xE1 && ((b1 == 0x85 && (b2 == 0x9F || b2 == 0xA0)) || (b1 == 0xA0 && b2 == 0x8E))) ||
-                        (b0 == 0xE2 && ((b1 == 0x80 && (b2 <= 0x8F || (b2 >= 0xA8 && b2 <= 0xAE))) ||
-                                        (b1 == 0x81 && ((b2 >= 0xA0 && b2 <= 0xA4) || (b2 >= 0xA6 && b2 <= 0xA9))) ||
-                                        (b1 == 0xA0 && b2 == 0x80))) ||
-                        (b0 == 0xE3 && b1 == 0x85 && b2 == 0xA4) ||
-                        (b0 == 0xEF && ((b1 == 0xBB && b2 == 0xBF) ||
-                                        (b1 == 0xBE && b2 == 0xA0) ||
-                                        (b1 == 0xBF && b2 >= 0xB9 && b2 <= 0xBC))))
+                    bool isInvisibleFiller = false;
+                    switch (b0)
+                    {
+                        case 0xE1:
+                        {
+                            /* U+115F..U+1160 (0xE1 0x85 0x9F..0xA0) and U+180E (0xE1 0xA0 0x8E). */
+                            isInvisibleFiller = ((b1 == 0x85 && (b2 == 0x9F || b2 == 0xA0)) ||
+                                                 (b1 == 0xA0 && b2 == 0x8E));
+                        }
+                        case 0xE2:
+                        {
+                            /* U+2000..U+200F, U+2028..U+202E, U+2060..U+2064, U+2066..U+2069, and U+2800. */
+                            isInvisibleFiller = ((b1 == 0x80 && (b2 <= 0x8F || (b2 >= 0xA8 && b2 <= 0xAE))) ||
+                                                 (b1 == 0x81 && ((b2 >= 0xA0 && b2 <= 0xA4) || (b2 >= 0xA6 && b2 <= 0xA9))) ||
+                                                 (b1 == 0xA0 && b2 == 0x80));
+                        }
+                        case 0xE3:
+                        {
+                            /* U+3164 (0xE3 0x85 0xA4): Hangul Filler. */
+                            isInvisibleFiller = (b1 == 0x85 && b2 == 0xA4);
+                        }
+                        case 0xEF:
+                        {
+                            /* U+FEFF (0xEF 0xBB 0xBF), U+FFA0 (0xEF 0xBE 0xA0), U+FFF9..U+FFFC (0xEF 0xBF 0xB9..0xBC). */
+                            isInvisibleFiller = ((b1 == 0xBB && b2 == 0xBF) ||
+                                                 (b1 == 0xBE && b2 == 0xA0) ||
+                                                 (b1 == 0xBF && b2 >= 0xB9 && b2 <= 0xBC));
+                        }
+                    }
+
+                    if (isInvisibleFiller)
                     {
                         if (seenNonSpace && dest[writeIdx - 1] != ' ')
                         {
