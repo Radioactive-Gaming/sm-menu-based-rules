@@ -888,6 +888,80 @@ enum struct PluginState
             }
         }
     }
+
+    /**
+     * @brief Applies live updates for sm_showrules_showmenuoptions across active mandatory panels.
+     *
+     * @param[in]     newShowOptions  New boolean state of sm_showrules_showmenuoptions.
+     * @param[in,out] players         Global per-slot Player state array.
+     * @return                        None.
+     */
+    void HandleShowMenuOptionsChange(bool newShowOptions, Player[] players)
+    {
+        this.showMenuOptions = newShowOptions;
+        LogMessage("[INFO] Menu options %s.", this.showMenuOptions ? "enabled" : "disabled");
+
+        if (!this.enabled)
+        {
+            return;
+        }
+
+        for (int i = 1; i <= MaxClients; i++)
+        {
+            if (!players[i].mandatoryActive || players[i].kickPending || !IsClientInGame(i) || IsFakeClient(i))
+            {
+                continue;
+            }
+
+            if (this.showMenuOptions)
+            {
+                if (!players[i].panelHasOptions)
+                {
+                    players[i].mandatoryActive = false;
+                    players[i].panelHasOptions = false;
+                    players[i].activePanelGen++;
+                    players[i].CancelPanelIfOpen();
+                    if (this.showOnJoin || players[i].forceOptions)
+                    {
+                        if (players[i].displayCount >= this.displayAttempts)
+                        {
+                            players[i].ClearRetryTimerRef();
+                            players[i].forceOptions = false;
+                            if (this.displayFailureKick)
+                            {
+                                players[i].ScheduleKick(0.5, true);
+                            }
+                        }
+                        else
+                        {
+                            players[i].StartRetryTimer(false);
+                        }
+                    }
+                    else
+                    {
+                        players[i].ClearRetryTimerRef();
+                        players[i].joinRulesEvaluated = false;
+                    }
+                }
+            }
+            else if (players[i].panelHasOptions && !players[i].forceOptions)
+            {
+                players[i].mandatoryActive = false;
+                players[i].panelHasOptions = false;
+                players[i].activePanelGen++;
+                players[i].CancelPanelIfOpen();
+                if (this.showOnJoin)
+                {
+                    players[i].StartRetryTimer(false);
+                }
+                else
+                {
+                    players[i].ClearRetryTimerRef();
+                    players[i].joinRulesEvaluated = false;
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -2480,82 +2554,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     }
     else if (convar == g_PluginState.cvShowMenuOptions)
     {
-        g_PluginState.showMenuOptions = convar.BoolValue;
-        LogMessage("[INFO] Menu options %s.", g_PluginState.showMenuOptions ? "enabled" : "disabled");
-
-        if (g_PluginState.enabled)
-        {
-            for (int i = 1; i <= MaxClients; i++)
-            {
-                /* Short-circuit in Pawn when no mandatory panel is open or a kick is already queued,
-                 * avoiding IsClientInGame() / IsFakeClient() C++ native calls for idle slots. */
-                if (!g_Player[i].mandatoryActive || g_Player[i].kickPending || !IsClientInGame(i) || IsFakeClient(i))
-                {
-                    continue;
-                }
-
-                if (g_PluginState.showMenuOptions)
-                {
-                    /* Upgrade active Close-only mandatory panels to Agree/Disagree panels */
-                    if (!g_Player[i].panelHasOptions)
-                    {
-                        g_Player[i].mandatoryActive = false;
-                        g_Player[i].panelHasOptions = false;
-                        /* Bump activePanelGen before cancelling so MenuHandler_RulesPanel ignores
-                         * the synthetic MenuCancel_Interrupted callback and never triggers a
-                         * premature kick when sm_showrules_displayattempts is set to 1. */
-                        g_Player[i].activePanelGen++;
-                        g_Player[i].CancelPanelIfOpen();
-                        /* Only re-queue automatic prompts while sm_showrules_showonjoin remains enabled. */
-                        if (g_PluginState.showOnJoin || g_Player[i].forceOptions)
-                        {
-                            if (g_Player[i].displayCount >= g_PluginState.displayAttempts)
-                            {
-                                g_Player[i].ClearRetryTimerRef();
-                                g_Player[i].forceOptions = false;
-                                if (g_PluginState.displayFailureKick)
-                                {
-                                    g_Player[i].ScheduleKick(0.5, true);
-                                }
-                            }
-                            else
-                            {
-                                /* Preserve accumulated displayCount so toggling options does not forgive prior failures. */
-                                g_Player[i].StartRetryTimer(false);
-                            }
-                        }
-                        else
-                        {
-                            /* Clear any accumulated retry counter when not re-queuing the prompt. */
-                            g_Player[i].ClearRetryTimerRef();
-                            g_Player[i].joinRulesEvaluated = false;
-                        }
-                    }
-                }
-                else if (g_Player[i].panelHasOptions && !g_Player[i].forceOptions)
-                {
-                    /* Downgrade automatic Agree/Disagree panels to Close-only panels unless admin-forced */
-                    g_Player[i].mandatoryActive = false;
-                    g_Player[i].panelHasOptions = false;
-                    /* Bump activePanelGen before cancelling so MenuHandler_RulesPanel ignores
-                     * the synthetic MenuCancel_Interrupted callback cleanly. */
-                    g_Player[i].activePanelGen++;
-                    g_Player[i].CancelPanelIfOpen();
-                    /* Only re-queue automatic prompts while sm_showrules_showonjoin remains enabled. */
-                    if (g_PluginState.showOnJoin)
-                    {
-                        /* Preserve accumulated displayCount so toggling options does not forgive prior failures. */
-                        g_Player[i].StartRetryTimer(false);
-                    }
-                    else
-                    {
-                        /* Clear any accumulated retry counter and reset joinRulesEvaluated when not re-queuing. */
-                        g_Player[i].ClearRetryTimerRef();
-                        g_Player[i].joinRulesEvaluated = false;
-                    }
-                }
-            }
-        }
+        g_PluginState.HandleShowMenuOptionsChange(convar.BoolValue, g_Player);
     }
 }
 
