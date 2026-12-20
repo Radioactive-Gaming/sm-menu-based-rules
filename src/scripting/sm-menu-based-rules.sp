@@ -1109,9 +1109,11 @@ bool ShouldCountDisplayFailure(int client)
         return true;
     }
 
-    /* For Spectators (team 1) who never spawn, allow a 15-second VGUI/MOTD settle
-     * window; active-team players (team > 1) are only penalized once alive in-game. */
+    /* For Spectators (team 1) who never spawn, require both active client input
+     * (hasActed) and a 15-second VGUI/MOTD settle window before penalizing display
+     * failures; active-team players (team > 1) are only penalized once alive in-game. */
     return (GetClientTeam(client) == 1) &&
+           g_Player[client].hasActed &&
            ((GetEngineTime() - g_Player[client].readySinceTime) >= 15.0);
 }
 
@@ -1417,10 +1419,13 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     hadOptions &&
                     !g_Player[param1].adminForced)
                 {
-                    /* If an active-team player auto-assigned while Alt-Tabbed or still
-                     * loading assets and has never spawned or sent any control input,
-                     * re-queue instead of kicking. */
-                    if (GetClientTeam(param1) > 1 && (!g_Player[param1].hasActed || (!g_Player[param1].hasSpawned && !IsPlayerAlive(param1))))
+                    int team = GetClientTeam(param1);
+
+                    /* Defer timeout kicks and re-queue if the client has not yet sent any
+                     * control input (covering both AFK Spectators and auto-assigned active-team
+                     * players), or if an active-team player has never spawned alive yet. */
+                    if ((team >= 1 && !g_Player[param1].hasActed) ||
+                        (team > 1 && !g_Player[param1].hasSpawned && !IsPlayerAlive(param1)))
                     {
                         g_Player[param1].StartRetryTimer(false);
                         return 0;
