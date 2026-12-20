@@ -191,6 +191,29 @@ enum struct Player
     }
 
     /**
+     * @brief Validates a parsed cookie integer against expiration and current server time.
+     *
+     * Replaces the nested ternary expression in LoadCookieTimestamp() with clear
+     * sequential guards while avoiding GetTime() when expiration is disabled.
+     *
+     * @param[in] parsed         Parsed integer value from cookie string.
+     * @param[in] bytesConsumed  Number of bytes consumed by StringToIntEx().
+     * @param[in] trimmedLen     Total trimmed byte length of cookie string.
+     * @param[in] expiration     Agreement expiration window in seconds (0 = never expires).
+     * @return                   True if the timestamp is valid and non-future, false otherwise.
+     */
+    bool IsParsedCookieValid(int parsed, int bytesConsumed, int trimmedLen, int expiration)
+    {
+        if (bytesConsumed != trimmedLen || parsed <= 0)
+        {
+            return false;
+        }
+
+        /* Accept immediately when expiration is disabled (0 = never expires), otherwise guard future timestamps. */
+        return (expiration <= 0 || parsed <= GetTime());
+    }
+
+    /**
      * @brief Reads, validates, and caches the client's stored rules agreement timestamp.
      *
      * Normalizes corrupted, non-numeric, or clock-skewed future timestamps to `0`
@@ -217,12 +240,11 @@ enum struct Player
                 int bytesConsumed = StringToIntEx(cookieValue, parsed);
 
                 /* Dispatch cookie parsing and timestamp validation into mutually exclusive cases:
-                 *   0: Valid positive integer and expiration disabled (0 = never expires) -> accept without GetTime().
-                 *   1: Valid positive integer and timestamp <= current time -> accept valid timestamp.
+                 *   case 1: Valid positive integer and non-future timestamp -> accept timestamp.
                  *   default: Non-numeric/corrupted string, non-positive value, or clock-skewed future timestamp -> reset cookie to 0. */
-                switch ((bytesConsumed != trimmedLen || parsed <= 0) ? 2 : ((expiration <= 0) ? 0 : ((parsed <= GetTime()) ? 1 : 2)))
+                switch (view_as<int>(this.IsParsedCookieValid(parsed, bytesConsumed, trimmedLen, expiration)))
                 {
-                    case 0, 1:
+                    case 1:
                     {
                         cookieTimestamp = parsed;
                     }
@@ -663,21 +685,17 @@ enum struct PluginState
      */
     void SetExpirationHours(int hours)
     {
-        switch ((hours <= 0) ? 0 : ((hours >= 596523) ? 1 : 2))
+        if (hours <= 0)
         {
-            case 0:
-            {
-                this.expiration = 0;
-            }
-            case 1:
-            {
-                this.expiration = 2147482800;
-            }
-            default:
-            {
-                this.expiration = hours * 3600;
-            }
+            this.expiration = 0;
+            return;
         }
+        if (hours >= 596523)
+        {
+            this.expiration = 2147482800;
+            return;
+        }
+        this.expiration = hours * 3600;
     }
 
     /**
@@ -2780,6 +2798,35 @@ enum struct RulesController
     int dummy; /**< Required placeholder field for SourcePawn 1.12 enum struct compliance. */
 
     /**
+     * @brief Classifies a client's stored rules agreement timestamp against expiration rules.
+     *
+     * Replaces the nested ternary expression in EvaluateJoinRules() with explicit
+     * sequential checks.
+     *
+     * @param[in] agreedTimestamp  Stored Unix timestamp of last agreement (> 0).
+     * @param[in] expiration       Configured expiration window in seconds (<= 0 = never expires).
+     * @param[in] now              Current Unix timestamp (only evaluated when expiration > 0).
+     * @return                     0 if never expires, 1 if clock-skewed future timestamp,
+     *                             2 if valid and unexpired, or 3 if expired.
+     */
+    int ClassifyAgreementStatus(int agreedTimestamp, int expiration, int now)
+    {
+        if (expiration <= 0)
+        {
+            return 0;
+        }
+        if (agreedTimestamp > now)
+        {
+            return 1;
+        }
+        if ((now - agreedTimestamp) < expiration)
+        {
+            return 2;
+        }
+        return 3;
+    }
+
+    /**
      * @brief Evaluates join-time rules prompt eligibility for a client.
      *
      * Runs once both admin checks and ClientPrefs cookies are ready for a
@@ -2823,7 +2870,7 @@ enum struct RulesController
              *   1: Future/clock-skewed timestamp -> clear in memory and cookie storage.
              *   2: Valid unexpired agreement -> exempt player from join prompt.
              *   default: Expired agreement -> proceed to admin bypass / prompt queuing. */
-            switch ((state.expiration <= 0) ? 0 : ((agreedTimestamp > now) ? 1 : (((now - agreedTimestamp) < state.expiration) ? 2 : 3)))
+            switch (this.ClassifyAgreementStatus(agreedTimestamp, state.expiration, now))
             {
                 case 0:
                 {
