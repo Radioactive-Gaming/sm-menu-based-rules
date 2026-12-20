@@ -356,14 +356,14 @@ public void OnPluginStart()
     AddCommandListener(Command_PlayerShowRules, "say");
     AddCommandListener(Command_PlayerShowRules, "say_team");
 
-    /* Hook round/game state events (non-required so non-TF2 games load cleanly) */
-    HookEvent("teamplay_round_start",     Event_RoundStart, EventHookMode_PostNoCopy, false);
-    HookEvent("teamplay_restart_round",   Event_RoundStart, EventHookMode_PostNoCopy, false);
-    HookEvent("teamplay_round_win",       Event_RoundWin,   EventHookMode_PostNoCopy, false);
-    HookEvent("teamplay_round_stalemate", Event_RoundWin,   EventHookMode_PostNoCopy, false);
-    HookEvent("teamplay_game_over",       Event_GameOver,   EventHookMode_PostNoCopy, false);
-    HookEvent("tf_game_over",             Event_GameOver,   EventHookMode_PostNoCopy, false);
-    HookEvent("server_changelevel",       Event_GameOver,   EventHookMode_PostNoCopy, false);
+    /* Hook round/game state events via HookEventEx so non-TF2 games load cleanly */
+    HookEventEx("teamplay_round_start",     Event_RoundStart, EventHookMode_PostNoCopy);
+    HookEventEx("teamplay_restart_round",   Event_RoundStart, EventHookMode_PostNoCopy);
+    HookEventEx("teamplay_round_win",       Event_RoundWin,   EventHookMode_PostNoCopy);
+    HookEventEx("teamplay_round_stalemate", Event_RoundWin,   EventHookMode_PostNoCopy);
+    HookEventEx("teamplay_game_over",       Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("tf_game_over",             Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("server_changelevel",       Event_GameOver,   EventHookMode_PostNoCopy);
 
     /* Load translation files */
     LoadTranslations("common.phrases");
