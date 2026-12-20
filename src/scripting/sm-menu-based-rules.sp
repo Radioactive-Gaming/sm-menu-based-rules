@@ -443,64 +443,6 @@ enum struct TranslationCache
 }
 
 /* ============================================================================
- * ConVars
- * ============================================================================ */
-
-/**
- * @brief ConVar handle controlling whether the plugin is enabled (`sm_showrules_enabled`).
- * @var g_cvEnabled Global ConVar handle.
- */
-ConVar g_cvEnabled;
-
-/**
- * @brief ConVar handle controlling seconds before the rules menu times out (`sm_showrules_menutime`).
- * @var g_cvMenuTime Global ConVar handle.
- */
-ConVar g_cvMenuTime;
-
-/**
- * @brief ConVar handle controlling automatic rules display on client join (`sm_showrules_showonjoin`).
- * @var g_cvShowOnJoin Global ConVar handle.
- */
-ConVar g_cvShowOnJoin;
-
-/**
- * @brief ConVar handle controlling automatic rules display to admins on join (`sm_showrules_showtoadmins`).
- * @var g_cvShowToAdmins Global ConVar handle.
- */
-ConVar g_cvShowToAdmins;
-
-/**
- * @brief ConVar handle controlling maximum retry attempts to display the rules menu (`sm_showrules_displayattempts`).
- * @var g_cvDisplayAttempts Global ConVar handle.
- */
-ConVar g_cvDisplayAttempts;
-
-/**
- * @brief ConVar handle controlling whether clients are kicked after exhausting display attempts (`sm_showrules_displayfailurekick`).
- * @var g_cvDisplayFailureKick Global ConVar handle.
- */
-ConVar g_cvDisplayFailureKick;
-
-/**
- * @brief ConVar handle controlling Agree/Disagree buttons vs. a single Close button (`sm_showrules_showmenuoptions`).
- * @var g_cvShowMenuOptions Global ConVar handle.
- */
-ConVar g_cvShowMenuOptions;
-
-/**
- * @brief ConVar handle controlling hours before a prior rules agreement expires (`sm_showrules_expiration`).
- * @var g_cvExpiration Global ConVar handle.
- */
-ConVar g_cvExpiration;
-
-/**
- * @brief ConVar handle restricting disagree chat announcements to a specific admin flag (`sm_showrules_disagreeflag`).
- * @var g_cvDisagreeFlag Global ConVar handle.
- */
-ConVar g_cvDisagreeFlag;
-
-/* ============================================================================
  * Globals
  * ============================================================================ */
 
@@ -562,7 +504,7 @@ public void OnPluginStart()
     );
     cvVersion.SetString(PLUGIN_VERSION);
 
-    g_PluginState.cvEnabled = g_cvEnabled = CreateConVar(
+    g_PluginState.cvEnabled = CreateConVar(
         "sm_showrules_enabled",
         "1",
         "Enable this plugin. (1 = Enabled, 0 = Disabled)",
@@ -573,7 +515,7 @@ public void OnPluginStart()
         1.0
     );
 
-    g_PluginState.cvMenuTime = g_cvMenuTime = CreateConVar(
+    g_PluginState.cvMenuTime = CreateConVar(
         "sm_showrules_menutime",
         "120",
         "Time in seconds to display rules menu to client before dissolving (and kicking them).",
@@ -584,7 +526,7 @@ public void OnPluginStart()
         3600.0
     );
 
-    g_PluginState.cvShowOnJoin = g_cvShowOnJoin = CreateConVar(
+    g_PluginState.cvShowOnJoin = CreateConVar(
         "sm_showrules_showonjoin",
         "1",
         "Display Rules menu to clients automatically upon joining the server. (1 = Yes, 0 = No)",
@@ -595,7 +537,7 @@ public void OnPluginStart()
         1.0
     );
 
-    g_PluginState.cvShowToAdmins = g_cvShowToAdmins = CreateConVar(
+    g_PluginState.cvShowToAdmins = CreateConVar(
         "sm_showrules_showtoadmins",
         "0",
         "On join, display menu to admins. (1 = Yes, 0 = No)",
@@ -606,7 +548,7 @@ public void OnPluginStart()
         1.0
     );
 
-    g_PluginState.cvDisplayAttempts = g_cvDisplayAttempts = CreateConVar(
+    g_PluginState.cvDisplayAttempts = CreateConVar(
         "sm_showrules_displayattempts",
         "20",
         "Number of times to attempt to display the rules menu. (3 second intervals)",
@@ -617,7 +559,7 @@ public void OnPluginStart()
         200.0
     );
 
-    g_PluginState.cvDisplayFailureKick = g_cvDisplayFailureKick = CreateConVar(
+    g_PluginState.cvDisplayFailureKick = CreateConVar(
         "sm_showrules_displayfailurekick",
         "1",
         "Kick the client if the rules cannot be displayed after defined display attempts. (1 = Yes, 0 = No)",
@@ -628,7 +570,7 @@ public void OnPluginStart()
         1.0
     );
 
-    g_PluginState.cvShowMenuOptions = g_cvShowMenuOptions = CreateConVar(
+    g_PluginState.cvShowMenuOptions = CreateConVar(
         "sm_showrules_showmenuoptions",
         "1",
         "Shows agree/disagree options instead of a single option to close the rules menu. (1 = Agree/Disagree, 0 = Close only)",
@@ -639,7 +581,7 @@ public void OnPluginStart()
         1.0
     );
 
-    g_PluginState.cvExpiration = g_cvExpiration = CreateConVar(
+    g_PluginState.cvExpiration = CreateConVar(
         "sm_showrules_expiration",
         "24",
         "Number of hours before the previous terms agreement expires. (0 = Never expires)",
@@ -650,7 +592,7 @@ public void OnPluginStart()
         87600.0
     );
 
-    g_PluginState.cvDisagreeFlag = g_cvDisagreeFlag = CreateConVar(
+    g_PluginState.cvDisagreeFlag = CreateConVar(
         "sm_showrules_disagreeflag",
         "",
         "Admin flag(s) required to see disagree chat announcements. (Empty = broadcast to all players)",
