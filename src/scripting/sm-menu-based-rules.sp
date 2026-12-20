@@ -463,7 +463,10 @@ enum struct Player
             sanitizer.FormatSafeClientName(this.index, this, safeClientName, sizeof(safeClientName), nameReady);
 
             char authId[32];
-            if (!GetClientAuthId(this.index, AuthId_Steam2, authId, sizeof(authId), true))
+            /* Prefer backend-validated Steam2 ID, falling back to engine-cached Steam2 ID
+             * during Steam maintenance or LAN sessions before emitting STEAM_ID_PENDING. */
+            if (!GetClientAuthId(this.index, AuthId_Steam2, authId, sizeof(authId), true) &&
+                !GetClientAuthId(this.index, AuthId_Steam2, authId, sizeof(authId), false))
             {
                 strcopy(authId, sizeof(authId), "STEAM_ID_PENDING");
             }
@@ -2938,10 +2941,12 @@ public Action Command_AdminShowRules(int client, int args)
 
         bool targetNameReady = false;
         g_Sanitizer.FormatSafeClientName(target, g_Player[target], safeTargetName, sizeof(safeTargetName), targetNameReady);
-        /* Require backend Steam authorization (validate = true) directly via GetClientAuthId(). */
-        if (!GetClientAuthId(target, AuthId_Steam2, targetAuth, sizeof(targetAuth), true))
+        /* Prefer backend-validated Steam2 ID, falling back to engine-cached Steam2 ID
+         * during Steam maintenance or LAN sessions before emitting STEAM_ID_PENDING. */
+        if (!GetClientAuthId(target, AuthId_Steam2, targetAuth, sizeof(targetAuth), true) &&
+            !GetClientAuthId(target, AuthId_Steam2, targetAuth, sizeof(targetAuth), false))
         {
-            targetAuth = "STEAM_ID_PENDING";
+            strcopy(targetAuth, sizeof(targetAuth), "STEAM_ID_PENDING");
         }
 
         /* LogAction() prepends the invoking admin or Console<0><Console><> identity automatically. */
