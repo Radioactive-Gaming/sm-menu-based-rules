@@ -1490,8 +1490,8 @@ public Action Command_AdminShowRules(int client, int args)
     /* Hoist per-target string buffers outside the loop so spcomp64 emits a single
      * VM stack allocation and zero-fill instead of re-zeroing 160 bytes per target
      * when matching multi-target filters such as @all or @blue. */
-    char safeTargetName[MAX_NAME_LENGTH];
-    char targetAuth[32];
+    char safeTargetName[MAX_NAME_LENGTH] = "";
+    char targetAuth[32] = "";
 
     for (int i = 0; i < targetCount; i++)
     {
@@ -2155,7 +2155,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     }
 
     /* Allocate scratch buffers and construct a fresh SourceMod Panel handle */
-    char textBuffer[MAX_RULE_LINE_LENGTH];
+    char textBuffer[MAX_RULE_LINE_LENGTH] = "";
 
     Panel panel = new Panel();
 
@@ -2171,9 +2171,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         /* Scope option buffers locally so voluntary/close-only renders avoid
          * zero-initializing 384+ bytes of unused stack memory. */
-        char questionBuffer[MAX_RULE_LINE_LENGTH];
-        char yesBuffer[64];
-        char noBuffer[64];
+        char questionBuffer[MAX_RULE_LINE_LENGTH] = "";
+        char yesBuffer[64] = "";
+        char noBuffer[64] = "";
 
         /* Always run TrimIncompleteUtf8() because FormatEx() can stop 1-3 bytes
          * before (sizeof - 1) or leave a partial multi-byte sequence at buffer end. */
@@ -2233,7 +2233,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
             }
             footerBytes = fixedOptionsBytes + qLen;
 
-            char safeClientName[MAX_NAME_LENGTH];
+            char safeClientName[MAX_NAME_LENGTH] = "";
             bool clientNameReady = false;
             FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
             LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", footerBytes, styleRemaining, safeClientName);
@@ -2254,7 +2254,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     }
     else
     {
-        char closeBuffer[64];
+        char closeBuffer[64] = "";
         int cLen = FormatEx(closeBuffer, sizeof(closeBuffer), "%T", "Close Option", client);
         if (cLen > 0)
         {
@@ -2276,7 +2276,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
         if (hasByteLimit && remainingBytes < 0)
         {
-            char safeClientName[MAX_NAME_LENGTH];
+            char safeClientName[MAX_NAME_LENGTH] = "";
             bool clientNameReady = false;
             FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
             LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", footerBytes, styleRemaining, safeClientName);
@@ -2396,7 +2396,7 @@ void SetBoundedPanelTitle(Panel panel, int client, bool hasByteLimit, int initia
  */
 void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footerBytes, int &remainingBytes, char[] textBuffer, int textBufferLen)
 {
-    char safeClientName[MAX_NAME_LENGTH];
+    char safeClientName[MAX_NAME_LENGTH] = "";
     bool clientNameReady = false;
 
     for (int i = 1; i <= MAX_RULE_LINES; i++)
@@ -2543,11 +2543,11 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             if (g_DisagreePublicPhraseExists && IsClientInGame(param1))
             {
                 int requiredFlags = g_PluginState.disagreeFlags;
-                char safeClientName[MAX_NAME_LENGTH];
+                char safeClientName[MAX_NAME_LENGTH] = "";
                 bool nameReady = false;
                 /* Hoist fallback buffer outside the loop so spcomp64 emits a single VM stack
                  * allocation/zero-fill and formats LANG_SERVER at most once per broadcast. */
-                char fallbackChatMsg[250];
+                char fallbackChatMsg[250] = "";
                 bool fallbackReady = false;
 
                 /* Cache formatted messages per language ID so FormatEx() and
