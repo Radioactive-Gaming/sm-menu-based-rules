@@ -60,4 +60,10 @@
         "pl"    "Gracz odrzucił zasady (wykopany):"
         "de"    "Spieler hat den Regeln nicht zugestimmt (gekickt):"
     }
+    "Rules display failed warning"
+    {
+        "en"    "Unable to display the rules panel on your HUD. Ensure cl_showtextmsg is set to 1 or type !rules."
+        "pl"    "Nie można wyświetlić panelu zasad na Twoim HUD. Upewnij się, że cl_showtextmsg jest ustawione na 1 lub wpisz !rules."
+        "de"    "Das Regelmenü konnte nicht auf deinem HUD angezeigt werden. Stelle sicher, dass cl_showtextmsg auf 1 gesetzt ist, oder gib !rules ein."
+    }
 }
