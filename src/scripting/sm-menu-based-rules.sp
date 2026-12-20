@@ -490,6 +490,11 @@ public void OnPluginStart()
     g_PluginState.lateLoaded = true;
 
     AutoExecConfig(true, "plugin.sm-menu-based-rules");
+
+    /* Fallback timer ensures lateLoaded is cleared and connected players are
+     * evaluated even if the plugin is reloaded mid-map when OnConfigsExecuted()
+     * has already fired for the current map cycle. */
+    CreateTimer(0.1, Timer_FinalizeLateLoad, _, TIMER_FLAG_NO_MAPCHANGE);
     LogMessage("[INFO] Plugin loaded.");
 }
 
@@ -542,6 +547,32 @@ public void OnMapStart()
  * @return          None.
  */
 public void OnConfigsExecuted()
+{
+    FinalizeLateLoadEvaluation();
+}
+
+/**
+ * @brief Timer fallback to finalize late-load evaluation if OnConfigsExecuted does not fire.
+ *
+ * @param timer     One-shot timer handle.
+ * @return          Plugin_Stop.
+ */
+public Action Timer_FinalizeLateLoad(Handle timer)
+{
+    if (g_PluginState.lateLoaded)
+    {
+        FinalizeLateLoadEvaluation();
+    }
+
+    return Plugin_Stop;
+}
+
+/**
+ * @brief Clears the late-load gate and evaluates all already-connected human clients.
+ *
+ * @return          None.
+ */
+void FinalizeLateLoadEvaluation()
 {
     g_PluginState.lateLoaded = false;
 
