@@ -1555,6 +1555,15 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         if (sent)
         {
+            /* Cancel any stale implicit kick timer (timeout or display failure) when a
+             * fresh rules panel is successfully delivered to the client. */
+            if (g_Player[client].kickPending && !g_Player[client].explicitDisagree)
+            {
+                g_Player[client].kickPending = false;
+                g_Player[client].explicitDisagree = false;
+                g_Player[client].kickSerial++;
+            }
+
             /* Only reset cumulative retry attempts if mandatoryActive was not already
              * cleared by a synchronous MenuCancel_NoDisplay callback during panel.Send(). */
             if (g_Player[client].mandatoryActive || !showOptions)
