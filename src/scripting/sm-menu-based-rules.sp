@@ -3383,6 +3383,23 @@ enum struct RulesCommandHandler
         player.joinRulesEvaluated = true;
         player.forceOptions = true;
 
+        /* Clear any existing plugin panel state once before branching on slot readiness
+         * so neither branch duplicates panel-flag resets or CancelPanelIfOpen() logic. */
+        switch (view_as<int>(wasPluginPanelOpen))
+        {
+            case 1:
+            {
+                player.mandatoryActive = false;
+                player.voluntaryActive = false;
+                player.panelHasOptions = false;
+                player.activePanelGen++;
+                if (targetTeam != 0 && currentMenu == MenuSource_Normal)
+                {
+                    player.CancelPanelIfOpen(false);
+                }
+            }
+        }
+
         /* Dispatch admin-forced rules presentation:
          *   case 1: Target has an active team and unobstructed menu slot -> display panel immediately.
          *   default: Target is on team 0 or viewing a competing menu -> queue retry timer with initial grace tick. */
@@ -3390,18 +3407,6 @@ enum struct RulesCommandHandler
         {
             case 1:
             {
-                if (wasPluginPanelOpen)
-                {
-                    player.mandatoryActive = false;
-                    player.voluntaryActive = false;
-                    player.panelHasOptions = false;
-                    player.activePanelGen++;
-                    if (currentMenu == MenuSource_Normal)
-                    {
-                        player.CancelPanelIfOpen(false);
-                    }
-                }
-
                 delete player.retryTimer;
                 player.ClearRetryTimerRef();
                 player.CancelKick();
@@ -3415,17 +3420,6 @@ enum struct RulesCommandHandler
             }
             default:
             {
-                if (wasPluginPanelOpen)
-                {
-                    player.mandatoryActive = false;
-                    player.voluntaryActive = false;
-                    player.panelHasOptions = false;
-                    player.activePanelGen++;
-                    if (targetTeam != 0 && currentMenu == MenuSource_Normal)
-                    {
-                        player.CancelPanelIfOpen(false);
-                    }
-                }
                 player.StartRetryTimer();
                 player.deferredGraceTick = true;
             }
