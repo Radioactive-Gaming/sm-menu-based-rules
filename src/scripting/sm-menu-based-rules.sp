@@ -1129,9 +1129,15 @@ enum struct PluginState
             players[i].activePanelGen++;
             players[i].CancelPanelIfOpen();
 
-            if (this.showOnJoin || players[i].forceOptions)
+            /* Dispatch post-cancellation prompt handling into three mutually exclusive states:
+             *   0: Prompt remains active and display attempts reached limit -> stop retries and kick or reset evaluation.
+             *   1: Prompt remains active and display attempts remain -> restart retry timer.
+             *   default: showOnJoin is disabled and prompt was not admin-forced -> abort and reset evaluation. */
+            switch ((this.showOnJoin || players[i].forceOptions)
+                ? ((players[i].displayCount >= this.displayAttempts) ? 0 : 1)
+                : 2)
             {
-                if (players[i].displayCount >= this.displayAttempts)
+                case 0:
                 {
                     bool hadForceOptions = players[i].forceOptions;
                     players[i].StopRetryAndClearForce();
@@ -1144,17 +1150,17 @@ enum struct PluginState
                         players[i].joinRulesEvaluated = false;
                     }
                 }
-                else
+                case 1:
                 {
                     players[i].StartRetryTimer(false);
                 }
-            }
-            else
-            {
-                /* Ensure any active retryTimer and forceOptions state are fully stopped
-                 * when aborting a mid-prompt panel while showOnJoin is disabled. */
-                players[i].StopRetryAndClearForce();
-                players[i].joinRulesEvaluated = false;
+                default:
+                {
+                    /* Ensure any active retryTimer and forceOptions state are fully stopped
+                     * when aborting a mid-prompt panel while showOnJoin is disabled. */
+                    players[i].StopRetryAndClearForce();
+                    players[i].joinRulesEvaluated = false;
+                }
             }
         }
     }
@@ -1892,13 +1898,35 @@ enum struct TextSanitizer
                      * - U+20D0..U+20FF (0xE2 0x83 0x90..0xE2 0x84 0x8F): Combining Diacritical Marks for Symbols
                      * - U+0E31, U+0E34..U+0E3A, U+0E47..U+0E4E (0xE0 0xB8 0xB1/0xB4..0xBA, 0xE0 0xB9 0x87..0x8E): Thai vowels/tones
                      * - U+FE00..U+FE0F, U+FE20..U+FE2F (0xEF 0xB8 0x80..0x8F, 0xA0..0xAF): Variation Selectors & Combining Half Marks */
-                    if ((b0 == 0xE1 && ((b1 == 0xAA && b2 >= 0xB0) || (b1 == 0xAB && b2 <= 0xBF) ||
-                                        (b1 == 0xA0 && b2 >= 0x8B && b2 <= 0x8D) ||
-                                        (b1 == 0xB7 && b2 >= 0x80))) ||
-                        (b0 == 0xE2 && ((b1 == 0x83 && b2 >= 0x90) || (b1 == 0x84 && b2 <= 0x8F))) ||
-                        (b0 == 0xE0 && ((b1 == 0xB8 && (b2 == 0xB1 || (b2 >= 0xB4 && b2 <= 0xBA))) ||
-                                        (b1 == 0xB9 && b2 >= 0x87 && b2 <= 0x8E))) ||
-                        (b0 == 0xEF && b1 == 0xB8 && (b2 <= 0x8F || (b2 >= 0xA0 && b2 <= 0xAF))))
+                    bool isStackingMark = false;
+                    switch (b0)
+                    {
+                        case 0xE0:
+                        {
+                            /* Thai combining vowels/tones: U+0E31, U+0E34..U+0E3A, U+0E47..U+0E4E. */
+                            isStackingMark = ((b1 == 0xB8 && (b2 == 0xB1 || (b2 >= 0xB4 && b2 <= 0xBA))) ||
+                                              (b1 == 0xB9 && b2 >= 0x87 && b2 <= 0x8E));
+                        }
+                        case 0xE1:
+                        {
+                            /* Mongolian FVS (U+180B..U+180D), Combining Extended (U+1AB0..U+1AFF), Supplement (U+1DC0..U+1DFF). */
+                            isStackingMark = ((b1 == 0xAA && b2 >= 0xB0) || (b1 == 0xAB && b2 <= 0xBF) ||
+                                              (b1 == 0xA0 && b2 >= 0x8B && b2 <= 0x8D) ||
+                                              (b1 == 0xB7 && b2 >= 0x80));
+                        }
+                        case 0xE2:
+                        {
+                            /* Combining Diacritical Marks for Symbols (U+20D0..U+20FF). */
+                            isStackingMark = ((b1 == 0x83 && b2 >= 0x90) || (b1 == 0x84 && b2 <= 0x8F));
+                        }
+                        case 0xEF:
+                        {
+                            /* Variation Selectors (U+FE00..U+FE0F) & Combining Half Marks (U+FE20..U+FE2F). */
+                            isStackingMark = (b1 == 0xB8 && (b2 <= 0x8F || (b2 >= 0xA0 && b2 <= 0xAF)));
+                        }
+                    }
+
+                    if (isStackingMark)
                     {
                         i += 2;
                         continue;
@@ -1906,15 +1934,21 @@ enum struct TextSanitizer
 
                     /* Replace BMP Unicode non-characters (U+FDD0..U+FDEF: 0xEF 0xB7 0x90..0xAF
                      * and U+FFFE..U+FFFF: 0xEF 0xBF 0xBE..0xBF) with a single space. */
-                    if (b0 == 0xEF && ((b1 == 0xB7 && b2 >= 0x90 && b2 <= 0xAF) ||
-                                       (b1 == 0xBF && b2 >= 0xBE)))
+                    switch (b0)
                     {
-                        if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                        case 0xEF:
                         {
-                            dest[writeIdx++] = ' ';
+                            if ((b1 == 0xB7 && b2 >= 0x90 && b2 <= 0xAF) ||
+                                (b1 == 0xBF && b2 >= 0xBE))
+                            {
+                                if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                                {
+                                    dest[writeIdx++] = ' ';
+                                }
+                                i += 2;
+                                continue;
+                            }
                         }
-                        i += 2;
-                        continue;
                     }
 
                     if (writeIdx + 3 > maxInput)
