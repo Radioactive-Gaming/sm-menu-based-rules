@@ -631,10 +631,15 @@ public void OnClientDisconnect(int client)
  */
 public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3], float angles[3], int &weapon, int &subtype, int &cmdnum, int &tickcount, int &seed, int mouse[2])
 {
-    /* Require IsClientReadyForMenu() before recording player input so clicks or
-     * keypresses used to dismiss initial MOTD/team/class VGUI screens do not
-     * prematurely flag an idle or Alt-Tabbed player as active in-game. */
-    if (!g_Player[client].hasActed && (buttons != 0 || impulse != 0) && !IsFakeClient(client) && IsClientReadyForMenu(client))
+    /* Require IsClientReadyForMenu() plus a 1.0s post-readiness settle window before
+     * recording player input so clicks or keypresses used to dismiss initial MOTD
+     * or team-select VGUI screens (including in non-class games like CS:S/HL2DM/L4D2)
+     * do not prematurely flag an idle or Alt-Tabbed player as active in-game. */
+    if (!g_Player[client].hasActed &&
+        (buttons != 0 || impulse != 0) &&
+        !IsFakeClient(client) &&
+        IsClientReadyForMenu(client) &&
+        (GetEngineTime() - g_Player[client].readySinceTime) >= 1.0)
     {
         g_Player[client].hasActed = true;
         g_Player[client].actedSinceTime = GetEngineTime();
