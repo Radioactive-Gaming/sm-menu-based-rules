@@ -2824,12 +2824,19 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
  */
 public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int param2)
 {
-    /* For Panel.Send(), MenuAction_End passes the MenuEnd reason in param1 rather
-     * than a client index; return immediately so MenuEnd integer values never
-     * collide with valid client slot indices in g_Player[1..MaxClients]. */
-    if (action == MenuAction_End)
+    /* Consolidate MenuAction filtering into a single switch before indexing g_Player:
+     * for Panel.Send(), MenuAction_End passes the MenuEnd reason in param1 rather than
+     * a client index, so non-client actions must return immediately. */
+    switch (action)
     {
-        return 0;
+        case MenuAction_Select, MenuAction_Cancel:
+        {
+            /* Valid client-scoped lifecycle actions; proceed to client & generation validation below. */
+        }
+        default:
+        {
+            return 0;
+        }
     }
 
     if (param1 <= 0 || param1 > MaxClients || !g_PluginState.enabled)
@@ -2844,14 +2851,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     }
 
     /* Clear voluntaryActive whenever our read-only (!rules) panel closes so stale
-     * voluntary state cannot suppress genuine competing menus later. */
-    if (g_Player[param1].voluntaryActive)
-    {
-        if (action == MenuAction_Select || action == MenuAction_Cancel)
-        {
-            g_Player[param1].voluntaryActive = false;
-        }
-    }
+     * voluntary state cannot suppress genuine competing menus later (action is already Select/Cancel). */
+    g_Player[param1].voluntaryActive = false;
 
     if (!g_Player[param1].mandatoryActive)
     {
