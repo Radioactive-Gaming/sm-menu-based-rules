@@ -1846,6 +1846,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     return 0;
                 }
 
+                /**
+                 * Stop retrying and prevent display-failure kicks if automatic join
+                 * enforcement was disabled live and this prompt was not admin-forced.
+                 */
+                if (!g_PluginState.showOnJoin && !g_Player[param1].adminForced)
+                {
+                    g_Player[param1].ClearRetryTimerRef();
+                    return 0;
+                }
+
                 /* Stop retrying or kicking if a non-forced client now holds a valid
                  * agreement (e.g., sm_showrules_expiration increased live). */
                 if (!g_Player[param1].adminForced &&
