@@ -2504,6 +2504,66 @@ enum struct RulesController
     }
 }
 
+/**
+ * @brief Stateless handler encapsulating admin commands, chat commands, and panel callbacks.
+ */
+enum struct RulesCommandHandler
+{
+    int dummy; /**< Required placeholder field for SourcePawn 1.12 enum struct compliance. */
+
+    /**
+     * @brief Processes `say` and `say_team` listeners for voluntary `!rules` / `/rules` requests.
+     *
+     * @param[in]     client     Client index sending the chat message.
+     * @param[in]     argc       Number of command arguments.
+     * @param[in,out] players    Global per-slot Player state array.
+     * @param[in]     state      Global PluginState configuration struct.
+     * @param[in]     renderer   Stateless bounded panel renderer helper.
+     * @param[in]     cache      Cached translation phrase metadata.
+     * @param[in]     sanitizer  UTF-8 and client/panel text sanitizer helper.
+     * @return                   Plugin_Handled to suppress slash commands, Plugin_Continue otherwise.
+     */
+    Action HandleChatCommand(int client, int argc, Player[] players, PluginState state, RulesPanelRenderer renderer, TranslationCache cache, TextSanitizer sanitizer)
+    {
+        if (!state.enabled || argc < 1 || client <= 0 || client > MaxClients)
+        {
+            return Plugin_Continue;
+        }
+
+        char text[192];
+        int len = GetCmdArgString(text, sizeof(text));
+        if (len < 6 || len >= sizeof(text) - 1)
+        {
+            return Plugin_Continue;
+        }
+
+        bool isSlash = false;
+        if (!sanitizer.TryParseRulesCommand(text, len, isSlash))
+        {
+            return Plugin_Continue;
+        }
+
+        if (!IsClientInGame(client) || IsFakeClient(client))
+        {
+            return Plugin_Continue;
+        }
+
+        if (state.intermissionCalled ||
+            players[client].mandatoryActive ||
+            players[client].voluntaryActive ||
+            players[client].retryTimer != null ||
+            players[client].kickPending ||
+            GetClientTeam(client) == 0 ||
+            GetClientMenu(client) != MenuSource_None)
+        {
+            return isSlash ? Plugin_Handled : Plugin_Continue;
+        }
+
+        renderer.SendToClient(client, players[client], state, cache, sanitizer, true, true);
+        return isSlash ? Plugin_Handled : Plugin_Continue;
+    }
+}
+
 /* ============================================================================
  * Plugin Metadata
  * ============================================================================ */
@@ -2566,6 +2626,12 @@ ChatNotifier g_ChatNotifier;
  * @var g_RulesController Global RulesController singleton struct.
  */
 RulesController g_RulesController;
+
+/**
+ * @brief Global stateless command and menu callback handler instance.
+ * @var g_CommandHandler Global RulesCommandHandler singleton struct.
+ */
+RulesCommandHandler g_CommandHandler;
 
 /* ============================================================================
  * Global Forwards
@@ -3120,51 +3186,7 @@ public Action Command_AdminShowRules(int client, int args)
  */
 public Action Command_PlayerShowRules(int client, const char[] command, int argc)
 {
-    /* Short-circuit empty chat submissions (argc < 1) before allocating stack buffers or invoking GetCmdArgString(). */
-    if (!g_PluginState.enabled || argc < 1 || client <= 0 || client > MaxClients)
-    {
-        return Plugin_Continue;
-    }
-
-    /* Use a 192-byte buffer (covering standard Source chat line lengths) so
-     * whitespace-padded "!rules" / "/rules" messages are not prematurely dropped,
-     * while still rejecting truncated multi-word payloads (len >= sizeof(text) - 1). */
-    char text[192];
-    int len = GetCmdArgString(text, sizeof(text));
-    if (len < 6 || len >= sizeof(text) - 1)
-    {
-        return Plugin_Continue;
-    }
-
-    bool isSlash = false;
-    if (!g_Sanitizer.TryParseRulesCommand(text, len, isSlash))
-    {
-        return Plugin_Continue;
-    }
-
-    /* Defer C++ client validity checks until after the fast Pawn prefix match succeeds. */
-    if (!IsClientInGame(client) || IsFakeClient(client))
-    {
-        return Plugin_Continue;
-    }
-
-    /* Do not overlap team selection, intermission scoreboard, active rules panels
-     * (including an already-open voluntary !rules panel, preventing ShowMenu network spam),
-     * or competing menus. */
-    if (g_PluginState.intermissionCalled ||
-        g_Player[client].mandatoryActive ||
-        g_Player[client].voluntaryActive ||
-        g_Player[client].retryTimer != null ||
-        g_Player[client].kickPending ||
-        GetClientTeam(client) == 0 ||
-        GetClientMenu(client) != MenuSource_None)
-    {
-        return isSlash ? Plugin_Handled : Plugin_Continue;
-    }
-
-    /* Open the rules panel in voluntary read-only mode and suppress '/' command echo in chat */
-    g_PanelRenderer.SendToClient(client, g_Player[client], g_PluginState, g_TranslationCache, g_Sanitizer, true, true);
-    return isSlash ? Plugin_Handled : Plugin_Continue;
+    return g_CommandHandler.HandleChatCommand(client, argc, g_Player, g_PluginState, g_PanelRenderer, g_TranslationCache, g_Sanitizer);
 }
 
 /* ============================================================================
