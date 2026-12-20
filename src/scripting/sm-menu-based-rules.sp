@@ -978,13 +978,16 @@ enum struct PluginState
 
                     if (CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
                     {
-                        players[i].DismissPrompt(false, false);
+                        /* Preserve joinRulesEvaluated=true when the admin already holds a recorded
+                         * agreement timestamp so subsequent ConVar toggles do not re-evaluate them. */
+                        players[i].DismissPrompt(false, players[i].agreedTimestamp > 0);
                     }
                 }
                 default:
                 {
-                    if (!players[i].joinRulesEvaluated ||
-                        players[i].kickPending ||
+                    /* Evaluate both previously-skipped admins (joinRulesEvaluated == true) and
+                     * admins who have not yet been evaluated during this session. */
+                    if (players[i].kickPending ||
                         players[i].mandatoryActive ||
                         players[i].retryTimer != null)
                     {
