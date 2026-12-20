@@ -3739,19 +3739,39 @@ enum struct RulesCommandHandler
             return Plugin_Continue;
         }
 
-        if (state.intermissionCalled ||
+        bool slotBlocked = (state.intermissionCalled ||
             players[client].mandatoryActive ||
             players[client].voluntaryActive ||
             players[client].retryTimer != null ||
             players[client].kickPending ||
             GetClientTeam(client) == 0 ||
-            GetClientMenu(client) != MenuSource_None)
+            GetClientMenu(client) != MenuSource_None);
+
+        /* Encode slotBlocked and isSlash into a 2-bit integer so voluntary panel
+         * launch and slash-command chat suppression dispatch via a single switch table:
+         *   bit 1 (2..3): slotBlocked is true -> skip panel, suppress '/' (3) or pass '!' (2)
+         *   bit 0 (1):    slotBlocked is false and isSlash is true -> open panel & suppress chat
+         *   0:            slotBlocked is false and isSlash is false -> open panel & allow chat */
+        int chatBits = (view_as<int>(slotBlocked) << 1) | view_as<int>(isSlash);
+        switch (chatBits)
         {
-            return isSlash ? Plugin_Handled : Plugin_Continue;
+            case 3:
+            {
+                return Plugin_Handled;
+            }
+            case 2:
+            {
+                return Plugin_Continue;
+            }
+            case 1:
+            {
+                renderer.SendToClient(client, players[client], state, cache, sanitizer, true, true);
+                return Plugin_Handled;
+            }
         }
 
         renderer.SendToClient(client, players[client], state, cache, sanitizer, true, true);
-        return isSlash ? Plugin_Handled : Plugin_Continue;
+        return Plugin_Continue;
     }
 
     /**
