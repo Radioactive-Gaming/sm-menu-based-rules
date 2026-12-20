@@ -1284,6 +1284,12 @@ enum struct TextSanitizer
             /* 2-byte sequence lead (0xC0..0xDF -> top 5 bits 0xC0..0xD8). */
             case 0xC0, 0xC8, 0xD0, 0xD8:
             {
+                /* Reject overlong 2-byte lead bytes 0xC0 and 0xC1 per RFC 3629. */
+                if (lead < 0xC2)
+                {
+                    buffer[i] = '\0';
+                    return i;
+                }
                 expectedLen = 2;
             }
             /* 3-byte sequence lead (0xE0..0xEF -> top 5 bits 0xE0..0xE8). */
@@ -1294,7 +1300,34 @@ enum struct TextSanitizer
             /* 4-byte sequence lead (0xF0..0xF7 -> top 5 bits 0xF0). */
             case 0xF0:
             {
+                /* Reject invalid 4-byte lead bytes > 0xF4 (U+10FFFF ceiling) per RFC 3629. */
+                if (lead > 0xF4)
+                {
+                    buffer[i] = '\0';
+                    return i;
+                }
                 expectedLen = 4;
+            }
+            default:
+            {
+                /* Reject invalid lead bytes 0xF8..0xFF. */
+                buffer[i] = '\0';
+                return i;
+            }
+        }
+
+        /* Validate second byte against overlong encodings, UTF-16 surrogates (U+D800..U+DFFF),
+         * and code points above U+10FFFF when a continuation byte is present. */
+        if ((i + 1) < endIdx)
+        {
+            int b1 = buffer[i + 1] & 0xFF;
+            if ((lead == 0xE0 && b1 < 0xA0) ||
+                (lead == 0xED && b1 >= 0xA0) ||
+                (lead == 0xF0 && b1 < 0x90) ||
+                (lead == 0xF4 && b1 >= 0x90))
+            {
+                buffer[i] = '\0';
+                return i;
             }
         }
 
