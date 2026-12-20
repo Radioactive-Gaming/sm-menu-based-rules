@@ -2195,6 +2195,30 @@ enum struct RulesPanelRenderer
     }
 
     /**
+     * @brief Classifies remaining ShowMenu payload capacity into discrete switch states.
+     *
+     * Consolidates the payload budget ternary check shared across DrawRuleLines(),
+     * DrawOptionsLayout(), and DrawCloseOnlyLayout().
+     *
+     * @param[in] hasByteLimit    True if the active menu style enforces a payload byte cap.
+     * @param[in] remainingBytes  Remaining byte budget inside the ShowMenu limit.
+     * @return                  0 if budget overflowed (< 0), 1 if too small for a line (0..2),
+     *                            or 2 if unlimited or >= 3 bytes remain.
+     */
+    int ClassifyPayloadBudget(bool hasByteLimit, int remainingBytes)
+    {
+        if (!hasByteLimit || remainingBytes >= 3)
+        {
+            return 2;
+        }
+        if (remainingBytes < 0)
+        {
+            return 0;
+        }
+        return 1;
+    }
+
+    /**
      * @brief Formats and appends translated rule lines into a Panel within payload limits.
      *
      * @param[in]     panel             Target Panel handle.
@@ -2225,7 +2249,7 @@ enum struct RulesPanelRenderer
              *   1: Remaining budget is 0..2 bytes (too small for any line + newline) -> log truncation and exit.
              *   default: Unlimited style or >= 3 bytes available -> format and draw rule line. */
             bool budgetExhausted = false;
-            switch (hasByteLimit ? ((liveRemaining < 0) ? 0 : ((liveRemaining < 3) ? 1 : 2)) : 2)
+            switch (this.ClassifyPayloadBudget(hasByteLimit, liveRemaining))
             {
                 case 0:
                 {
@@ -2314,7 +2338,7 @@ enum struct RulesPanelRenderer
          *   0: Header/question overflowed style capacity (< 0 bytes) -> clamp question and log error.
          *   1: Budget is valid (0..2 bytes) but too small for any rule line -> skip rule lines.
          *   default: Unlimited style or >= 3 bytes available -> draw rule lines and refresh question text. */
-        switch (hasByteLimit ? ((remainingBytes < 0) ? 0 : ((remainingBytes < 3) ? 1 : 2)) : 2)
+        switch (this.ClassifyPayloadBudget(hasByteLimit, remainingBytes))
         {
             case 0:
             {
@@ -2383,7 +2407,7 @@ enum struct RulesPanelRenderer
          *   0: Header/close option overflowed style capacity (< 0 bytes) -> log overflow error.
          *   1: Budget is valid (0..2 bytes) but too small for any rule line -> skip rule lines.
          *   default: Unlimited style or >= 3 bytes available -> draw rule lines. */
-        switch (hasByteLimit ? ((remainingBytes < 0) ? 0 : ((remainingBytes < 3) ? 1 : 2)) : 2)
+        switch (this.ClassifyPayloadBudget(hasByteLimit, remainingBytes))
         {
             case 0:
             {
