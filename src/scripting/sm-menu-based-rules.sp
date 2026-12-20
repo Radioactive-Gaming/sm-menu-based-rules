@@ -73,6 +73,7 @@ enum struct Player
     bool optionsActive;    /**< True if the active mandatory panel rendered Agree/Disagree options. */
     bool adminForced;      /**< True when the active/queued prompt was triggered manually via sm_showrules. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
+    bool explicitDisagree; /**< True if the pending kick was triggered by explicit Disagree (slot 9). */
     bool hasSpawned;       /**< True once the client has spawned alive at least once this session. */
     bool hasActed;         /**< True once the client has sent any button/impulse input or menu response. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
@@ -130,9 +131,10 @@ enum struct Player
      * Schedules a single delayed kick timer for this client if one is not
      * already pending, preventing duplicate timer allocations and log entries.
      *
-     * @param delay  Delay in seconds before executing Timer_KickPlayer.
+     * @param delay             Delay in seconds before executing Timer_KickPlayer.
+     * @param explicitDisagree  True when triggered by explicit Disagree (slot 9).
      */
-    void ScheduleKick(float delay = 0.5)
+    void ScheduleKick(float delay = 0.5, bool explicitDisagree = false)
     {
         if (this.kickPending)
         {
@@ -145,6 +147,7 @@ enum struct Player
         }
 
         this.kickPending = true;
+        this.explicitDisagree = explicitDisagree;
         this.kickSerial++;
 
         DataPack pack;
@@ -580,6 +583,7 @@ public void OnRebuildAdminCache(AdminCachePart part)
             g_Player[i].mandatoryActive = false;
             g_Player[i].optionsActive   = false;
             g_Player[i].kickPending     = false;
+            g_Player[i].explicitDisagree = false;
             g_Player[i].kickSerial++;
         }
     }
@@ -731,6 +735,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 g_Player[i].optionsActive = false;
                 g_Player[i].adminForced = false;
                 g_Player[i].kickPending = false;
+                g_Player[i].explicitDisagree = false;
                 g_Player[i].kickSerial++;
             }
         }
@@ -753,6 +758,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].optionsActive = false;
                     g_Player[i].kickPending = false;
+                    g_Player[i].explicitDisagree = false;
                     g_Player[i].kickSerial++;
                 }
             }
@@ -777,6 +783,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].optionsActive = false;
                     g_Player[i].kickPending = false;
+                    g_Player[i].explicitDisagree = false;
                     g_Player[i].kickSerial++;
                 }
             }
@@ -810,6 +817,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 g_Player[i].mandatoryActive = false;
                 g_Player[i].optionsActive   = false;
                 g_Player[i].kickPending     = false;
+                g_Player[i].explicitDisagree = false;
                 g_Player[i].displayCount    = 0;
                 g_Player[i].kickSerial++;
             }
@@ -885,6 +893,7 @@ void CancelPendingKicks()
         if (g_Player[i].kickPending)
         {
             g_Player[i].kickPending = false;
+            g_Player[i].explicitDisagree = false;
             g_Player[i].kickSerial++;
         }
     }
@@ -942,6 +951,7 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
         if (g_Player[client].kickPending)
         {
             g_Player[client].kickPending = false;
+            g_Player[client].explicitDisagree = false;
             g_Player[client].kickSerial++;
             g_Player[client].StartRetryTimer(false);
         }
@@ -1010,6 +1020,7 @@ public Action Command_AdminShowRules(int client, int args)
         /* Cancel any pending join-enforcement kick flag if an admin manually
          * overrides the prompt with sm_showrules. */
         g_Player[target].kickPending = false;
+        g_Player[target].explicitDisagree = false;
         g_Player[target].kickSerial++;
         g_Player[target].displayCount = 0;
 
@@ -1505,6 +1516,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             int now = GetTime();
             g_Player[param1].agreedTimestamp = now;
             g_Player[param1].kickPending     = false;
+            g_Player[param1].explicitDisagree = false;
             g_Player[param1].kickSerial++;
             g_Player[param1].adminForced     = false;
 
@@ -1588,7 +1600,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
              * via sm_showrules rather than automatic join enforcement. */
             if (!wasAdminForced)
             {
-                g_Player[param1].ScheduleKick();
+                g_Player[param1].ScheduleKick(0.5, true);
             }
             return 0;
         }
@@ -1888,7 +1900,9 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
             return Plugin_Stop;
         }
 
+        bool wasExplicitDisagree = g_Player[client].explicitDisagree;
         g_Player[client].kickPending = false;
+        g_Player[client].explicitDisagree = false;
 
         /* Do not kick if the plugin was disabled, map intermission began,
          * Agree/Disagree enforcement was turned off, or the prompt was admin-forced
@@ -1913,7 +1927,7 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
          * Abort kick and re-queue if ClientPrefs cookies are still uncached
          * (e.g., database stall) unless the player explicitly disagreed.
          */
-        if (g_PluginState.cookie != null && !g_Player[client].cookiesCached)
+        if (!wasExplicitDisagree && g_PluginState.cookie != null && !g_Player[client].cookiesCached)
         {
             g_Player[client].StartRetryTimer(false);
             return Plugin_Stop;
@@ -1923,7 +1937,20 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
          * Abort kick and re-queue if the client's controls became frozen
          * (such as entering an unhooked scoreboard intermission) during the kick delay.
          */
-        if (IsClientControlsFrozen(client))
+        if (!wasExplicitDisagree && IsClientControlsFrozen(client))
+        {
+            g_Player[client].StartRetryTimer(false);
+            return Plugin_Stop;
+        }
+
+        /**
+         * For implicit timeout or display-failure kicks, re-verify that the
+         * client is still ready and alive on an active team so players killed
+         * during the 0.5s kick delay window are deferred rather than kicked.
+         */
+        if (!wasExplicitDisagree &&
+            IsClientInGame(client) &&
+            (!IsClientReadyForMenu(client) || (GetClientTeam(client) > 1 && !IsPlayerAlive(client))))
         {
             g_Player[client].StartRetryTimer(false);
             return Plugin_Stop;
