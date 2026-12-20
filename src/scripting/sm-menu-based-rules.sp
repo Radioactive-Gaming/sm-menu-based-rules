@@ -631,7 +631,15 @@ public void OnClientDisconnect(int client)
  */
 public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3], float angles[3], int &weapon, int &subtype, int &cmdnum, int &tickcount, int &seed, int mouse[2])
 {
-    if (!g_Player[client].hasActed && (buttons != 0 || impulse != 0) && !IsFakeClient(client))
+    /* Require IsClientReadyForMenu() plus a 1.0s post-readiness settle window before
+     * recording player input so clicks or keypresses used to dismiss initial MOTD
+     * or team-select VGUI screens (including in non-class games like CS:S/HL2DM/L4D2)
+     * do not prematurely flag an idle or Alt-Tabbed player as active in-game. */
+    if (!g_Player[client].hasActed &&
+        (buttons != 0 || impulse != 0) &&
+        !IsFakeClient(client) &&
+        IsClientReadyForMenu(client) &&
+        (GetEngineTime() - g_Player[client].readySinceTime) >= 1.0)
     {
         g_Player[client].hasActed = true;
         g_Player[client].actedSinceTime = GetEngineTime();
@@ -1149,10 +1157,10 @@ bool ShouldCountDisplayFailure(int client)
         return false;
     }
 
-    /* Active-team players (team > 1) must both have spawned alive and sent at least
-     * one control/menu input (hasActed) before display failures count toward kicks,
-     * preventing auto-spawned idle/Alt-Tabbed players from being kicked while blocked. */
-    if (g_Player[client].hasSpawned || IsPlayerAlive(client))
+    /* Active-team players (team > 1) must currently be alive and have sent at least
+     * one post-ready control/menu input (hasActed) before display failures count
+     * toward kicks, preventing dead players in single-life rounds from being kicked. */
+    if (IsPlayerAlive(client))
     {
         g_Player[client].hasSpawned = true;
         return g_Player[client].hasActed;
@@ -1223,6 +1231,10 @@ void ShowRulesMenu(int client, bool voluntary = false)
         panel.DrawText(question);
         panel.CurrentKey = 4;
         panel.DrawItem(yes);
+
+        /* Place Disagree on key 9 instead of 5 to avoid accidental kicks from
+         * common gameplay weapon/PDA/disguise/bomb slot 5 keypresses. */
+        panel.CurrentKey = 9;
         panel.DrawItem(no);
     }
     else
@@ -1314,6 +1326,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
 /**
  * Menu callback handling selections and cancellations on the rules panel.
+ * Expects slot 4 for Agree/Close and slot 9 for Disagree.
  *
  * @param menu      Menu/Panel handle.
  * @param action    MenuAction type.
@@ -1395,6 +1408,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         g_Player[param1].optionsActive = false;
         g_Player[param1].adminForced = false;
 
+        /* A menu selection confirms the panel rendered on the client; clear any
+         * prior display failure streak so sporadic glitches do not accumulate. */
+        g_Player[param1].displayCount = 0;
+
         if (!hadOptions)
         {
             if (param2 == 4)
@@ -1415,9 +1432,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             PrintToChat(param1, "[SM] %t", "Player agrees to rules");
             return 0;
         }
-        else if (param2 == 5)
+        else if (param2 == 9)
         {
-            /* Guard against accidental in-flight slot5 weapon-switch keypresses
+            /* Guard against accidental in-flight slot9 keypresses
              * using sub-second engine time instead of truncated integer seconds,
              * preventing a 0.1s keypress across a second boundary from kicking. */
             if ((GetEngineTime() - g_Player[param1].menuShownTime) < 1.5)
@@ -1483,11 +1500,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                     /* Defer timeout kicks and re-queue if the client is currently in an
                      * unready team/class VGUI screen, has not yet sent any control input
-                     * (covering both AFK Spectators and auto-assigned active-team players),
-                     * or if an active-team player has never spawned alive yet. */
+                     * after becoming ready (covering AFK Spectators and auto-assigned
+                     * active-team players), or if an active-team player is currently dead
+                     * (e.g., waiting in a single-life round or Alt-Tabbed while dead). */
                     if (!IsClientReadyForMenu(param1) ||
                         (team >= 1 && !g_Player[param1].hasActed) ||
-                        (team > 1 && !g_Player[param1].hasSpawned && !IsPlayerAlive(param1)))
+                        (team > 1 && !IsPlayerAlive(param1)))
                     {
                         g_Player[param1].StartRetryTimer(false);
                         return 0;
@@ -1501,7 +1519,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_Interrupted:
             {
                 /* Another server menu/vote (e.g., MapChooser/RTV) superseded the rules panel.
-                 * Re-queue without incrementing displayCount so competing server menus do not kick players. */
+                 * Reset displayCount since the panel was actively displayed prior to interruption,
+                 * and re-queue cleanly so competing server menus do not kick players. */
+                g_Player[param1].displayCount = 0;
                 if (!g_PluginState.intermissionCalled)
                 {
                     g_Player[param1].StartRetryTimer(false);
@@ -1527,7 +1547,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
 
                 /* Pressing 0 (slot10) dismisses the panel but is not a display failure
-                 * or an explicit disagreement; re-queue without incrementing displayCount. */
+                 * or an explicit disagreement; reset displayCount since the panel displayed. */
+                g_Player[param1].displayCount = 0;
                 if (!g_PluginState.intermissionCalled)
                 {
                     g_Player[param1].StartRetryTimer(false);
