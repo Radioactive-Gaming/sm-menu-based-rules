@@ -1586,9 +1586,8 @@ enum struct RulesPanelRenderer
          * a superfluous newline byte to the Radio menu ShowMenu usermessage buffer. */
         if (titleLen > 0 && textBuffer[0] != '\0')
         {
-            /* Pass "%s" explicitly because Panel.SetTitle() is a variadic format native;
-             * literal '%' characters in translation files would otherwise trigger runtime format errors. */
-            panel.SetTitle("%s", textBuffer);
+            /* Panel.SetTitle() takes a literal string (non-variadic) plus an optional onlyIfEmpty bool. */
+            panel.SetTitle(textBuffer);
             /* SetTitle() writes titleLen bytes plus a trailing newline (+1 byte) in Radio menus. */
             return titleLen + 1;
         }
@@ -1688,8 +1687,8 @@ enum struct RulesPanelRenderer
                     break;
                 }
 
-                /* Pass "%s" explicitly so literal '%' characters in rule translations are never parsed as format specifiers. */
-                panel.DrawText("%s", textBuffer);
+                /* Panel.DrawText() accepts a literal string directly (non-variadic). */
+                panel.DrawText(textBuffer);
                 if (hasByteLimit)
                 {
                     remainingBytes = panel.TextRemaining - footerBytes;
@@ -1799,12 +1798,12 @@ enum struct RulesPanelRenderer
 
             if (qLen > 0 && textBuffer[0] != '\0')
             {
-                /* Pass "%s" explicitly to prevent format specifier evaluation on translated question strings. */
-                panel.DrawText("%s", textBuffer);
+                /* Panel.DrawText() accepts a literal string directly (non-variadic). */
+                panel.DrawText(textBuffer);
             }
             panel.CurrentKey = 4;
-            panel.DrawItem("%s", _, yesBuffer);
-            panel.DrawItem("%s", _, noBuffer);
+            panel.DrawItem(yesBuffer);
+            panel.DrawItem(noBuffer);
         }
         else
         {
@@ -1829,7 +1828,7 @@ enum struct RulesPanelRenderer
             }
 
             panel.CurrentKey = 4;
-            panel.DrawItem("%s", _, closeBuffer);
+            panel.DrawItem(closeBuffer);
         }
 
         this.DispatchPanel(panel, client, player, state, voluntary, hasOptions);
