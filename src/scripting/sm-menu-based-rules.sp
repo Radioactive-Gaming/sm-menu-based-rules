@@ -1908,7 +1908,6 @@ enum struct RulesPanelRenderer
      * @param[in]     client            Target client index for translation formatting.
      * @param[in,out] player            Target client Player state struct.
      * @param[in]     hasByteLimit      True if the active menu style enforces a payload byte cap.
-     * @param[in]     footerBytes       Exact byte count reserved for post-rule prompt items.
      * @param[in,out] remainingBytes    Mutable remaining byte budget inside ShowMenu limit.
      * @param[in]     cache             Cached translation phrase metadata.
      * @param[in]     sanitizer         UTF-8 and panel text sanitizer helper.
@@ -1916,7 +1915,7 @@ enum struct RulesPanelRenderer
      * @param[in]     textBufferLen     Capacity of textBuffer.
      * @return                          None.
      */
-    void DrawRuleLines(Panel panel, int client, Player player, bool hasByteLimit, int footerBytes, int &remainingBytes, TranslationCache cache, TextSanitizer sanitizer, char[] textBuffer, int textBufferLen)
+    void DrawRuleLines(Panel panel, int client, Player player, bool hasByteLimit, int &remainingBytes, TranslationCache cache, TextSanitizer sanitizer, char[] textBuffer, int textBufferLen)
     {
         for (int i = 1; i <= MAX_RULE_LINES; i++)
         {
@@ -2058,7 +2057,7 @@ enum struct RulesPanelRenderer
             {
                 /* Format rule lines into a dedicated scratch buffer so textBuffer preserves "Agree Question" intact. */
                 char ruleLineBuffer[MAX_RULE_LINE_LENGTH];
-                this.DrawRuleLines(panel, client, player, hasByteLimit, footerBytes, remainingBytes, cache, sanitizer, ruleLineBuffer, sizeof(ruleLineBuffer));
+                this.DrawRuleLines(panel, client, player, hasByteLimit, remainingBytes, cache, sanitizer, ruleLineBuffer, sizeof(ruleLineBuffer));
             }
 
             if (qLen > 0 && textBuffer[0] != '\0')
@@ -2089,7 +2088,7 @@ enum struct RulesPanelRenderer
             /* Skip DrawRuleLines() if header/footer already exhausted the ShowMenu payload budget. */
             if (!hasByteLimit || remainingBytes >= 3)
             {
-                this.DrawRuleLines(panel, client, player, hasByteLimit, footerBytes, remainingBytes, cache, sanitizer, textBuffer, sizeof(textBuffer));
+                this.DrawRuleLines(panel, client, player, hasByteLimit, remainingBytes, cache, sanitizer, textBuffer, sizeof(textBuffer));
             }
 
             panel.CurrentKey = 4;
