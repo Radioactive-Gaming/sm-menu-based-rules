@@ -126,6 +126,9 @@ enum struct Player
     void StartRetryTimer(bool resetAttempts = true, float interval = 3.0)
     {
         delete this.retryTimer;
+        /* Close any residual delayed kick timer and clear kickPending when re-arming a prompt. */
+        delete this.kickTimer;
+        this.kickPending = false;
         this.fastRetry = (interval < 3.0);
 
         if (resetAttempts)
