@@ -1280,6 +1280,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
 
         if (g_PluginState.enabled && g_PluginState.showOnJoin && !g_PluginState.lateLoaded)
         {
+            int now = 0;
             for (int i = 1; i <= MaxClients; i++)
             {
                 /* Do not skip kickPending here: if sm_showrules_showtoadmins is toggled off
@@ -1332,12 +1333,32 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 }
                 else if (!g_Player[i].kickPending && !g_Player[i].mandatoryActive && g_Player[i].retryTimer == null)
                 {
+                    /* Skip C++ CheckCommandAccess() lookups for players who already hold a
+                     * valid, unexpired rules agreement timestamp and would not be prompted. */
+                    int agreedTimestamp = g_Player[i].agreedTimestamp;
+                    if (agreedTimestamp > 0)
+                    {
+                        if (g_PluginState.expiration <= 0)
+                        {
+                            continue;
+                        }
+
+                        if (now == 0)
+                        {
+                            now = GetTime();
+                        }
+                        if (agreedTimestamp <= now && (now - agreedTimestamp) < g_PluginState.expiration)
+                        {
+                            continue;
+                        }
+                    }
+
                     /* Only check admin bypass access when the player is eligible for a fresh
                      * join-rules evaluation, avoiding redundant C++ native calls. */
                     if (CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
                     {
                         g_Player[i].joinRulesEvaluated = false;
-                        EvaluateClientJoinRules(i);
+                        EvaluateClientJoinRules(i, now);
                     }
                 }
             }
