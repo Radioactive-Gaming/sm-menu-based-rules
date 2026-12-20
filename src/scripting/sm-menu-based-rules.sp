@@ -983,6 +983,44 @@ enum struct PluginState
             }
         }
     }
+
+    /**
+     * @brief Dispatches any monitored ConVar update to its corresponding live handler.
+     *
+     * @param[in]     convar      Handle to the ConVar that changed.
+     * @param[in]     newValue    New value string after the change.
+     * @param[in,out] players     Global per-slot Player state array.
+     * @param[in]     controller  Stateless rules evaluation controller.
+     * @return                    None.
+     */
+    void OnConVarChanged(ConVar convar, const char[] newValue, Player[] players, RulesController controller)
+    {
+        if (this.HandleScalarConVarChange(convar, newValue, players))
+        {
+            return;
+        }
+
+        if (convar == this.cvExpiration)
+        {
+            this.HandleExpirationChange(convar.IntValue, players, controller);
+        }
+        else if (convar == this.cvEnabled)
+        {
+            this.HandleEnabledChange(convar.BoolValue, players, controller);
+        }
+        else if (convar == this.cvShowOnJoin)
+        {
+            this.HandleShowOnJoinChange(convar.BoolValue, players, controller);
+        }
+        else if (convar == this.cvShowToAdmins)
+        {
+            this.HandleShowToAdminsChange(convar.BoolValue, players, controller);
+        }
+        else if (convar == this.cvShowMenuOptions)
+        {
+            this.HandleShowMenuOptionsChange(convar.BoolValue, players);
+        }
+    }
 }
 
 /**
@@ -2576,31 +2614,7 @@ public void OnClientDisconnect(int client)
  */
 public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] newValue)
 {
-    if (g_PluginState.HandleScalarConVarChange(convar, newValue, g_Player))
-    {
-        return;
-    }
-
-    if (convar == g_PluginState.cvExpiration)
-    {
-        g_PluginState.HandleExpirationChange(convar.IntValue, g_Player, g_RulesController);
-    }
-    else if (convar == g_PluginState.cvEnabled)
-    {
-        g_PluginState.HandleEnabledChange(convar.BoolValue, g_Player, g_RulesController);
-    }
-    else if (convar == g_PluginState.cvShowOnJoin)
-    {
-        g_PluginState.HandleShowOnJoinChange(convar.BoolValue, g_Player, g_RulesController);
-    }
-    else if (convar == g_PluginState.cvShowToAdmins)
-    {
-        g_PluginState.HandleShowToAdminsChange(convar.BoolValue, g_Player, g_RulesController);
-    }
-    else if (convar == g_PluginState.cvShowMenuOptions)
-    {
-        g_PluginState.HandleShowMenuOptionsChange(convar.BoolValue, g_Player);
-    }
+    g_PluginState.OnConVarChanged(convar, newValue, g_Player, g_RulesController);
 }
 
 /**
