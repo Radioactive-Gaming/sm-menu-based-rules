@@ -631,7 +631,10 @@ public void OnClientDisconnect(int client)
  */
 public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3], float angles[3], int &weapon, int &subtype, int &cmdnum, int &tickcount, int &seed, int mouse[2])
 {
-    if (!g_Player[client].hasActed && (buttons != 0 || impulse != 0) && !IsFakeClient(client))
+    /* Require IsClientReadyForMenu() before recording player input so clicks or
+     * keypresses used to dismiss initial MOTD/team/class VGUI screens do not
+     * prematurely flag an idle or Alt-Tabbed player as active in-game. */
+    if (!g_Player[client].hasActed && (buttons != 0 || impulse != 0) && !IsFakeClient(client) && IsClientReadyForMenu(client))
     {
         g_Player[client].hasActed = true;
         g_Player[client].actedSinceTime = GetEngineTime();
@@ -1149,10 +1152,10 @@ bool ShouldCountDisplayFailure(int client)
         return false;
     }
 
-    /* Active-team players (team > 1) must both have spawned alive and sent at least
-     * one control/menu input (hasActed) before display failures count toward kicks,
-     * preventing auto-spawned idle/Alt-Tabbed players from being kicked while blocked. */
-    if (g_Player[client].hasSpawned || IsPlayerAlive(client))
+    /* Active-team players (team > 1) must currently be alive and have sent at least
+     * one post-ready control/menu input (hasActed) before display failures count
+     * toward kicks, preventing dead players in single-life rounds from being kicked. */
+    if (IsPlayerAlive(client))
     {
         g_Player[client].hasSpawned = true;
         return g_Player[client].hasActed;
@@ -1483,11 +1486,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                     /* Defer timeout kicks and re-queue if the client is currently in an
                      * unready team/class VGUI screen, has not yet sent any control input
-                     * (covering both AFK Spectators and auto-assigned active-team players),
-                     * or if an active-team player has never spawned alive yet. */
+                     * after becoming ready (covering AFK Spectators and auto-assigned
+                     * active-team players), or if an active-team player is currently dead
+                     * (e.g., waiting in a single-life round or Alt-Tabbed while dead). */
                     if (!IsClientReadyForMenu(param1) ||
                         (team >= 1 && !g_Player[param1].hasActed) ||
-                        (team > 1 && !g_Player[param1].hasSpawned && !IsPlayerAlive(param1)))
+                        (team > 1 && !IsPlayerAlive(param1)))
                     {
                         g_Player[param1].StartRetryTimer(false);
                         return 0;
