@@ -2285,11 +2285,26 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         {
             /* Informational panels (sm_showrules_showmenuoptions 0) have no Agree/Disagree
              * requirement; selecting the explicit Close key (slot 4) completes the prompt
-             * cleanly, whereas unmapped console `menuselect` slots fall through to reprompt. */
+             * and persists the acknowledgment timestamp so sm_showrules_expiration prevents
+             * re-prompting on every map change, whereas unmapped console `menuselect` slots
+             * fall through to reprompt. */
             g_Player[param1].forceOptions = false;
             delete g_Player[param1].retryTimer;
             /* Reset retryTimer metadata (fastRetry, deferredGraceTick, displayCount) cleanly. */
             g_Player[param1].ClearRetryTimerRef();
+
+            int now = GetTime();
+            /* Guard against negative/wrapped 32-bit signed timestamps (e.g. clock
+             * skew or Year 2038 overflow) so invalid values are never persisted. */
+            if (now > 0)
+            {
+                g_Player[param1].agreedTimestamp = now;
+
+                if (g_PluginState.cookie != null && g_Player[param1].cookiesCached)
+                {
+                    g_PluginState.cookie.SetInt(param1, now);
+                }
+            }
             return 0;
         }
         else if (hadOptions && param2 == 4)
