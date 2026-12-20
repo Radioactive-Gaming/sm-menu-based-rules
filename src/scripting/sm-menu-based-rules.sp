@@ -1765,16 +1765,21 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 return 0;
             }
 
-            char rawClientName[MAX_NAME_LENGTH];
-            char safeClientName[MAX_NAME_LENGTH];
-            GetClientName(param1, rawClientName, sizeof(rawClientName));
-            SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
-
-            for (int i = 1; i <= MaxClients; i++)
+            /* Only announce disagreement or enforce kicks if Agree/Disagree options
+             * and join enforcement (or an admin-forced prompt) are still active. */
+            if (g_PluginState.showMenuOptions && (g_PluginState.showOnJoin || wasAdminForced))
             {
-                if (IsClientInGame(i) && !IsFakeClient(i))
+                char rawClientName[MAX_NAME_LENGTH];
+                char safeClientName[MAX_NAME_LENGTH];
+                GetClientName(param1, rawClientName, sizeof(rawClientName));
+                SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+
+                for (int i = 1; i <= MaxClients; i++)
                 {
-                    PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
+                    if (IsClientInGame(i) && !IsFakeClient(i))
+                    {
+                        PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
+                    }
                 }
             }
 
@@ -1904,7 +1909,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                 /* Intentionally exiting a mandatory Agree/Disagree panel via slot 10
                  * without agreeing is treated as explicit disagreement. */
-                if (!g_PluginState.intermissionCalled && hadOptions)
+                if (!g_PluginState.intermissionCalled &&
+                    hadOptions &&
+                    g_PluginState.showMenuOptions)
                 {
                     /* Guard against accidental in-flight slot10 keypresses within 1.5s
                      * of the panel rendering by re-showing the panel once. */
@@ -1915,16 +1922,19 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         return 0;
                     }
 
-                    char rawClientName[MAX_NAME_LENGTH];
-                    char safeClientName[MAX_NAME_LENGTH];
-                    GetClientName(param1, rawClientName, sizeof(rawClientName));
-                    SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
-
-                    for (int i = 1; i <= MaxClients; i++)
+                    if (g_PluginState.showOnJoin || wasAdminForced)
                     {
-                        if (IsClientInGame(i) && !IsFakeClient(i))
+                        char rawClientName[MAX_NAME_LENGTH];
+                        char safeClientName[MAX_NAME_LENGTH];
+                        GetClientName(param1, rawClientName, sizeof(rawClientName));
+                        SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+
+                        for (int i = 1; i <= MaxClients; i++)
                         {
-                            PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
+                            if (IsClientInGame(i) && !IsFakeClient(i))
+                            {
+                                PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
+                            }
                         }
                     }
 
@@ -2190,12 +2200,12 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
 
         /**
          * For implicit timeout or display-failure kicks, re-verify that the
-         * client is still ready and alive on an active team so players killed
-         * during the 0.5s kick delay window are deferred rather than kicked.
+         * client is still ready and alive on an active team so Spectators or
+         * players killed during the 0.5s kick delay window are deferred rather than kicked.
          */
         if (!wasExplicitDisagree &&
             IsClientInGame(client) &&
-            (!IsClientReadyForMenu(client) || (GetClientTeam(client) > 1 && !IsPlayerAlive(client))))
+            (!IsClientReadyForMenu(client) || GetClientTeam(client) <= 1 || !IsPlayerAlive(client)))
         {
             g_Player[client].StartRetryTimer(false);
             return Plugin_Stop;
