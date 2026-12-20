@@ -1746,10 +1746,10 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         return Plugin_Continue;
     }
 
-    /* Use a compact 64-byte buffer to keep per-message Pawn VM zero-fill minimal
-     * on high-traffic chat while rejecting truncated multi-word messages so
-     * "!rules <padding> <extra text>" cannot falsely match after truncation. */
-    char text[64];
+    /* Use a 192-byte buffer (covering standard Source chat line lengths) so
+     * whitespace-padded "!rules" / "/rules" messages are not prematurely dropped,
+     * while still rejecting truncated multi-word payloads (len >= sizeof(text) - 1). */
+    char text[192];
     int len = GetCmdArgString(text, sizeof(text));
     if (len < 6 || len >= sizeof(text) - 1)
     {
