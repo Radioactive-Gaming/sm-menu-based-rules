@@ -1335,10 +1335,10 @@ bool IsClientControlsFrozen(int client)
 /**
  * Determines whether a client has exited initial VGUI/MOTD screens long enough
  * that repeated panel.Send() failures should count toward display-failure kicks.
- * Active-team players must have spawned at least once; Spectators use a 15s grace window.
+ * Only alive, actively playing clients qualify; Spectators and dead players are deferred.
  *
  * @param client    Client index.
- * @return          True if the client is alive or has been on a team for at least 15 seconds.
+ * @return          True if the client is alive and actively sending input, false otherwise.
  */
 bool ShouldCountDisplayFailure(int client)
 {
@@ -1384,15 +1384,10 @@ bool ShouldCountDisplayFailure(int client)
         return true;
     }
 
-    /* For Spectators (team 1) who never spawn, require both active client input
-     * (hasActed) and a 15-second VGUI/MOTD settle window measured from whichever
-     * occurred later (team readiness or first input) before penalizing display
-     * failures; active-team players (team > 1) are only penalized once alive in-game. */
-    float settleStart = (g_Player[client].actedSinceTime > g_Player[client].readySinceTime)
-                        ? g_Player[client].actedSinceTime
-                        : g_Player[client].readySinceTime;
-    return (GetClientTeam(client) == 1) &&
-           ((nowEngine - settleStart) >= 15.0);
+    /* Never penalize display failures for Spectators (team 1) or dead players,
+     * as camera-switching buttons (Mouse1/Mouse2/Space) and Spectator VGUI overlays
+     * can trigger false input timestamps while blocking radio menu panels. */
+    return false;
 }
 
 /**
