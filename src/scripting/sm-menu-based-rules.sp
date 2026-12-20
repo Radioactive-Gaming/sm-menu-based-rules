@@ -3436,7 +3436,21 @@ enum struct RulesController
         }
 
         int clientTeam = GetClientTeam(client);
-        MenuSource currentMenu = (clientTeam != 0) ? GetClientMenu(client) : MenuSource_None;
+        MenuSource currentMenu = MenuSource_None;
+        /* Dispatch active menu lookup by client team assignment:
+         *   case 0: Unassigned team -> skip GetClientMenu() native call and treat as None.
+         *   default: Assigned team (Spectator or playing team) -> query active MenuSource. */
+        switch (clientTeam)
+        {
+            case 0:
+            {
+                currentMenu = MenuSource_None;
+            }
+            default:
+            {
+                currentMenu = GetClientMenu(client);
+            }
+        }
         if (clientTeam != 0 &&
             (currentMenu == MenuSource_None || (currentMenu == MenuSource_Normal && player.voluntaryActive)))
         {
