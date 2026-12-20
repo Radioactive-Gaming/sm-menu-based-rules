@@ -1931,8 +1931,6 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
     /* Allocate scratch buffers and construct a fresh SourceMod Panel handle */
     char textBuffer[MAX_RULE_LINE_LENGTH];
-    char safeClientName[MAX_NAME_LENGTH];
-    bool clientNameReady = false;
 
     Panel panel = new Panel();
 
@@ -2010,13 +2008,15 @@ void ShowRulesMenu(int client, bool voluntary = false)
             }
             footerBytes = fixedOptionsBytes + qLen;
 
+            char safeClientName[MAX_NAME_LENGTH];
+            bool clientNameReady = false;
             FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
             LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", footerBytes, styleRemaining, safeClientName);
             remainingBytes = (styleRemaining > footerBytes) ? (styleRemaining - footerBytes) : 0;
         }
 
         /* Append translated rule lines, prompt question, and slot 4/5 Agree/Disagree keys */
-        DrawRuleLinesToPanel(panel, client, hasByteLimit, footerBytes, remainingBytes, textBuffer, sizeof(textBuffer), safeClientName, sizeof(safeClientName), clientNameReady);
+        DrawRuleLinesToPanel(panel, client, hasByteLimit, footerBytes, remainingBytes, textBuffer, sizeof(textBuffer));
 
         /* Skip drawing an empty question line so an extra newline byte cannot erode the Radio menu button budget. */
         if (qLen > 0 && questionBuffer[0] != '\0')
@@ -2051,13 +2051,15 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
         if (hasByteLimit && remainingBytes < 0)
         {
+            char safeClientName[MAX_NAME_LENGTH];
+            bool clientNameReady = false;
             FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
             LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", footerBytes, styleRemaining, safeClientName);
             remainingBytes = 0;
         }
 
         /* Append translated rule lines and slot 4 Close key for informational panels */
-        DrawRuleLinesToPanel(panel, client, hasByteLimit, footerBytes, remainingBytes, textBuffer, sizeof(textBuffer), safeClientName, sizeof(safeClientName), clientNameReady);
+        DrawRuleLinesToPanel(panel, client, hasByteLimit, footerBytes, remainingBytes, textBuffer, sizeof(textBuffer));
 
         panel.CurrentKey = 4;
         panel.DrawItem(closeBuffer);
@@ -2165,13 +2167,13 @@ void SetBoundedPanelTitle(Panel panel, int client, bool hasByteLimit, int initia
  * @param[in,out] remainingBytes    Mutable remaining byte budget inside ShowMenu limit.
  * @param[in,out] textBuffer        Scratch buffer for translated line formatting.
  * @param[in]     textBufferLen     Capacity of textBuffer.
- * @param[in,out] safeClientName    Cached sanitized client name buffer for error logging.
- * @param[in]     safeClientNameLen Capacity of safeClientName.
- * @param[in,out] clientNameReady   State flag indicating whether safeClientName is populated.
  * @return                          None.
  */
-void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footerBytes, int &remainingBytes, char[] textBuffer, int textBufferLen, char[] safeClientName, int safeClientNameLen, bool &clientNameReady)
+void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footerBytes, int &remainingBytes, char[] textBuffer, int textBufferLen)
 {
+    char safeClientName[MAX_NAME_LENGTH];
+    bool clientNameReady = false;
+
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
         if (!g_RuleLineExists[i])
@@ -2330,14 +2332,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                     /* Cache formatted messages per language ID so FormatEx() and
                      * TrimIncompleteUtf8() execute once per distinct active language
-                     * rather than repeating identical work for every connected player. */
+                     * while keeping Pawn VM stack zero-initialization compact (4 KB vs 16 KB). */
                     int langCount = GetLanguageCount();
-                    if (langCount > 64)
+                    if (langCount > 16)
                     {
-                        langCount = 64;
+                        langCount = 16;
                     }
-                    bool langFormatted[64];
-                    char cachedChatMsg[64][250];
+                    bool langFormatted[16];
+                    char cachedChatMsg[16][250];
                     char fallbackChatMsg[250];
                     bool fallbackReady = false;
 
