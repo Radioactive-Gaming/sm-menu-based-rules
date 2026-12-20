@@ -450,11 +450,25 @@ public void OnPluginStart()
 
 /**
  * Called when the map starts. Ensures intermission tracking state is cleared
- * even if the previous map ended abruptly via console changelevel.
+ * even if the previous map ended abruptly via console changelevel, and resets
+ * per-map client spawn/input activity flags so players persisting across map
+ * changes are not prematurely kicked while AFK on the new map's MOTD.
  */
 public void OnMapStart()
 {
     g_PluginState.intermissionCalled = false;
+
+    /* Connected clients do not fire OnClientConnected across map changes;
+     * clear per-session spawn, input, and readiness timestamps for the new map. */
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientConnected(i))
+        {
+            g_Player[i].hasSpawned     = false;
+            g_Player[i].hasActed       = false;
+            g_Player[i].readySinceTime = 0.0;
+        }
+    }
 }
 
 /**
