@@ -1024,6 +1024,7 @@ bool IsClientReadyForMenu(int client)
 /**
  * Determines whether a client has exited initial VGUI/MOTD screens long enough
  * that repeated panel.Send() failures should count toward display-failure kicks.
+ * Active-team players must have spawned at least once; Spectators use a 15s grace window.
  *
  * @param client    Client index.
  * @return          True if the client is alive or has been on a team for at least 15 seconds.
@@ -1035,7 +1036,15 @@ bool ShouldCountDisplayFailure(int client)
         return false;
     }
 
-    return IsPlayerAlive(client) || ((GetEngineTime() - g_Player[client].readySinceTime) >= 15.0);
+    if (IsPlayerAlive(client))
+    {
+        return true;
+    }
+
+    /* For Spectators (team 1) who never spawn, allow a 15-second VGUI/MOTD settle
+     * window; active-team players (team > 1) are only penalized once alive in-game. */
+    return (GetClientTeam(client) == 1) &&
+           ((GetEngineTime() - g_Player[client].readySinceTime) >= 15.0);
 }
 
 /**
