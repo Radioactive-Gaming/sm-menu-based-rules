@@ -1301,11 +1301,9 @@ public Action Command_AdminShowRules(int client, int args)
         g_Player[target].joinRulesEvaluated = true;
         g_Player[target].forceOptions = true;
 
-        /* Treat a residual voluntaryActive state as unobstructed so the admin prompt
-         * replaces it immediately instead of waiting on a retry timer. */
-        MenuSource activeMenu = GetClientMenu(target);
-        if (GetClientTeam(target) != 0 &&
-            (activeMenu == MenuSource_None || (activeMenu == MenuSource_Normal && g_Player[target].voluntaryActive)))
+        /* Any active voluntary (!rules) panel owned by this plugin was already
+         * closed above, so only check whether the target's menu slot is unobstructed. */
+        if (GetClientTeam(target) != 0 && GetClientMenu(target) == MenuSource_None)
         {
             /* Arm the retry timer before ShowRulesMenu() so that if panel.Send()
              * fails synchronously, the existing repeating timer tracks remaining
