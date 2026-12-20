@@ -3157,7 +3157,6 @@ public Action Timer_KickPlayer(Handle timer, int userid)
          * translation phrases never send invalid UTF-8 in SVC_Disconnect. */
         if (reasonLen > 0)
         {
-            reasonLen = TrimIncompleteUtf8(kickReason, 0, reasonLen);
             reasonLen = g_Sanitizer.TrimIncompleteUtf8(kickReason, 0, reasonLen);
             g_Sanitizer.SanitizePanelText(kickReason, reasonLen);
         }
