@@ -1481,10 +1481,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 {
                     int team = GetClientTeam(param1);
 
-                    /* Defer timeout kicks and re-queue if the client has not yet sent any
-                     * control input (covering both AFK Spectators and auto-assigned active-team
-                     * players), or if an active-team player has never spawned alive yet. */
-                    if ((team >= 1 && !g_Player[param1].hasActed) ||
+                    /* Defer timeout kicks and re-queue if the client is currently in an
+                     * unready team/class VGUI screen, has not yet sent any control input
+                     * (covering both AFK Spectators and auto-assigned active-team players),
+                     * or if an active-team player has never spawned alive yet. */
+                    if (!IsClientReadyForMenu(param1) ||
+                        (team >= 1 && !g_Player[param1].hasActed) ||
                         (team > 1 && !g_Player[param1].hasSpawned && !IsPlayerAlive(param1)))
                     {
                         g_Player[param1].StartRetryTimer(false);
