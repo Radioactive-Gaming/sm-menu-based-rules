@@ -90,6 +90,7 @@ enum struct Player
     bool panelHasOptions;    /**< True if the active mandatory panel rendered Agree/Disagree options. */
     bool forceOptions;       /**< True when an admin forced the rules prompt to require Agree/Disagree options. */
     bool kickPending;        /**< True once a delayed kick timer has been queued for the slot. */
+    bool kickFromFailure;    /**< True when the pending kick was triggered by exhausting display attempts. */
     bool fastRetry;          /**< True when retryTimer was scheduled with a sub-second fast-reprompt interval. */
     bool deferredGraceTick;  /**< True when an admin-forced prompt was queued while the target was busy, granting one initial non-penalized poll tick. */
     int displayCount;        /**< Number of consecutive menu display retry attempts for the slot. */
@@ -131,6 +132,7 @@ enum struct Player
         /* Close any residual delayed kick timer and clear kickPending when re-arming a prompt. */
         delete this.kickTimer;
         this.kickPending = false;
+        this.kickFromFailure = false;
         this.fastRetry = (interval < 3.0);
 
         if (resetAttempts)
@@ -183,10 +185,11 @@ enum struct Player
      * Prevents duplicate timer allocations and log entries if a kick is
      * already pending for this slot.
      *
-     * @param delay  Delay in seconds before executing Timer_KickPlayer.
-     * @return       None.
+     * @param delay             Delay in seconds before executing Timer_KickPlayer.
+     * @param fromDisplayFail   True if triggered by exhausting display attempts rather than explicit decline/timeout.
+     * @return                  None.
      */
-    void ScheduleKick(float delay = 0.5)
+    void ScheduleKick(float delay = 0.5, bool fromDisplayFail = false)
     {
         if (this.kickPending)
         {
@@ -204,6 +207,7 @@ enum struct Player
              * so handle table entries can never leak across state transitions. */
             delete this.kickTimer;
             this.kickPending = true;
+            this.kickFromFailure = fromDisplayFail;
             this.kickTimer = CreateTimer(delay, Timer_KickPlayer, this.userId, TIMER_FLAG_NO_MAPCHANGE);
         }
     }
@@ -228,11 +232,12 @@ enum struct Player
         if (this.displayCount >= maxAttempts)
         {
             this.ClearRetryTimerRef();
+            bool wasForced = this.forceOptions;
             this.forceOptions = false;
 
             if (kickOnFailure)
             {
-                this.ScheduleKick();
+                this.ScheduleKick(0.5, !wasForced);
             }
         }
         else if (restartTimer)
@@ -616,6 +621,7 @@ public void OnMapStart()
         g_Player[i].panelHasOptions = false;
         g_Player[i].forceOptions = false;
         g_Player[i].kickPending = false;
+        g_Player[i].kickFromFailure = false;
         /* Clear joinRulesEvaluated on map start so OnConfigsExecuted() re-checks
          * agreement expiration and per-map ConVar overrides for returning players. */
         g_Player[i].joinRulesEvaluated = false;
@@ -747,6 +753,7 @@ public void OnMapEnd()
         g_Player[i].panelHasOptions = false;
         g_Player[i].forceOptions = false;
         g_Player[i].kickPending = false;
+        g_Player[i].kickFromFailure = false;
         g_Player[i].joinRulesEvaluated = false;
     }
 }
@@ -937,11 +944,12 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     bool kickOnFailure = g_PluginState.displayFailureKick || g_Player[i].forceOptions;
                     delete g_Player[i].retryTimer;
                     g_Player[i].ClearRetryTimerRef();
+                    bool wasForced = g_Player[i].forceOptions;
                     g_Player[i].forceOptions = false;
 
                     if (kickOnFailure)
                     {
-                        g_Player[i].ScheduleKick();
+                        g_Player[i].ScheduleKick(0.5, !wasForced);
                     }
                 }
             }
@@ -1030,6 +1038,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 g_Player[i].panelHasOptions = false;
                 g_Player[i].forceOptions = false;
                 g_Player[i].kickPending = false;
+                g_Player[i].kickFromFailure = false;
                 g_Player[i].joinRulesEvaluated = false;
 
                 if (wasActive && IsClientInGame(i) && !IsFakeClient(i))
@@ -1079,6 +1088,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     }
                     delete g_Player[i].kickTimer;
                     g_Player[i].kickPending = false;
+                    g_Player[i].kickFromFailure = false;
                     g_Player[i].mandatoryActive = false;
                     /* Preserve voluntaryActive so an open read-only (!rules) panel stays tracked
                      * and can be cleanly dismissed if an admin later forces sm_showrules. */
@@ -1153,6 +1163,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                          * matching the behavior when sm_showrules_showonjoin is toggled off. */
                         delete g_Player[i].kickTimer;
                         g_Player[i].kickPending = false;
+                        g_Player[i].kickFromFailure = false;
                         /* Reset retryTimer metadata (including fastRetry) cleanly via helper. */
                         g_Player[i].ClearRetryTimerRef();
                         g_Player[i].mandatoryActive = false;
@@ -1185,6 +1196,20 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
         /* Update cached toggle controlling whether exhausted display attempts trigger a kick */
         g_PluginState.displayFailureKick = convar.BoolValue;
         LogMessage("[INFO] Display failure kick %s.", g_PluginState.displayFailureKick ? "enabled" : "disabled");
+
+        if (!g_PluginState.displayFailureKick)
+        {
+            /* Cancel any queued kicks that were triggered solely by display-attempt exhaustion */
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (g_Player[i].kickPending && g_Player[i].kickFromFailure)
+                {
+                    delete g_Player[i].kickTimer;
+                    g_Player[i].kickPending = false;
+                    g_Player[i].kickFromFailure = false;
+                }
+            }
+        }
     }
     else if (convar == g_cvShowMenuOptions)
     {
@@ -2425,6 +2450,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 g_Player[param1].ClearRetryTimerRef();
                 delete g_Player[param1].kickTimer;
                 g_Player[param1].kickPending = false;
+                g_Player[param1].kickFromFailure = false;
                 return 0;
             }
             case MenuCancel_Timeout:
@@ -2661,7 +2687,14 @@ public Action Timer_KickPlayer(Handle timer, int userid)
     }
 
     g_Player[client].kickTimer = null;
+    bool wasFromFailure = g_Player[client].kickFromFailure;
     g_Player[client].kickPending = false;
+    g_Player[client].kickFromFailure = false;
+
+    if (wasFromFailure && !g_PluginState.displayFailureKick)
+    {
+        return Plugin_Stop;
+    }
 
     /* Abort any pending delayed kick if map-end intermission started during the 0.5s delay window. */
     if (IsClientInGame(client) && !IsClientInKickQueue(client) && g_PluginState.enabled && !g_PluginState.intermissionCalled)
