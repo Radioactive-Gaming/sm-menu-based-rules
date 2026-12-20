@@ -1110,6 +1110,12 @@ public void OnClientCookiesCached(int client)
                     {
                         cookieTimestamp = parsed;
                     }
+                    else
+                    {
+                        /* Reset future timestamps caused by server clock skew so later
+                         * changes to sm_showrules_expiration 0 cannot revive invalid cookies. */
+                        g_PluginState.cookie.SetInt(client, 0);
+                    }
                 }
             }
             else
