@@ -1693,7 +1693,8 @@ public Action Command_AdminShowRules(int client, int args)
  */
 public Action Command_PlayerShowRules(int client, const char[] command, int argc)
 {
-    if (!g_PluginState.enabled || client <= 0 || client > MaxClients)
+    /* Short-circuit empty chat submissions (argc < 1) before allocating stack buffers or invoking GetCmdArgString(). */
+    if (!g_PluginState.enabled || argc < 1 || client <= 0 || client > MaxClients)
     {
         return Plugin_Continue;
     }
