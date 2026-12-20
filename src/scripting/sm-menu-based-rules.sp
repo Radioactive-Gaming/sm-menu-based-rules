@@ -1058,7 +1058,9 @@ enum struct RulesPanelRenderer
          * a superfluous newline byte to the Radio menu ShowMenu usermessage buffer. */
         if (titleLen > 0 && textBuffer[0] != '\0')
         {
-            panel.SetTitle(textBuffer);
+            /* Pass "%s" explicitly because Panel.SetTitle() is a variadic format native;
+             * literal '%' characters in translation files would otherwise trigger runtime format errors. */
+            panel.SetTitle("%s", textBuffer);
             /* SetTitle() writes titleLen bytes plus a trailing newline (+1 byte) in Radio menus. */
             return titleLen + 1;
         }
@@ -1158,7 +1160,8 @@ enum struct RulesPanelRenderer
                     break;
                 }
 
-                panel.DrawText(textBuffer);
+                /* Pass "%s" explicitly so literal '%' characters in rule translations are never parsed as format specifiers. */
+                panel.DrawText("%s", textBuffer);
                 if (hasByteLimit)
                 {
                     remainingBytes = panel.TextRemaining - footerBytes;
@@ -1282,11 +1285,12 @@ enum struct RulesPanelRenderer
 
             if (qLen > 0 && questionBuffer[0] != '\0')
             {
-                panel.DrawText(questionBuffer);
+                /* Pass "%s" explicitly to prevent format specifier evaluation on translated question strings. */
+                panel.DrawText("%s", questionBuffer);
             }
             panel.CurrentKey = 4;
-            panel.DrawItem(yesBuffer);
-            panel.DrawItem(noBuffer);
+            panel.DrawItem("%s", _, yesBuffer);
+            panel.DrawItem("%s", _, noBuffer);
         }
         else
         {
@@ -1317,7 +1321,7 @@ enum struct RulesPanelRenderer
             this.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, cache, sanitizer, textBuffer, sizeof(textBuffer));
 
             panel.CurrentKey = 4;
-            panel.DrawItem(closeBuffer);
+            panel.DrawItem("%s", _, closeBuffer);
         }
 
         this.DispatchPanel(panel, client, player, state, voluntary, hasOptions);
