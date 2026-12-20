@@ -953,10 +953,13 @@ void ShowRulesMenu(int client, bool voluntary = false)
         panel.DrawItem(close);
     }
 
-    /* Clear mandatoryActive before panel.Send() so any synchronous MenuCancel_Interrupted
-     * callback from a superseded voluntary panel is ignored. */
-    g_Player[client].mandatoryActive = false;
-    g_Player[client].optionsActive = false;
+    /* Set mandatory tracking state prior to panel.Send() when sending a mandatory
+     * prompt so any synchronous MenuCancel_NoDisplay callback inside panel.Send()
+     * is captured accurately instead of being ignored. */
+    g_Player[client].mandatoryActive = showOptions;
+    g_Player[client].optionsActive   = showOptions;
+    g_Player[client].menuShownTime   = GetTime();
+
     bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
     delete panel;
 
@@ -964,17 +967,26 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         if (sent)
         {
-            /* Only enforce mandatory agreement tracking when Agree/Disagree options
-             * are actually enabled; Close-only mode (showmenuoptions 0) is informational. */
-            /* Reset cumulative retry attempts once the panel has successfully rendered
-             * so prior display delays do not carry over into future menu interruptions. */
-            g_Player[client].displayCount    = 0;
-            g_Player[client].mandatoryActive = showOptions;
-            g_Player[client].optionsActive   = showOptions;
-            g_Player[client].menuShownTime = GetTime();
+            /* Only reset cumulative retry attempts if mandatoryActive was not already
+             * cleared by a synchronous MenuCancel_NoDisplay callback during panel.Send(). */
+            if (g_Player[client].mandatoryActive || !showOptions)
+            {
+                g_Player[client].displayCount = 0;
+            }
         }
         else if (!g_PluginState.intermissionCalled)
         {
+            /* Clear mandatoryActive on send failure; if a synchronous MenuCancel_NoDisplay
+             * already handled retry scheduling, avoid double-incrementing displayCount. */
+            bool alreadyHandled = (showOptions && !g_Player[client].mandatoryActive);
+            g_Player[client].mandatoryActive = false;
+            g_Player[client].optionsActive   = false;
+
+            if (alreadyHandled)
+            {
+                return;
+            }
+
             g_Player[client].displayCount++;
 
             if (g_Player[client].displayCount >= g_PluginState.displayAttempts)
