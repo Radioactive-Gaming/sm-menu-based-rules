@@ -50,6 +50,9 @@
 /** @def MAX_RULE_LINE_LENGTH Maximum byte buffer length for a single translated rule line. */
 #define MAX_RULE_LINE_LENGTH  256
 
+/** @def MAX_CACHED_LANGUAGES Maximum number of distinct language IDs cached for disagree broadcasts. */
+#define MAX_CACHED_LANGUAGES  32
+
 /**
  * @def MAX_PANEL_PAYLOAD
  * Safe text budget inside Source engine's ~512-byte ShowMenu usermessage limit,
@@ -440,17 +443,17 @@ bool g_DisagreePublicPhraseExists;
 /**
  * @brief Reusable per-language formatted chat buffer for public disagree announcements.
  *
- * Stored globally to avoid 4 KB Pawn VM stack zero-initialization on every Disagree selection.
+ * Stored globally to avoid 8 KB Pawn VM stack zero-initialization on every Disagree selection.
  *
  * @var g_CachedDisagreeMsg Global per-language message cache.
  */
-char g_CachedDisagreeMsg[16][250];
+char g_CachedDisagreeMsg[MAX_CACHED_LANGUAGES][250];
 
 /**
  * @brief Generation tracking array for g_CachedDisagreeMsg to invalidate entries per broadcast.
  * @var g_CachedDisagreeMsgGen Global per-language cache generation array.
  */
-int g_CachedDisagreeMsgGen[16];
+int g_CachedDisagreeMsgGen[MAX_CACHED_LANGUAGES];
 
 /**
  * @brief Monotonic generation counter incremented for each disagree chat broadcast.
@@ -459,7 +462,7 @@ int g_CachedDisagreeMsgGen[16];
 int g_DisagreeBroadcastGen;
 
 /**
- * @brief Cached number of server languages clamped to the 16-slot disagree cache capacity.
+ * @brief Cached number of server languages clamped to MAX_CACHED_LANGUAGES cache capacity.
  * @var g_CachedLangLimit Global clamped language count.
  */
 int g_CachedLangLimit;
