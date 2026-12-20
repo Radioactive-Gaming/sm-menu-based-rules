@@ -266,14 +266,20 @@ enum struct Player
             this.displayCount = 0;
         }
 
-        if (this.EnsureUserId() > 0)
+        /* Dispatch retry timer creation by UserID validity:
+         *   case 1: Positive UserID cached -> arm repeating retry timer.
+         *   default: Invalid/disconnected slot -> clear forced-option flags. */
+        switch (view_as<int>(this.EnsureUserId() > 0))
         {
-            this.retryTimer = CreateTimer(interval, Timer_CheckForMenu, this.userId, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
-        }
-        else
-        {
-            this.forceOptions = false;
-            this.deferredGraceTick = false;
+            case 1:
+            {
+                this.retryTimer = CreateTimer(interval, Timer_CheckForMenu, this.userId, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+            }
+            default:
+            {
+                this.forceOptions = false;
+                this.deferredGraceTick = false;
+            }
         }
     }
 
