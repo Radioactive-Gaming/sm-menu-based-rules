@@ -1136,30 +1136,6 @@ enum struct DisagreeBroadcaster
 }
 
 /**
- * @brief Per-client rules state and retry timer tracking indexed by client slot (1..MAXPLAYERS).
- * @var g_Player Global per-slot Player state array.
- */
-Player g_Player[MAXPLAYERS + 1];
-
-/**
- * @brief Global cached ConVar settings and runtime plugin state.
- * @var g_PluginState Global PluginState singleton struct.
- */
-PluginState g_PluginState;
-
-/**
- * @brief Global cached translation phrase metadata and per-language broadcast buffers.
- * @var g_TranslationCache Global TranslationCache singleton struct.
- */
-TranslationCache g_TranslationCache;
-
-/**
- * @brief Global stateless UTF-8 and control-character sanitization helper instance.
- * @var g_Sanitizer Global TextSanitizer singleton struct.
- */
-TextSanitizer g_Sanitizer;
-
-/**
  * @brief Global stateless bounded panel rendering helper instance.
  * @var g_PanelRenderer Global RulesPanelRenderer singleton struct.
  */
