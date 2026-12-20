@@ -139,6 +139,29 @@ enum struct Player
         this.kickPending = true;
         CreateTimer(delay, Timer_KickPlayer, this.userId, TIMER_FLAG_NO_MAPCHANGE);
     }
+
+    /**
+     * Checks whether this client holds a valid, unexpired rules agreement
+     * timestamp relative to the provided current time and expiration window.
+     *
+     * @param now                Current Unix timestamp from GetTime().
+     * @param expirationSeconds  Agreement validity duration in seconds (0 = never expires).
+     * @return                   True if the client has a valid agreement, false otherwise.
+     */
+    bool HasValidAgreement(int now, int expirationSeconds)
+    {
+        if (this.agreedTimestamp <= 0 || this.agreedTimestamp > now)
+        {
+            return false;
+        }
+
+        if (expirationSeconds <= 0)
+        {
+            return true;
+        }
+
+        return (now - this.agreedTimestamp) < expirationSeconds;
+    }
 }
 
 enum struct PluginState
@@ -930,10 +953,13 @@ void ShowRulesMenu(int client, bool voluntary = false)
         panel.DrawItem(close);
     }
 
-    /* Clear mandatoryActive before panel.Send() so any synchronous MenuCancel_Interrupted
-     * callback from a superseded voluntary panel is ignored. */
-    g_Player[client].mandatoryActive = false;
-    g_Player[client].optionsActive = false;
+    /* Set mandatory tracking state prior to panel.Send() when sending a mandatory
+     * prompt so any synchronous MenuCancel_NoDisplay callback inside panel.Send()
+     * is captured accurately instead of being ignored. */
+    g_Player[client].mandatoryActive = showOptions;
+    g_Player[client].optionsActive   = showOptions;
+    g_Player[client].menuShownTime   = GetTime();
+
     bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
     delete panel;
 
@@ -941,17 +967,26 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         if (sent)
         {
-            /* Only enforce mandatory agreement tracking when Agree/Disagree options
-             * are actually enabled; Close-only mode (showmenuoptions 0) is informational. */
-            /* Reset cumulative retry attempts once the panel has successfully rendered
-             * so prior display delays do not carry over into future menu interruptions. */
-            g_Player[client].displayCount    = 0;
-            g_Player[client].mandatoryActive = showOptions;
-            g_Player[client].optionsActive   = showOptions;
-            g_Player[client].menuShownTime = GetTime();
+            /* Only reset cumulative retry attempts if mandatoryActive was not already
+             * cleared by a synchronous MenuCancel_NoDisplay callback during panel.Send(). */
+            if (g_Player[client].mandatoryActive || !showOptions)
+            {
+                g_Player[client].displayCount = 0;
+            }
         }
         else if (!g_PluginState.intermissionCalled)
         {
+            /* Clear mandatoryActive on send failure; if a synchronous MenuCancel_NoDisplay
+             * already handled retry scheduling, avoid double-incrementing displayCount. */
+            bool alreadyHandled = (showOptions && !g_Player[client].mandatoryActive);
+            g_Player[client].mandatoryActive = false;
+            g_Player[client].optionsActive   = false;
+
+            if (alreadyHandled)
+            {
+                return;
+            }
+
             g_Player[client].displayCount++;
 
             if (g_Player[client].displayCount >= g_PluginState.displayAttempts)
@@ -969,6 +1004,13 @@ void ShowRulesMenu(int client, bool voluntary = false)
             {
                 g_Player[client].StartRetryTimer(false);
             }
+        }
+        else
+        {
+            /* Clear mandatory and admin-forced flags if send failed during intermission. */
+            g_Player[client].mandatoryActive = false;
+            g_Player[client].optionsActive   = false;
+            g_Player[client].adminForced     = false;
         }
     }
 }
@@ -1096,6 +1138,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 {
                     g_Player[param1].StartRetryTimer(false);
                 }
+                else
+                {
+                    g_Player[param1].adminForced = false;
+                }
             }
             case MenuCancel_Exit, MenuCancel_ExitBack:
             {
@@ -1104,6 +1150,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 if (!g_PluginState.intermissionCalled)
                 {
                     g_Player[param1].StartRetryTimer(false);
+                }
+                else
+                {
+                    g_Player[param1].adminForced = false;
                 }
             }
             case MenuCancel_NoDisplay:
@@ -1137,6 +1187,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         g_Player[param1].StartRetryTimer(false);
                     }
                 }
+                else
+                {
+                    g_Player[param1].adminForced = false;
+                }
             }
         }
     }
@@ -1165,6 +1219,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     if (!g_PluginState.enabled || g_PluginState.intermissionCalled)
     {
         g_Player[client].ClearRetryTimerRef();
+        g_Player[client].adminForced = false;
         return Plugin_Stop;
     }
 
@@ -1173,6 +1228,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     if (!g_PluginState.showOnJoin && !g_Player[client].adminForced)
     {
         g_Player[client].ClearRetryTimerRef();
+        g_Player[client].adminForced = false;
         return Plugin_Stop;
     }
 
@@ -1182,6 +1238,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
     {
         g_Player[client].ClearRetryTimerRef();
+        g_Player[client].adminForced = false;
         return Plugin_Stop;
     }
 
@@ -1213,9 +1270,10 @@ public Action Timer_KickPlayer(Handle timer, int userid)
     {
         g_Player[client].kickPending = false;
 
-        /* Do not kick if the plugin was disabled or map intermission began
+        /* Do not kick if the plugin was disabled, map intermission began,
+         * Agree/Disagree enforcement was turned off, or the prompt was admin-forced
          * during the 0.5-second kick delay window. */
-        if (!g_PluginState.enabled || g_PluginState.intermissionCalled || g_Player[client].adminForced)
+        if (!g_PluginState.enabled || g_PluginState.intermissionCalled || !g_PluginState.showMenuOptions || g_Player[client].adminForced)
         {
             return Plugin_Stop;
         }
@@ -1223,6 +1281,13 @@ public Action Timer_KickPlayer(Handle timer, int userid)
         /* Abort kick if automatic join enforcement was disabled live while the
          * 0.5-second kick delay timer was pending. */
         if (!g_PluginState.showOnJoin)
+        {
+            return Plugin_Stop;
+        }
+
+        /* Abort kick if the client already holds a valid, unexpired agreement
+         * (guards against timeout/selection race conditions during the kick delay). */
+        if (g_Player[client].HasValidAgreement(GetTime(), g_PluginState.expiration))
         {
             return Plugin_Stop;
         }
