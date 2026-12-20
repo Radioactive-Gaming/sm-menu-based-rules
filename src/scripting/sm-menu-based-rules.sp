@@ -355,12 +355,14 @@ public void OnPluginStart()
     AddCommandListener(Command_PlayerShowRules, "say");
     AddCommandListener(Command_PlayerShowRules, "say_team");
 
-    /* Hook TF2 round/game state events */
-    HookEvent("teamplay_round_start", Event_RoundStart, EventHookMode_PostNoCopy);
-    HookEvent("teamplay_round_win", Event_RoundWin, EventHookMode_PostNoCopy);
-    HookEvent("teamplay_game_over", Event_GameOver, EventHookMode_PostNoCopy);
-    HookEvent("tf_game_over", Event_GameOver, EventHookMode_PostNoCopy);
-    HookEvent("server_changelevel", Event_GameOver, EventHookMode_PostNoCopy);
+    /* Hook round/game state events (non-required so non-TF2 games load cleanly) */
+    HookEvent("teamplay_round_start",     Event_RoundStart, EventHookMode_PostNoCopy, false);
+    HookEvent("teamplay_restart_round",   Event_RoundStart, EventHookMode_PostNoCopy, false);
+    HookEvent("teamplay_round_win",       Event_RoundWin,   EventHookMode_PostNoCopy, false);
+    HookEvent("teamplay_round_stalemate", Event_RoundWin,   EventHookMode_PostNoCopy, false);
+    HookEvent("teamplay_game_over",       Event_GameOver,   EventHookMode_PostNoCopy, false);
+    HookEvent("tf_game_over",             Event_GameOver,   EventHookMode_PostNoCopy, false);
+    HookEvent("server_changelevel",       Event_GameOver,   EventHookMode_PostNoCopy, false);
 
     /* Load translation files */
     LoadTranslations("common.phrases");
@@ -490,6 +492,11 @@ public void OnClientCookiesCached(int client)
     if (cookieTimestamp > g_Player[client].agreedTimestamp && cookieTimestamp <= GetTime())
     {
         g_Player[client].agreedTimestamp = cookieTimestamp;
+    }
+    else if (g_Player[client].agreedTimestamp > cookieTimestamp)
+    {
+        /* Persist an in-memory agreement that occurred before ClientPrefs finished caching. */
+        g_PluginState.cookie.SetInt(client, g_Player[client].agreedTimestamp);
     }
 
     if (g_Player[client].adminChecked)
