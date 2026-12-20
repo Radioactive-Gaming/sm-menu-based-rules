@@ -3418,15 +3418,21 @@ enum struct RulesCommandHandler
         }
 
         char resolvedTarget[MAX_TARGET_LENGTH];
-        if (tnIsMl)
+        /* Dispatch target label sanitization based on ProcessTargetString's ML flag:
+         *   case 1: targetName is a multi-lingual translation phrase -> translate for invoking client first.
+         *   default: targetName is a literal player/group name -> sanitize directly. */
+        switch (view_as<int>(tnIsMl))
         {
-            char rawTarget[MAX_TARGET_LENGTH];
-            FormatEx(rawTarget, sizeof(rawTarget), "%T", targetName, client);
-            sanitizer.SanitizeClientName(rawTarget, resolvedTarget, sizeof(resolvedTarget));
-        }
-        else
-        {
-            sanitizer.SanitizeClientName(targetName, resolvedTarget, sizeof(resolvedTarget));
+            case 1:
+            {
+                char rawTarget[MAX_TARGET_LENGTH];
+                FormatEx(rawTarget, sizeof(rawTarget), "%T", targetName, client);
+                sanitizer.SanitizeClientName(rawTarget, resolvedTarget, sizeof(resolvedTarget));
+            }
+            default:
+            {
+                sanitizer.SanitizeClientName(targetName, resolvedTarget, sizeof(resolvedTarget));
+            }
         }
 
         if (cache.cmdSuccessPhraseExists)
