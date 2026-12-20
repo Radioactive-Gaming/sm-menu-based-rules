@@ -429,6 +429,7 @@ enum struct TranslationCache
     bool logKickPhraseExists;                              /**< Cached availability flag for "Log kick message". */
     bool cmdSuccessPhraseExists;                           /**< Cached availability flag for "Client Command Success". */
     bool disagreePublicPhraseExists;                       /**< Cached availability flag for "Player disagreed public". */
+    bool agreePhraseExists;                                /**< Cached availability flag for "Player agrees to rules". */
     CachedLangMsg langCache[MAX_CACHED_LANGUAGES];         /**< Reusable per-language formatted chat buffers and generation stamps. */
     int disagreeBroadcastGen;                              /**< Monotonic generation counter incremented on each disagree broadcast. */
     int cachedLangLimit;                                   /**< Cached number of server languages clamped to MAX_CACHED_LANGUAGES. */
@@ -465,6 +466,8 @@ enum struct TranslationCache
         this.logKickPhraseExists = TranslationPhraseExists("Log kick message");
         this.cmdSuccessPhraseExists = TranslationPhraseExists("Client Command Success");
         this.disagreePublicPhraseExists = TranslationPhraseExists("Player disagreed public");
+        /* Cache optional agree chat confirmation phrase so missing phrases never trigger translation errors or empty SayText2 packets. */
+        this.agreePhraseExists = TranslationPhraseExists("Player agrees to rules");
 
         this.cachedLangLimit = GetLanguageCount();
         if (this.cachedLangLimit > MAX_CACHED_LANGUAGES)
@@ -1192,13 +1195,13 @@ public Plugin myinfo =
 public void OnPluginStart()
 {
     /* Explicitly update the version string so live plugin reloads never retain a stale version ConVar. */
-    ConVar cvVersion = CreateConVar(
+    /* Chain SetString() directly without retaining an unused local ConVar handle variable. */
+    CreateConVar(
         "sm_showrules_version",
         PLUGIN_VERSION,
         "Menu Rules Version",
         FCVAR_SPONLY | FCVAR_REPLICATED | FCVAR_NOTIFY | FCVAR_DONTRECORD
-    );
-    cvVersion.SetString(PLUGIN_VERSION);
+    ).SetString(PLUGIN_VERSION);
 
     g_PluginState.cvEnabled = CreateConVar(
         "sm_showrules_enabled",
@@ -2824,7 +2827,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     }
                 }
 
-                if (hadOptions && IsClientInGame(param1))
+                /* Only format and dispatch the SayText2 confirmation when the translation phrase exists. */
+                if (hadOptions && g_TranslationCache.agreePhraseExists && IsClientInGame(param1))
                 {
                     char agreeMsg[250];
                     int msgLen = FormatEx(agreeMsg, sizeof(agreeMsg), "[SM] %T", "Player agrees to rules", param1);
