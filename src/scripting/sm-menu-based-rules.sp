@@ -1226,9 +1226,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     g_Player[i].joinRulesEvaluated = false;
 
                     /* Loop guard above already verified !IsFakeClient(i). */
-                /* Dismiss both mandatory and voluntary panels when disabling so an open
-                 * voluntary (!rules) panel cannot be mistaken for a competing menu on re-enable. */
-                if ((wasActive || wasVoluntaryActive) && IsClientInGame(i))
+                    if (wasActive && IsClientInGame(i))
                     {
                         g_Player[i].activePanelGen++;
                         CancelRulesPanelIfOpen(i);
@@ -1540,30 +1538,16 @@ public Action Command_AdminShowRules(int client, int args)
          * closed above, so only check whether the target's menu slot is unobstructed. */
         if (GetClientTeam(target) != 0 && GetClientMenu(target) == MenuSource_None)
         {
-            /* Arm the retry timer before ShowRulesMenu() so that if panel.Send()
-             * fails synchronously, the existing repeating timer tracks remaining
-             * attempts without allocating a replacement timer handle. Snapshot the
-             * handle because ClearRetryTimerRef() nulls retryTimer on attempt 1 failure. */
-            g_Player[target].StartRetryTimer(true);
-            Handle preArmTimer = g_Player[target].retryTimer;
-            ShowRulesMenu(target, false);
+            /* Clear any prior retry or pending kick state before immediate dispatch;
+             * if ShowRulesMenu() fails synchronously, HandleDisplayAttemptFailed()
+             * allocates retryTimer only when remaining attempts allow a retry. */
+            delete g_Player[target].retryTimer;
+            g_Player[target].ClearRetryTimerRef();
+            delete g_Player[target].kickTimer;
+            g_Player[target].kickPending = false;
+            g_Player[target].kickFromFailure = false;
 
-            /* If ShowRulesMenu() succeeded synchronously, mandatoryActive is now true.
-             * Stop and clear retryTimer immediately so the 3-second polling timer does
-             * not mistake our own active rules panel for a competing menu and kick the player. */
-            if (g_Player[target].mandatoryActive)
-            {
-                delete g_Player[target].retryTimer;
-                g_Player[target].ClearRetryTimerRef();
-            }
-            /* If ShowRulesMenu() failed synchronously, HandleDisplayAttemptFailed()
-             * either nulled retryTimer (when displayAttempts == 1) or replaced it
-             * with a new timer handle (when displayAttempts > 1). Close preArmTimer
-             * whenever retryTimer no longer points to it so no Handle ever leaks. */
-            else if (preArmTimer != null && g_Player[target].retryTimer != preArmTimer)
-            {
-                delete preArmTimer;
-            }
+            ShowRulesMenu(target, false);
 
             /* If panel.Send() failed synchronously and sm_showrules_displayattempts is 1,
              * HandleDisplayAttemptFailed() already queued a kick; skip audit success
