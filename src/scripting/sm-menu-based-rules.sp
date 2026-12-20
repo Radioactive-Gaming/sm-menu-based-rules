@@ -1123,6 +1123,15 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_NoDisplay:
             {
+                /* Re-queue without incrementing displayCount if the client has not
+                 * selected a team yet (team 0), matching Timer_CheckForMenu behavior. */
+                if (!g_PluginState.intermissionCalled &&
+                    (!IsClientInGame(param1) || GetClientTeam(param1) == 0))
+                {
+                    g_Player[param1].StartRetryTimer(false);
+                    return 0;
+                }
+
                 if (!g_PluginState.intermissionCalled)
                 {
                     g_Player[param1].displayCount++;
