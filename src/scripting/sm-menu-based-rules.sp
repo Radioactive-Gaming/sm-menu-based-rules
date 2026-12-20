@@ -1543,10 +1543,10 @@ void EvaluateClientJoinRules(int client)
         return;
     }
 
-    /* Do not overwrite an active, queued, or pending-kick admin-forced prompt if
-     * ClientPrefs cookies finish loading after the admin issued the command. */
-    if (g_Player[client].adminForced &&
-        (g_Player[client].mandatoryActive || g_Player[client].retryTimer != null || g_Player[client].kickPending))
+    /* Never overwrite an admin-forced sm_showrules session with an automatic join
+     * enforcement prompt if ClientPrefs cookies or admin checks finish loading late,
+     * regardless of whether showmenuoptions is 0 (Close-only) or 1 (Agree/Disagree). */
+    if (g_Player[client].adminForced)
     {
         return;
     }
