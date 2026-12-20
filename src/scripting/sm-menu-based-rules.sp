@@ -139,6 +139,29 @@ enum struct Player
         this.kickPending = true;
         CreateTimer(delay, Timer_KickPlayer, this.userId, TIMER_FLAG_NO_MAPCHANGE);
     }
+
+    /**
+     * Checks whether this client holds a valid, unexpired rules agreement
+     * timestamp relative to the provided current time and expiration window.
+     *
+     * @param now                Current Unix timestamp from GetTime().
+     * @param expirationSeconds  Agreement validity duration in seconds (0 = never expires).
+     * @return                   True if the client has a valid agreement, false otherwise.
+     */
+    bool HasValidAgreement(int now, int expirationSeconds)
+    {
+        if (this.agreedTimestamp <= 0 || this.agreedTimestamp > now)
+        {
+            return false;
+        }
+
+        if (expirationSeconds <= 0)
+        {
+            return true;
+        }
+
+        return (now - this.agreedTimestamp) < expirationSeconds;
+    }
 }
 
 enum struct PluginState
@@ -1213,9 +1236,10 @@ public Action Timer_KickPlayer(Handle timer, int userid)
     {
         g_Player[client].kickPending = false;
 
-        /* Do not kick if the plugin was disabled or map intermission began
+        /* Do not kick if the plugin was disabled, map intermission began,
+         * Agree/Disagree enforcement was turned off, or the prompt was admin-forced
          * during the 0.5-second kick delay window. */
-        if (!g_PluginState.enabled || g_PluginState.intermissionCalled || g_Player[client].adminForced)
+        if (!g_PluginState.enabled || g_PluginState.intermissionCalled || !g_PluginState.showMenuOptions || g_Player[client].adminForced)
         {
             return Plugin_Stop;
         }
@@ -1223,6 +1247,13 @@ public Action Timer_KickPlayer(Handle timer, int userid)
         /* Abort kick if automatic join enforcement was disabled live while the
          * 0.5-second kick delay timer was pending. */
         if (!g_PluginState.showOnJoin)
+        {
+            return Plugin_Stop;
+        }
+
+        /* Abort kick if the client already holds a valid, unexpired agreement
+         * (guards against timeout/selection race conditions during the kick delay). */
+        if (g_Player[client].HasValidAgreement(GetTime(), g_PluginState.expiration))
         {
             return Plugin_Stop;
         }
