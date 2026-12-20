@@ -299,50 +299,92 @@ enum struct PluginState
  * ConVars
  * ============================================================================ */
 
-/** ConVar handle controlling whether the plugin is enabled (`sm_showrules_enabled`). */
+/**
+ * @brief ConVar handle controlling whether the plugin is enabled (`sm_showrules_enabled`).
+ * @var g_cvEnabled Global ConVar handle.
+ */
 ConVar g_cvEnabled;
 
-/** ConVar handle controlling seconds before the rules menu times out (`sm_showrules_menutime`). */
+/**
+ * @brief ConVar handle controlling seconds before the rules menu times out (`sm_showrules_menutime`).
+ * @var g_cvMenuTime Global ConVar handle.
+ */
 ConVar g_cvMenuTime;
 
-/** ConVar handle controlling automatic rules display on client join (`sm_showrules_showonjoin`). */
+/**
+ * @brief ConVar handle controlling automatic rules display on client join (`sm_showrules_showonjoin`).
+ * @var g_cvShowOnJoin Global ConVar handle.
+ */
 ConVar g_cvShowOnJoin;
 
-/** ConVar handle controlling automatic rules display to admins on join (`sm_showrules_showtoadmins`). */
+/**
+ * @brief ConVar handle controlling automatic rules display to admins on join (`sm_showrules_showtoadmins`).
+ * @var g_cvShowToAdmins Global ConVar handle.
+ */
 ConVar g_cvShowToAdmins;
 
-/** ConVar handle controlling maximum retry attempts to display the rules menu (`sm_showrules_displayattempts`). */
+/**
+ * @brief ConVar handle controlling maximum retry attempts to display the rules menu (`sm_showrules_displayattempts`).
+ * @var g_cvDisplayAttempts Global ConVar handle.
+ */
 ConVar g_cvDisplayAttempts;
 
-/** ConVar handle controlling whether clients are kicked after exhausting display attempts (`sm_showrules_displayfailurekick`). */
+/**
+ * @brief ConVar handle controlling whether clients are kicked after exhausting display attempts (`sm_showrules_displayfailurekick`).
+ * @var g_cvDisplayFailureKick Global ConVar handle.
+ */
 ConVar g_cvDisplayFailureKick;
 
-/** ConVar handle controlling Agree/Disagree buttons vs. a single Close button (`sm_showrules_showmenuoptions`). */
+/**
+ * @brief ConVar handle controlling Agree/Disagree buttons vs. a single Close button (`sm_showrules_showmenuoptions`).
+ * @var g_cvShowMenuOptions Global ConVar handle.
+ */
 ConVar g_cvShowMenuOptions;
 
-/** ConVar handle controlling hours before a prior rules agreement expires (`sm_showrules_expiration`). */
+/**
+ * @brief ConVar handle controlling hours before a prior rules agreement expires (`sm_showrules_expiration`).
+ * @var g_cvExpiration Global ConVar handle.
+ */
 ConVar g_cvExpiration;
 
 /* ============================================================================
  * Globals
  * ============================================================================ */
 
-/** Per-client rules state and retry timer tracking indexed by client slot (1..MAXPLAYERS). */
+/**
+ * @brief Per-client rules state and retry timer tracking indexed by client slot (1..MAXPLAYERS).
+ * @var g_Player Global per-slot Player state array.
+ */
 Player g_Player[MAXPLAYERS + 1];
 
-/** Global cached ConVar settings and runtime plugin state. */
+/**
+ * @brief Global cached ConVar settings and runtime plugin state.
+ * @var g_PluginState Global PluginState singleton struct.
+ */
 PluginState g_PluginState;
 
-/** Cached availability flags for "Rule Line 1" through "Rule Line 10" translation phrases. */
+/**
+ * @brief Cached availability flags for "Rule Line 1" through "Rule Line 10" translation phrases.
+ * @var g_RuleLineExists Global phrase presence cache array.
+ */
 bool g_RuleLineExists[MAX_RULE_LINES + 1];
 
-/** Pre-formatted translation phrase keys ("Rule Line 1" .. "Rule Line 10") to avoid runtime FormatEx calls. */
+/**
+ * @brief Pre-formatted translation phrase keys ("Rule Line 1" .. "Rule Line 10") to avoid runtime FormatEx calls.
+ * @var g_RuleLinePhrase Global pre-formatted phrase key table.
+ */
 char g_RuleLinePhrase[MAX_RULE_LINES + 1][16];
 
-/** Cached availability flag for the "Log kick message" translation phrase. */
+/**
+ * @brief Cached availability flag for the "Log kick message" translation phrase.
+ * @var g_LogKickPhraseExists Global phrase presence flag.
+ */
 bool g_LogKickPhraseExists;
 
-/** Cached availability flag for the "Client Command Success" translation phrase. */
+/**
+ * @brief Cached availability flag for the "Client Command Success" translation phrase.
+ * @var g_CmdSuccessPhraseExists Global phrase presence flag.
+ */
 bool g_CmdSuccessPhraseExists;
 
 /* ============================================================================
