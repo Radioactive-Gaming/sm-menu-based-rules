@@ -2001,7 +2001,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             PrintToChat(param1, "[SM] %T", "Player agrees to rules", param1);
             return 0;
         }
-        else if (param2 == 5)
+        /* Require hadOptions so manually sending `menuselect 5` on a Close-only panel cannot trigger a Disagree kick. */
+        else if (hadOptions && param2 == 5)
         {
             g_Player[param1].forceOptions = false;
             delete g_Player[param1].retryTimer;
