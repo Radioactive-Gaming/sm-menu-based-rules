@@ -3323,10 +3323,22 @@ enum struct RulesController
             /* Cache the client's UserID if not yet populated during connection */
             players[i].EnsureUserId();
 
-            /* Fall back immediately when cookie registration failed so late-loaded clients are still evaluated. */
-            if (!players[i].cookiesCached && (state.cookie == null || AreClientCookiesCached(i)))
+            /* Dispatch ClientPrefs cookie readiness by cached state to mirror OnClientAdminChecked():
+             *   case 0: Cookies not yet cached -> fall back immediately if registration failed or cache just completed.
+             *   default: Cookies already cached -> proceed directly to admin verification dispatch below. */
+            switch (view_as<int>(players[i].cookiesCached))
             {
-                this.OnClientCookiesReady(i, players[i], state);
+                case 0:
+                {
+                    /* Fall back immediately when cookie registration failed so late-loaded clients are still evaluated. */
+                    if (state.cookie == null || AreClientCookiesCached(i))
+                    {
+                        this.OnClientCookiesReady(i, players[i], state);
+                    }
+                }
+                default:
+                {
+                }
             }
 
             /* Dispatch late-load join evaluation by admin verification state
