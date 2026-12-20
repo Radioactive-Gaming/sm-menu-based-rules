@@ -2683,7 +2683,9 @@ public Action Timer_KickPlayer(Handle timer, int userid)
          * ~255-byte SVC_Disconnect message limit before disconnecting the client. */
         char kickReason[250];
         int reasonLen = FormatEx(kickReason, sizeof(kickReason), "%T", "Player disagrees to rules", client);
-        if (reasonLen >= sizeof(kickReason) - 1)
+        /* Check within 4 bytes of buffer capacity because FormatEx can stop 1-3 bytes
+         * early or leave a partial multi-byte UTF-8 sequence near the boundary. */
+        if (reasonLen >= sizeof(kickReason) - 4)
         {
             TrimIncompleteUtf8(kickReason, 0, reasonLen);
         }
