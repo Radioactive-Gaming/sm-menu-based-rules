@@ -2801,6 +2801,92 @@ enum struct RulesCommandHandler
         LogAction(adminClient, target, "forced rules menu on \"%s<%d><%s>\"", safeTargetName, player.userId, targetAuth);
         return true;
     }
+
+    /**
+     * @brief Executes the `sm_showrules` admin command against resolved targets.
+     *
+     * @param[in]     client     Invoking client index (0 for server console).
+     * @param[in]     args       Number of command arguments.
+     * @param[in,out] players    Global per-slot Player state array.
+     * @param[in]     state      Global PluginState configuration struct.
+     * @param[in]     renderer   Stateless bounded panel renderer helper.
+     * @param[in]     cache      Cached translation phrase metadata.
+     * @param[in]     sanitizer  UTF-8 and client/panel text sanitizer helper.
+     * @return                   Plugin_Handled.
+     */
+    Action HandleAdminCommand(int client, int args, Player[] players, PluginState state, RulesPanelRenderer renderer, TranslationCache cache, TextSanitizer sanitizer)
+    {
+        if (!state.enabled)
+        {
+            ReplyToCommand(client, "[SM] Menu Based Rules is currently disabled.");
+            return Plugin_Handled;
+        }
+
+        if (args < 1)
+        {
+            ReplyToCommand(client, "[SM] Usage: sm_showrules <#userid|name>");
+            return Plugin_Handled;
+        }
+
+        char arg[65];
+        GetCmdArg(1, arg, sizeof(arg));
+
+        char targetName[MAX_TARGET_LENGTH];
+        int targetList[MAXPLAYERS];
+        bool tnIsMl;
+
+        int targetCount = ProcessTargetString(arg, client, targetList, sizeof(targetList), COMMAND_FILTER_CONNECTED | COMMAND_FILTER_NO_BOTS, targetName, sizeof(targetName), tnIsMl);
+        if (targetCount <= 0)
+        {
+            ReplyToTargetError(client, targetCount);
+            return Plugin_Handled;
+        }
+
+        if (state.intermissionCalled)
+        {
+            ReplyToCommand(client, "[SM] Cannot force rules menu during map intermission.");
+            return Plugin_Handled;
+        }
+
+        int successCount = 0;
+        int adminClient = (client > 0 && IsClientInGame(client)) ? client : 0;
+        for (int i = 0; i < targetCount; i++)
+        {
+            int target = targetList[i];
+            if (this.ForceRulesOnTarget(adminClient, target, players[target], state, renderer, cache, sanitizer))
+            {
+                successCount++;
+            }
+        }
+
+        if (successCount == 0)
+        {
+            ReplyToCommand(client, "[SM] No eligible players available to display the rules menu.");
+            return Plugin_Handled;
+        }
+
+        char resolvedTarget[MAX_TARGET_LENGTH];
+        if (tnIsMl)
+        {
+            char rawTarget[MAX_TARGET_LENGTH];
+            FormatEx(rawTarget, sizeof(rawTarget), "%T", targetName, client);
+            sanitizer.SanitizeClientName(rawTarget, resolvedTarget, sizeof(resolvedTarget));
+        }
+        else
+        {
+            sanitizer.SanitizeClientName(targetName, resolvedTarget, sizeof(resolvedTarget));
+        }
+
+        if (cache.cmdSuccessPhraseExists)
+        {
+            ReplyToCommand(client, "[SM] %T %s", "Client Command Success", client, resolvedTarget);
+        }
+        else
+        {
+            ReplyToCommand(client, "[SM] Displayed rules menu to %s.", resolvedTarget);
+        }
+        return Plugin_Handled;
+    }
 }
 
 /* ============================================================================
