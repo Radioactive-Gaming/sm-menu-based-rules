@@ -1958,7 +1958,11 @@ void ShowRulesMenu(int client, bool voluntary = false)
         /* Append translated rule lines, prompt question, and slot 4/5 Agree/Disagree keys */
         DrawRuleLinesToPanel(panel, client, hasByteLimit, footerBytes, remainingBytes, textBuffer, sizeof(textBuffer), safeClientName, sizeof(safeClientName), clientNameReady);
 
-        panel.DrawText(questionBuffer);
+        /* Skip drawing an empty question line so an extra newline byte cannot erode the Radio menu button budget. */
+        if (qLen > 0 && questionBuffer[0] != '\0')
+        {
+            panel.DrawText(questionBuffer);
+        }
         panel.CurrentKey = 4;
         panel.DrawItem(yesBuffer);
         panel.DrawItem(noBuffer);
