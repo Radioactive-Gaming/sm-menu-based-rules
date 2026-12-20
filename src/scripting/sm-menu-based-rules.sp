@@ -2354,6 +2354,36 @@ enum struct RulesPanelRenderer
     }
 
     /**
+     * @brief Reconciles remaining ShowMenu payload bytes after Panel.DrawText().
+     *
+     * Replaces the compound ternary in DrawRuleLines() with a discrete 2-bit
+     * switch dispatch so style-enforced escaping overhead clamps the tracked
+     * byte budget cleanly.
+     *
+     * @param[in] postDrawRemaining  Live Panel.TextRemaining reported after DrawText().
+     * @param[in] expectedRemaining  Tracked remaining bytes minus raw lineCost.
+     * @return                       Tighter valid byte budget between live and expected counts.
+     */
+    int SyncPostDrawRemaining(int postDrawRemaining, int expectedRemaining)
+    {
+        /* Encode valid live report (postDrawRemaining >= 0) and tighter live cap
+         * (postDrawRemaining < expectedRemaining) into a 2-bit state for switch dispatch:
+         *   3 (11b): live report valid and smaller than expected -> clamp to postDrawRemaining
+         *   default: style reported negative/unlimited or >= expected -> keep expectedRemaining */
+        int stateBits = (view_as<int>(postDrawRemaining >= 0) << 1) |
+                        view_as<int>(postDrawRemaining < expectedRemaining);
+        switch (stateBits)
+        {
+            case 3:
+            {
+                return postDrawRemaining;
+            }
+        }
+
+        return expectedRemaining;
+    }
+
+    /**
      * @brief Formats and appends translated rule lines into a Panel within payload limits.
      *
      * @param[in]     panel             Target Panel handle.
@@ -2425,10 +2455,8 @@ enum struct RulesPanelRenderer
                 {
                     /* Re-sync remainingBytes from Panel.TextRemaining after drawing so any
                      * style-specific escaping or overhead is accounted for before the next line. */
-                    int postDrawRemaining = panel.TextRemaining;
-                    remainingBytes = (postDrawRemaining >= 0 && postDrawRemaining < (remainingBytes - lineCost))
-                        ? postDrawRemaining
-                        : (remainingBytes - lineCost);
+                    int expectedRemaining = remainingBytes - lineCost;
+                    remainingBytes = this.SyncPostDrawRemaining(panel.TextRemaining, expectedRemaining);
                 }
             }
         }
