@@ -218,21 +218,17 @@ enum struct Player
 
                 if (bytesConsumed == trimmedLen && parsed > 0)
                 {
-                    /* When expiration is disabled (0 = never expires), accept any positive
-                     * timestamp without invoking GetTime(); otherwise guard against future
-                     * timestamps caused by server clock skew. */
-                    if (expiration <= 0)
+                    /* Dispatch timestamp validation into three mutually exclusive cases:
+                     *   0: Expiration disabled (0 = never expires) -> accept without GetTime().
+                     *   1: Expiration active and timestamp <= current time -> accept valid timestamp.
+                     *   2: Expiration active and timestamp > current time -> normalize clock-skewed future value to 0. */
+                    switch ((expiration <= 0) ? 0 : ((parsed <= GetTime()) ? 1 : 2))
                     {
-                        cookieTimestamp = parsed;
-                    }
-                    else
-                    {
-                        int now = GetTime();
-                        if (parsed <= now)
+                        case 0, 1:
                         {
                             cookieTimestamp = parsed;
                         }
-                        else
+                        default:
                         {
                             cookie.SetInt(this.index, 0);
                         }
