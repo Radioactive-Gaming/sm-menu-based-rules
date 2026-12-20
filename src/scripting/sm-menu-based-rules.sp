@@ -1,9 +1,40 @@
 /**
- * Menu Based Rules
+ *                                      :---.
+ *                                    :---------
+ *                                 :-----:  .------.
+ *                              :-----:---   --:------.
+ *                           :-----:------   -----:------.
+ *                        :-----:---------   --------:------.
+ *                     :-----:------------   -----------:------.
+ *                  :-----:-------.   ----   ----  .:------:------.
+ *               .-----:  :---:       ----   ----       :---  .------.
+ *            .-----:     :---:       ----   ----                .------.
+ *         .-----:        :---:       ----   ----                   .-----:
+ *      .-----:           :---:       ----   ----                      .-----:
+ *   .------              :---------------   ----   :------:              .-----:
+ *  :-----.               :---------------   ----   --------               .:-----
+ *     :-----.            :---::---::::--:   ----   ... ----             :-----.
+ *        :-----.         :---: :---.        ----       ----          :-----.
+ *           :-----.      :---:  ----        ----       ----       :-----.
+ *             .------.   :---:   ----       ----       ----    :-----.
+ *                .------.:---:    ---:      ----    .:----- :-----:
+ *                   .------:-:    .---.     ----.:-------:-----:
+ *                      .------.    :---     ----------:-----:
+ *                         .------.  ---:    -------..----:
+ *                            .------.---    ----..----:
+ *                               .-----------..----:
+ *                                  .-----------:
+ *                                     .-----:
  *
+ * @file        src/scripting/sm-menu-based-rules.sp
+ * @brief       Menu Based Rules SourceMod Plugin
  * Displays a configurable rules menu panel to clients automatically upon
  * joining a server or on demand via chat/admin commands, persisting agreement
  * timestamps via ClientPrefs cookies.
+ *
+ * @version     2.3.2
+ * @copyright   Radioactive Gaming
+ * @license     GPL-3.0-or-later
  */
 
 #pragma semicolon 1
@@ -19,7 +50,7 @@
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
-#define PLUGIN_VERSION       "2.3.1"
+#define PLUGIN_VERSION       "2.3.2"
 
 /* ============================================================================
  * Data Structures
@@ -30,9 +61,11 @@ enum struct Player
     int index;             /**< Client slot index (1 to MaxClients). */
     int userId;            /**< Cached client UserID for fast timer creation without native calls. */
     int agreedTimestamp;   /**< Unix timestamp of the client's last valid rules agreement (0 if none). */
+    int menuShownTime;     /**< Unix timestamp when the active mandatory rules panel was sent. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
+    bool adminForced;      /**< True when the active/queued prompt was triggered manually via sm_showrules. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
     Handle retryTimer;     /**< Active repeating timer handle awaiting an unobstructed menu slot. */
@@ -300,8 +333,10 @@ public void OnPluginStart()
 
     /* Hook TF2 round/game state events */
     HookEvent("teamplay_round_start", Event_RoundStart, EventHookMode_PostNoCopy);
+    HookEvent("teamplay_round_win", Event_RoundWin, EventHookMode_Post);
     HookEvent("teamplay_game_over", Event_GameOver, EventHookMode_PostNoCopy);
     HookEvent("tf_game_over", Event_GameOver, EventHookMode_PostNoCopy);
+    HookEvent("server_changelevel", Event_GameOver, EventHookMode_PostNoCopy);
 
     /* Load translation files */
     LoadTranslations("common.phrases");
@@ -482,6 +517,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 delete g_Player[i].retryTimer;
                 g_Player[i].displayCount = 0;
                 g_Player[i].mandatoryActive = false;
+                g_Player[i].adminForced = false;
             }
         }
     }
@@ -517,6 +553,22 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
 public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 {
     g_PluginState.intermissionCalled = false;
+}
+
+/**
+ * Event callback invoked when a TF2 round is won. Pauses mandatory kicks during
+ * full-round bonus/humiliation time (cleared automatically if another round starts).
+ *
+ * @param event         Handle to the teamplay_round_win event.
+ * @param name          Event name string.
+ * @param dontBroadcast True if the event was not broadcast to clients.
+ */
+public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
+{
+    if (event.GetBool("full_round"))
+    {
+        g_PluginState.intermissionCalled = true;
+    }
 }
 
 /**
@@ -585,6 +637,10 @@ public Action Command_AdminShowRules(int client, int args)
         {
             continue;
         }
+
+        /* Mark this display as admin-forced so menu timeouts or display retries
+         * do not trigger automatic join-enforcement kicks. */
+        g_Player[target].adminForced = true;
 
         if (GetClientMenu(target) == MenuSource_None)
         {
@@ -817,6 +873,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         if (sent)
         {
             g_Player[client].mandatoryActive = true;
+            g_Player[client].menuShownTime = GetTime();
         }
         else if (!g_PluginState.intermissionCalled)
         {
@@ -826,7 +883,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
             {
                 g_Player[client].ClearRetryTimerRef();
 
-                if (g_PluginState.displayFailureKick)
+                /* Do not kick if the queued menu was triggered manually by an admin. */
+                if (g_PluginState.displayFailureKick && !g_Player[client].adminForced)
                 {
                     g_Player[client].ScheduleKick();
                 }
@@ -855,6 +913,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         return 0;
     }
 
+    /* Abort mandatory enforcement if the client gained admin bypass privileges
+     * asynchronously (e.g., SQL Admins) or if showToAdmins was disabled live. */
+    if (!g_PluginState.showToAdmins &&
+        IsClientInGame(param1) &&
+        CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+    {
+        g_Player[param1].mandatoryActive = false;
+        return 0;
+    }
+
     if (!g_Player[param1].mandatoryActive)
     {
         return 0;
@@ -863,6 +931,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     if (action == MenuAction_Select)
     {
         g_Player[param1].mandatoryActive = false;
+        g_Player[param1].adminForced = false;
 
         if (!g_PluginState.showMenuOptions)
         {
@@ -886,6 +955,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         }
         else if (param2 == 5)
         {
+            /* Guard against accidental in-flight slot5 weapon-switch keypresses
+             * occurring within 1 second of the mandatory panel appearing. */
+            if ((GetTime() - g_Player[param1].menuShownTime) < 1)
+            {
+                ShowRulesMenu(param1, false);
+                return 0;
+            }
+
             char rawClientName[MAX_NAME_LENGTH];
             char safeClientName[MAX_NAME_LENGTH];
             GetClientName(param1, rawClientName, sizeof(rawClientName));
@@ -911,7 +988,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             {
                 g_Player[param1].ClearRetryTimerRef();
 
-                if (g_PluginState.displayFailureKick)
+                /* Never kick for display failures on admin-forced sm_showrules prompts. */
+                if (g_PluginState.displayFailureKick && !g_Player[param1].adminForced)
                 {
                     g_Player[param1].ScheduleKick();
                 }
@@ -934,13 +1012,23 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Timeout:
             {
-                if (!g_PluginState.intermissionCalled && g_PluginState.showMenuOptions)
+                /* Do not kick players who let an admin-forced sm_showrules panel time out. */
+                if (!g_PluginState.intermissionCalled && g_PluginState.showMenuOptions && !g_Player[param1].adminForced)
                 {
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
                 }
             }
-            case MenuCancel_Exit, MenuCancel_ExitBack, MenuCancel_NoDisplay, MenuCancel_Interrupted:
+            case MenuCancel_Interrupted:
+            {
+                /* Another server menu/vote (e.g., MapChooser/RTV) superseded the rules panel.
+                 * Re-queue without incrementing displayCount so competing server menus do not kick players. */
+                if (!g_PluginState.intermissionCalled)
+                {
+                    g_Player[param1].StartRetryTimer(false);
+                }
+            }
+            case MenuCancel_Exit, MenuCancel_ExitBack, MenuCancel_NoDisplay:
             {
                 if (!g_PluginState.intermissionCalled)
                 {
@@ -950,7 +1038,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     {
                         g_Player[param1].ClearRetryTimerRef();
 
-                        if (g_PluginState.displayFailureKick)
+                        /* Never kick for display interruptions on admin-forced sm_showrules prompts. */
+                        if (g_PluginState.displayFailureKick && !g_Player[param1].adminForced)
                         {
                             g_Player[param1].ScheduleKick();
                         }
@@ -991,28 +1080,25 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    if (GetClientTeam(client) != 0 && GetClientMenu(client) == MenuSource_None)
-    {
-        g_Player[client].retryTimer = null;
-        ShowRulesMenu(client, false);
-        return Plugin_Stop;
-    }
-
-    g_Player[client].displayCount++;
-
-    if (g_Player[client].displayCount >= g_PluginState.displayAttempts)
+    /* Stop polling and do not kick if the client is an exempt admin (handles
+     * late SQL admin loading or live changes to sm_showrules_showtoadmins). */
+    if (!g_PluginState.showToAdmins &&
+        CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
     {
         g_Player[client].ClearRetryTimerRef();
-
-        if (g_PluginState.displayFailureKick)
-        {
-            g_Player[client].ScheduleKick();
-        }
-
         return Plugin_Stop;
     }
 
-    return Plugin_Continue;
+    /* Wait without incrementing displayCount while the player is still reading the MOTD,
+     * selecting a team (team 0), or interacting with another plugin's menu. */
+    if (GetClientTeam(client) == 0 || GetClientMenu(client) != MenuSource_None)
+    {
+        return Plugin_Continue;
+    }
+
+    g_Player[client].retryTimer = null;
+    ShowRulesMenu(client, false);
+    return Plugin_Stop;
 }
 
 /**
@@ -1030,6 +1116,13 @@ public Action Timer_KickPlayer(Handle timer, int userid)
     if (client > 0)
     {
         g_Player[client].kickPending = false;
+
+        /* Do not kick if the plugin was disabled or map intermission began
+         * during the 0.5-second kick delay window. */
+        if (!g_PluginState.enabled || g_PluginState.intermissionCalled)
+        {
+            return Plugin_Stop;
+        }
 
         if (IsClientInGame(client))
         {
@@ -1079,5 +1172,6 @@ void EvaluateClientJoinRules(int client)
         }
     }
 
+    g_Player[client].adminForced = false;
     g_Player[client].StartRetryTimer();
 }
