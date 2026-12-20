@@ -583,7 +583,19 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     }
     else if (convar == g_cvDisplayAttempts)
     {
+        int previousAttempts = g_PluginState.displayAttempts;
         g_PluginState.displayAttempts = convar.IntValue;
+
+        /* Reset accumulated display retry counters if the maximum attempt threshold
+         * was lowered live so players already in the retry queue are not kicked
+         * immediately on the next attempt. */
+        if (g_PluginState.displayAttempts < previousAttempts)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                g_Player[i].displayCount = 0;
+            }
+        }
     }
     else if (convar == g_cvExpiration)
     {
