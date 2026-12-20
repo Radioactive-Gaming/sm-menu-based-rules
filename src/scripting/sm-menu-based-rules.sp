@@ -1241,6 +1241,10 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
 
     if (client <= 0 || !IsClientInGame(client))
     {
+        if (client > 0 && client <= MaxClients)
+        {
+            g_Player[client].ClearRetryTimerRef();
+        }
         return Plugin_Stop;
     }
 
