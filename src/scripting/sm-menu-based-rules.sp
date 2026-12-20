@@ -1923,10 +1923,27 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                     i += 2;
                     continue;
                 }
-                /* Strip Unicode Variation Selectors (U+FE00-U+FE0F = 0xEF 0xB8 0x80..0x8F)
-                 * without inserting spaces to prevent glyph-stacking abuse. */
-                if (b0 == 0xEF && b1 == 0xB8 && b2 <= 0x8F)
+                /* Strip extended Unicode combining marks (U+1AB0-U+1AFF, U+1DC0-U+1DFF,
+                 * U+20D0-U+20FF, U+FE20-U+FE2F) and Variation Selectors (U+FE00-U+FE0F)
+                 * without inserting spaces to prevent Zalgo/glyph-stacking abuse. */
+                if ((b0 == 0xE1 && ((b1 == 0xAA && b2 >= 0xB0) || (b1 == 0xAB && b2 <= 0xBF) ||
+                                    (b1 == 0xB7 && b2 >= 0x80))) ||
+                    (b0 == 0xE2 && ((b1 == 0x83 && b2 >= 0x90) || (b1 == 0x84 && b2 <= 0x8F))) ||
+                    (b0 == 0xEF && b1 == 0xB8 && (b2 <= 0x8F || (b2 >= 0xA0 && b2 <= 0xAF))))
                 {
+                    i += 2;
+                    continue;
+                }
+
+                /* Reject Unicode BMP noncharacters (U+FDD0-U+FDEF = 0xEF 0xB7 0x90..0xAF,
+                 * U+FFFE-U+FFFF = 0xEF 0xBF 0xBE..0xBF) per Unicode Section 23.7. */
+                if (b0 == 0xEF && ((b1 == 0xB7 && b2 >= 0x90 && b2 <= 0xAF) ||
+                                   (b1 == 0xBF && b2 >= 0xBE)))
+                {
+                    if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                    {
+                        dest[writeIdx++] = ' ';
+                    }
                     i += 2;
                     continue;
                 }
@@ -1961,10 +1978,14 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                 (src[i + 3] & 0xC0) == 0x80)
             {
                 int b1 = src[i + 1] & 0xFF;
+                int b2 = src[i + 2] & 0xFF;
+                int b3 = src[i + 3] & 0xFF;
 
                 /* Enforce RFC 3629 4-byte bounds: reject overlong encodings
-                 * (0xF0 0x80..0x8F) and code points above U+10FFFF (0xF4 0x90..0xBF). */
-                if (!((b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 >= 0x90)))
+                 * (0xF0 0x80..0x8F), code points above U+10FFFF (0xF4 0x90..0xBF),
+                 * and plane-ending Unicode noncharacters (U+nFFFE / U+nFFFF). */
+                bool isNonChar = ((b1 & 0x0F) == 0x0F && b2 == 0xBF && b3 >= 0xBE);
+                if (!((b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 >= 0x90) || isNonChar))
                 {
                     /* Stop cleanly before splitting a 4-byte rune across the output boundary. */
                     if (writeIdx + 4 > maxInput)
