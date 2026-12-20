@@ -372,6 +372,11 @@ public void OnPluginStart()
     AddCommandListener(Command_PlayerShowRules, "say");
     AddCommandListener(Command_PlayerShowRules, "say_team");
 
+    /* Hook server map-change and round-restart commands so intermission state is
+     * latched immediately before level teardown cancels active menus. */
+    AddCommandListener(CommandListener_MapTransition, "changelevel");
+    AddCommandListener(CommandListener_MapTransition, "mp_restartgame");
+
     /* Hook round/game state events via HookEventEx so non-TF2 games load cleanly */
     HookEventEx("teamplay_round_start",     Event_RoundStart, EventHookMode_PostNoCopy);
     HookEventEx("teamplay_restart_round",   Event_RoundStart, EventHookMode_PostNoCopy);
@@ -915,6 +920,23 @@ public void EntityOutput_GameOver(const char[] output, int caller, int activator
 {
     g_PluginState.intermissionCalled = true;
     CancelPendingKicks();
+}
+
+/**
+ * Server command listener for changelevel and mp_restartgame. Latches
+ * intermission state immediately before level teardown or restart freezes
+ * so menu cancellations during transition never trigger player kicks.
+ *
+ * @param client    Client index executing the command (0 for server console).
+ * @param command   Command name ("changelevel" or "mp_restartgame").
+ * @param argc      Number of command arguments.
+ * @return          Plugin_Continue.
+ */
+public Action CommandListener_MapTransition(int client, const char[] command, int argc)
+{
+    g_PluginState.intermissionCalled = true;
+    CancelPendingKicks();
+    return Plugin_Continue;
 }
 
 /**
