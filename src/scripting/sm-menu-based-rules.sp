@@ -1654,15 +1654,31 @@ enum struct TextSanitizer
      */
     int ClassifyThreeByteUtf8(bool isInvisibleFiller, bool isStackingMark, bool isBmpNonChar)
     {
-        if (isInvisibleFiller)
+        /* Encode the three mutually exclusive 3-byte classification flags into a
+         * 3-bit integer so dispatch uses a single jump table rather than sequential if checks:
+         *   bit 2 (4..7): invisible filler / directional control -> return 0
+         *   bit 1 (2..3): stacking combining mark / variation selector -> return 1
+         *   bit 0 (1):    BMP Unicode non-character -> return 2
+         *   0:            valid 3-byte code point -> return 3 */
+        int stateBits = (view_as<int>(isInvisibleFiller) << 2) |
+                        (view_as<int>(isStackingMark) << 1) |
+                        view_as<int>(isBmpNonChar);
+        switch (stateBits)
         {
-            return 0;
+            case 4, 5, 6, 7:
+            {
+                return 0;
+            }
+            case 2, 3:
+            {
+                return 1;
+            }
+            case 1:
+            {
+                return 2;
+            }
         }
-        if (isStackingMark)
-        {
-            return 1;
-        }
-        return isBmpNonChar ? 2 : 3;
+        return 3;
     }
 
     /**
