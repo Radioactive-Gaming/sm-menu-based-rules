@@ -1486,15 +1486,14 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
         return;
     }
 
-    /* Scan src directly up to (maxlen - 1) bytes without allocating or copying
-     * an intermediate stack buffer. Because every processed byte emits at most
-     * 1 byte per input byte consumed, writeIdx never exceeds maxlen - 1. */
+    /* Bound writes directly against (maxlen - 1) rather than bounding input index i
+     * so stripped control bytes do not prematurely truncate valid trailing UTF-8 runes. */
     int maxInput = maxlen - 1;
     int writeIdx = 0;
     int lastNonSpaceEnd = 0;
     bool seenNonSpace = false;
 
-    for (int i = 0; i < maxInput && src[i] != '\0'; i++)
+    for (int i = 0; writeIdx < maxInput && src[i] != '\0'; i++)
     {
         int b0 = src[i] & 0xFF;
 
@@ -1525,7 +1524,7 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
 
         if (b0 >= 0xC2 && b0 <= 0xDF)
         {
-            if ((i + 1) < maxInput && (src[i + 1] & 0xC0) == 0x80)
+            if (src[i + 1] != '\0' && (src[i + 1] & 0xC0) == 0x80)
             {
                 /* Neutralize UTF-8 C1 control characters (U+0080-U+009F = 0xC2 0x80..0x9F,
                  * including U+0085 NEL) and Non-Breaking Space (U+00A0 = 0xC2 0xA0) into
@@ -1539,6 +1538,11 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                     }
                     i += 1;
                     continue;
+                }
+                /* Stop cleanly before splitting a 2-byte rune across the output boundary. */
+                if (writeIdx + 2 > maxInput)
+                {
+                    break;
                 }
                 dest[writeIdx++] = src[i];
                 dest[writeIdx++] = src[i + 1];
@@ -1556,7 +1560,7 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
 
         if (b0 >= 0xE0 && b0 <= 0xEF)
         {
-            if ((i + 2) < maxInput && (src[i + 1] & 0xC0) == 0x80 && (src[i + 2] & 0xC0) == 0x80)
+            if (src[i + 1] != '\0' && src[i + 2] != '\0' && (src[i + 1] & 0xC0) == 0x80 && (src[i + 2] & 0xC0) == 0x80)
             {
                 int b1 = src[i + 1] & 0xFF;
                 int b2 = src[i + 2] & 0xFF;
@@ -1593,6 +1597,11 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                     continue;
                 }
 
+                /* Stop cleanly before splitting a 3-byte rune across the output boundary. */
+                if (writeIdx + 3 > maxInput)
+                {
+                    break;
+                }
                 dest[writeIdx++] = src[i];
                 dest[writeIdx++] = src[i + 1];
                 dest[writeIdx++] = src[i + 2];
@@ -1610,7 +1619,9 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
 
         if (b0 >= 0xF0 && b0 <= 0xF4)
         {
-            if ((i + 3) < maxInput &&
+            if (src[i + 1] != '\0' &&
+                src[i + 2] != '\0' &&
+                src[i + 3] != '\0' &&
                 (src[i + 1] & 0xC0) == 0x80 &&
                 (src[i + 2] & 0xC0) == 0x80 &&
                 (src[i + 3] & 0xC0) == 0x80)
@@ -1621,6 +1632,11 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                  * (0xF0 0x80..0x8F) and code points above U+10FFFF (0xF4 0x90..0xBF). */
                 if (!((b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 >= 0x90)))
                 {
+                    /* Stop cleanly before splitting a 4-byte rune across the output boundary. */
+                    if (writeIdx + 4 > maxInput)
+                    {
+                        break;
+                    }
                     dest[writeIdx++] = src[i];
                     dest[writeIdx++] = src[i + 1];
                     dest[writeIdx++] = src[i + 2];
@@ -1801,14 +1817,16 @@ void ShowRulesMenu(int client, bool voluntary = false)
         char yesBuffer[64];
         char noBuffer[64];
 
+        /* Always run TrimIncompleteUtf8() because FormatEx() can stop 1-3 bytes
+         * before (sizeof - 1) or leave a partial multi-byte sequence at buffer end. */
         int qLen = FormatEx(questionBuffer, sizeof(questionBuffer), "%T", "Agree Question", client);
-        if (qLen >= sizeof(questionBuffer) - 1)
+        if (qLen > 0)
         {
             qLen = TrimIncompleteUtf8(questionBuffer, 0, qLen);
         }
 
         int yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
-        if (yLen >= sizeof(yesBuffer) - 1)
+        if (yLen > 0)
         {
             yLen = TrimIncompleteUtf8(yesBuffer, 0, yLen);
         }
@@ -1821,7 +1839,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         }
 
         int nLen = FormatEx(noBuffer, sizeof(noBuffer), "%T", "No Option", client);
-        if (nLen >= sizeof(noBuffer) - 1)
+        if (nLen > 0)
         {
             nLen = TrimIncompleteUtf8(noBuffer, 0, nLen);
         }
@@ -1873,7 +1891,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         char closeBuffer[64];
         int cLen = FormatEx(closeBuffer, sizeof(closeBuffer), "%T", "Close Option", client);
-        if (cLen >= sizeof(closeBuffer) - 1)
+        if (cLen > 0)
         {
             cLen = TrimIncompleteUtf8(closeBuffer, 0, cLen);
         }
@@ -1958,7 +1976,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
 void SetBoundedPanelTitle(Panel panel, int client, bool hasByteLimit, int initialRemaining, int reservedBytes, char[] textBuffer, int textBufferLen)
 {
     int titleLen = FormatEx(textBuffer, textBufferLen, "%T", "Rules menu title", client);
-    if (titleLen >= textBufferLen - 1)
+    if (titleLen > 0)
     {
         titleLen = TrimIncompleteUtf8(textBuffer, 0, titleLen);
     }
@@ -2016,7 +2034,7 @@ void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footer
         }
 
         int lineLen = FormatEx(textBuffer, textBufferLen, "%T", g_RuleLinePhrase[i], client);
-        if (lineLen >= textBufferLen - 1)
+        if (lineLen > 0)
         {
             lineLen = TrimIncompleteUtf8(textBuffer, 0, lineLen);
         }
