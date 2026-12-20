@@ -1030,7 +1030,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     delete g_Player[i].kickTimer;
                     g_Player[i].kickPending = false;
                     g_Player[i].mandatoryActive = false;
-                    g_Player[i].voluntaryActive = false;
+                    /* Preserve voluntaryActive so an open read-only (!rules) panel stays tracked
+                     * and can be cleanly dismissed if an admin later forces sm_showrules. */
                     g_Player[i].panelHasOptions = false;
                     g_Player[i].joinRulesEvaluated = false;
 
@@ -1105,7 +1106,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                         /* Reset retryTimer metadata (including fastRetry) cleanly via helper. */
                         g_Player[i].ClearRetryTimerRef();
                         g_Player[i].mandatoryActive = false;
-                        g_Player[i].voluntaryActive = false;
+                        /* Preserve voluntaryActive so an open read-only (!rules) panel stays tracked
+                         * and can be cleanly dismissed if an admin later forces sm_showrules. */
                         g_Player[i].panelHasOptions = false;
                         g_Player[i].joinRulesEvaluated = false;
 
