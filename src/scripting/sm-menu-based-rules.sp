@@ -283,6 +283,12 @@ enum struct PluginState
     /**
      * @brief Converts expiration hours to seconds with 32-bit overflow clamping.
      *
+     * @note   SourcePawn 1.12 `int` cells are strictly 32-bit signed integers
+     *         (`INT_MAX = 2,147,483,647`), even on 64-bit `spcomp64` builds.
+     *         Clamping at `596523` (`596523 * 3600 = 2,147,482,800`) prevents
+     *         signed overflow if an admin forces `sm_showrules_expiration` past
+     *         its ConVar upper bound via `sm_cvar`.
+     *
      * @param hours  Expiration window in hours (0 = never expires).
      * @return       None.
      */
@@ -2869,9 +2875,9 @@ public Action Timer_KickPlayer(Handle timer, int userid)
          * ~255-byte SVC_Disconnect message limit before disconnecting the client. */
         char kickReason[250];
         int reasonLen = FormatEx(kickReason, sizeof(kickReason), "%T", "Player disagrees to rules", client);
-        /* Check within 4 bytes of buffer capacity because FormatEx can stop 1-3 bytes
-         * early or leave a partial multi-byte UTF-8 sequence near the boundary. */
-        if (reasonLen >= sizeof(kickReason) - 4)
+        /* Always validate trailing UTF-8 byte boundaries so custom or truncated
+         * translation phrases never send invalid UTF-8 in SVC_Disconnect. */
+        if (reasonLen > 0)
         {
             TrimIncompleteUtf8(kickReason, 0, reasonLen);
         }
