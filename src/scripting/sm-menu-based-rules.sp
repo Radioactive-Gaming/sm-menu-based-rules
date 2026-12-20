@@ -825,23 +825,23 @@ enum struct PluginState
                 continue;
             }
 
+            int agreedTimestamp = players[i].agreedTimestamp;
+            if (now == 0 && agreedTimestamp > 0 && this.expiration > 0)
+            {
+                now = GetTime();
+            }
+
             if (players[i].mandatoryActive || players[i].retryTimer != null)
             {
-                int agreedTimestamp = players[i].agreedTimestamp;
                 if (!players[i].forceOptions &&
                     agreedTimestamp > 0 &&
-                    agreedTimestamp <= now &&
-                    (this.expiration <= 0 || (now - agreedTimestamp) < this.expiration))
+                    (this.expiration <= 0 || (agreedTimestamp <= now && (now - agreedTimestamp) < this.expiration)))
                 {
                     players[i].DismissPrompt(false, true);
                 }
             }
             else
             {
-                if (now == 0 && players[i].agreedTimestamp > 0 && this.expiration > 0)
-                {
-                    now = GetTime();
-                }
                 players[i].joinRulesEvaluated = false;
                 controller.EvaluateJoinRules(i, players[i], this, now);
             }
