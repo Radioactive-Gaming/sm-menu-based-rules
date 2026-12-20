@@ -44,15 +44,27 @@
 #include <sourcemod>
 #include <clientprefs>
 
+/** @def MAX_RULE_LINES Maximum number of translatable rule lines supported per panel. */
 #define MAX_RULE_LINES        10
+
+/** @def MAX_RULE_LINE_LENGTH Maximum byte buffer length for a single translated rule line. */
 #define MAX_RULE_LINE_LENGTH  256
+
 /** Safe text budget inside Source engine's ~512-byte ShowMenu usermessage limit,
  *  leaving extra headroom for SourceMod's internal item numbering and newlines. */
 #define MAX_PANEL_PAYLOAD     448
+
+/** @def PLUGIN_AUTHORS Plugin author list registered in myinfo. */
 #define PLUGIN_AUTHORS       "XARiUS, X8ETr1x, TheOGCaptainUndies"
+
+/** @def PLUGIN_DESCRIPTION Short plugin description registered in myinfo. */
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
+
+/** @def PLUGIN_NAME Display name of the plugin registered in myinfo. */
 #define PLUGIN_NAME          "Menu Based Rules"
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
+
+/** @def PLUGIN_VERSION Semantic version string registered in myinfo and sm_showrules_version. */
 #define PLUGIN_VERSION       "2.3.2"
 
 /* ============================================================================
@@ -281,14 +293,29 @@ enum struct PluginState
  * ConVars
  * ============================================================================ */
 
-ConVar g_cvEnabled;            /**< Whether the plugin is enabled. */
-ConVar g_cvMenuTime;           /**< Seconds before the rules menu times out. */
-ConVar g_cvShowOnJoin;         /**< Whether to show the rules menu automatically on join. */
-ConVar g_cvShowToAdmins;       /**< Whether to show the rules menu on join to admins. */
-ConVar g_cvDisplayAttempts;    /**< Maximum 3-second retry attempts to display the rules menu. */
-ConVar g_cvDisplayFailureKick; /**< Whether to kick clients after exhausting display attempts. */
-ConVar g_cvShowMenuOptions;    /**< Whether to show Agree/Disagree options vs. a single Close option. */
-ConVar g_cvExpiration;         /**< Hours before a prior rules agreement expires. */
+/** ConVar handle controlling whether the plugin is enabled (`sm_showrules_enabled`). */
+ConVar g_cvEnabled;
+
+/** ConVar handle controlling seconds before the rules menu times out (`sm_showrules_menutime`). */
+ConVar g_cvMenuTime;
+
+/** ConVar handle controlling automatic rules display on client join (`sm_showrules_showonjoin`). */
+ConVar g_cvShowOnJoin;
+
+/** ConVar handle controlling automatic rules display to admins on join (`sm_showrules_showtoadmins`). */
+ConVar g_cvShowToAdmins;
+
+/** ConVar handle controlling maximum retry attempts to display the rules menu (`sm_showrules_displayattempts`). */
+ConVar g_cvDisplayAttempts;
+
+/** ConVar handle controlling whether clients are kicked after exhausting display attempts (`sm_showrules_displayfailurekick`). */
+ConVar g_cvDisplayFailureKick;
+
+/** ConVar handle controlling Agree/Disagree buttons vs. a single Close button (`sm_showrules_showmenuoptions`). */
+ConVar g_cvShowMenuOptions;
+
+/** ConVar handle controlling hours before a prior rules agreement expires (`sm_showrules_expiration`). */
+ConVar g_cvExpiration;
 
 /* ============================================================================
  * Globals
@@ -1689,10 +1716,10 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
  * at the buffer boundary while null-terminating truncated multi-byte
  * sequences, returning the resulting byte length without rescanning.
  *
- * @param buffer    Null-terminated UTF-8 string buffer.
- * @param startIdx  Minimum index to inspect.
- * @param endIdx    Index of the null terminator.
- * @return          Resulting byte length of buffer after any truncation.
+ * @param[in,out] buffer    Null-terminated UTF-8 string buffer to validate and trim.
+ * @param[in]     startIdx  Minimum index to inspect.
+ * @param[in]     endIdx    Index of the null terminator.
+ * @return                  Resulting byte length of buffer after any truncation.
  */
 int TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
 {
@@ -1964,14 +1991,14 @@ void ShowRulesMenu(int client, bool voluntary = false)
 /**
  * @brief Formats and applies a UTF-8 safe panel title bounded to preserve footer buttons.
  *
- * @param panel             Target Panel handle.
- * @param client            Target client index for translation formatting.
- * @param hasByteLimit      True if the active menu style enforces a payload byte cap.
- * @param initialRemaining  Initial Panel.TextRemaining capacity before drawing title.
- * @param reservedBytes     Minimum byte budget required for selectable footer options.
- * @param textBuffer        Scratch buffer for translated title formatting.
- * @param textBufferLen     Capacity of textBuffer.
- * @return                  None.
+ * @param[in]     panel             Target Panel handle.
+ * @param[in]     client            Target client index for translation formatting.
+ * @param[in]     hasByteLimit      True if the active menu style enforces a payload byte cap.
+ * @param[in]     initialRemaining  Initial Panel.TextRemaining capacity before drawing title.
+ * @param[in]     reservedBytes     Minimum byte budget required for selectable footer options.
+ * @param[in,out] textBuffer        Scratch buffer for translated title formatting.
+ * @param[in]     textBufferLen     Capacity of textBuffer.
+ * @return                          None.
  */
 void SetBoundedPanelTitle(Panel panel, int client, bool hasByteLimit, int initialRemaining, int reservedBytes, char[] textBuffer, int textBufferLen)
 {
@@ -2002,17 +2029,17 @@ void SetBoundedPanelTitle(Panel panel, int client, bool hasByteLimit, int initia
 /**
  * @brief Formats and appends translated rule lines into a Panel within payload limits.
  *
- * @param panel             Target Panel handle.
- * @param client            Target client index for translation formatting.
- * @param hasByteLimit      True if the active menu style enforces a payload byte cap.
- * @param footerBytes       Exact byte count reserved for post-rule prompt items.
- * @param remainingBytes    Mutable remaining byte budget inside ShowMenu limit.
- * @param textBuffer        Scratch buffer for translated line formatting.
- * @param textBufferLen     Capacity of textBuffer.
- * @param safeClientName    Cached sanitized client name buffer for error logging.
- * @param safeClientNameLen Capacity of safeClientName.
- * @param clientNameReady   State flag indicating whether safeClientName is populated.
- * @return                  None.
+ * @param[in]     panel             Target Panel handle.
+ * @param[in]     client            Target client index for translation formatting.
+ * @param[in]     hasByteLimit      True if the active menu style enforces a payload byte cap.
+ * @param[in]     footerBytes       Exact byte count reserved for post-rule prompt items.
+ * @param[in,out] remainingBytes    Mutable remaining byte budget inside ShowMenu limit.
+ * @param[in,out] textBuffer        Scratch buffer for translated line formatting.
+ * @param[in]     textBufferLen     Capacity of textBuffer.
+ * @param[in,out] safeClientName    Cached sanitized client name buffer for error logging.
+ * @param[in]     safeClientNameLen Capacity of safeClientName.
+ * @param[in,out] clientNameReady   State flag indicating whether safeClientName is populated.
+ * @return                          None.
  */
 void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footerBytes, int &remainingBytes, char[] textBuffer, int textBufferLen, char[] safeClientName, int safeClientNameLen, bool &clientNameReady)
 {
