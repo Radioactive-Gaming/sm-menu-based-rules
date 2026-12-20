@@ -1762,11 +1762,15 @@ enum struct TextSanitizer
                 /* Handle 3-byte UTF-8 sequences (lead byte 0xE0..0xEF). */
                 case 0xE0, 0xE8:
             {
+                /* Verify both trailing bytes are valid UTF-8 continuation bytes (10xxxxxx / 0x80..0xBF). */
                 if (src[i + 1] != '\0' && src[i + 2] != '\0' && (src[i + 1] & 0xC0) == 0x80 && (src[i + 2] & 0xC0) == 0x80)
                 {
                     int b1 = src[i + 1] & 0xFF;
                     int b2 = src[i + 2] & 0xFF;
 
+                    /* Reject RFC 3629 overlong 3-byte sequences (< U+0800: 0xE0 0x80..0x9F)
+                     * and UTF-16 surrogate halves (U+D800..U+DFFF: 0xED 0xA0..0xBF),
+                     * replacing them with a single space. */
                     if ((b0 == 0xE0 && b1 < 0xA0) || (b0 == 0xED && b1 >= 0xA0))
                     {
                         if (seenNonSpace && dest[writeIdx - 1] != ' ')
@@ -1777,6 +1781,16 @@ enum struct TextSanitizer
                         continue;
                     }
 
+                    /* Normalize invisible formatting, directional, and blank filler code points to space:
+                     * - U+115F..U+1160 (0xE1 0x85 0x9F..0xA0): Hangul Choseong/Jungseong Fillers
+                     * - U+180E (0xE1 0xA0 0x8E): Mongolian Vowel Separator
+                     * - U+2000..U+200F (0xE2 0x80 0x80..0x8F): Unicode spaces, ZWSP/ZWNJ/ZWJ, LRM/RLM
+                     * - U+2028..U+202E (0xE2 0x80 0xA8..0xAE): Line/Paragraph Separators & Bidi overrides
+                     * - U+2060..U+2064, U+2066..U+2069 (0xE2 0x81 0xA0..0xA4, 0xA6..0xA9): Word Joiner & Bidi isolates
+                     * - U+2800 (0xE2 0xA0 0x80): Braille Pattern Blank
+                     * - U+3164 (0xE3 0x85 0xA4): Hangul Filler
+                     * - U+FEFF (0xEF 0xBB 0xBF): Byte Order Mark / Zero-Width No-Break Space
+                     * - U+FFA0 (0xEF 0xBE 0xA0), U+FFF9..U+FFFC (0xEF 0xBF 0xB9..0xBC): Halfwidth Filler & Specials */
                     if ((b0 == 0xE1 && ((b1 == 0x85 && (b2 == 0x9F || b2 == 0xA0)) || (b1 == 0xA0 && b2 == 0x8E))) ||
                         (b0 == 0xE2 && ((b1 == 0x80 && (b2 <= 0x8F || (b2 >= 0xA8 && b2 <= 0xAE))) ||
                                         (b1 == 0x81 && ((b2 >= 0xA0 && b2 <= 0xA4) || (b2 >= 0xA6 && b2 <= 0xA9))) ||
@@ -1795,9 +1809,12 @@ enum struct TextSanitizer
                     }
 
                     /* Strip stacking non-Latin combining marks and invisible variation selectors:
-                     * - Thai above/below combining vowels/tones (U+0E31, U+0E34..U+0E3A, U+0E47..U+0E4E)
-                     * - Mongolian free variation selectors (U+180B..U+180D)
-                     * - Combining Diacritical Marks Extended/Supplement/Symbols & Variation Selectors */
+                     * - U+1AB0..U+1AFF (0xE1 0xAA 0xB0..0xE1 0xAB 0xBF): Combining Diacritical Marks Extended
+                     * - U+180B..U+180D (0xE1 0xA0 0x8B..0x8D): Mongolian Free Variation Selectors
+                     * - U+1DC0..U+1DFF (0xE1 0xB7 0x80..0xBF): Combining Diacritical Marks Supplement
+                     * - U+20D0..U+20FF (0xE2 0x83 0x90..0xE2 0x84 0x8F): Combining Diacritical Marks for Symbols
+                     * - U+0E31, U+0E34..U+0E3A, U+0E47..U+0E4E (0xE0 0xB8 0xB1/0xB4..0xBA, 0xE0 0xB9 0x87..0x8E): Thai vowels/tones
+                     * - U+FE00..U+FE0F, U+FE20..U+FE2F (0xEF 0xB8 0x80..0x8F, 0xA0..0xAF): Variation Selectors & Combining Half Marks */
                     if ((b0 == 0xE1 && ((b1 == 0xAA && b2 >= 0xB0) || (b1 == 0xAB && b2 <= 0xBF) ||
                                         (b1 == 0xA0 && b2 >= 0x8B && b2 <= 0x8D) ||
                                         (b1 == 0xB7 && b2 >= 0x80))) ||
@@ -1810,6 +1827,8 @@ enum struct TextSanitizer
                         continue;
                     }
 
+                    /* Replace BMP Unicode non-characters (U+FDD0..U+FDEF: 0xEF 0xB7 0x90..0xAF
+                     * and U+FFFE..U+FFFF: 0xEF 0xBF 0xBE..0xBF) with a single space. */
                     if (b0 == 0xEF && ((b1 == 0xB7 && b2 >= 0x90 && b2 <= 0xAF) ||
                                        (b1 == 0xBF && b2 >= 0xBE)))
                     {
@@ -1833,6 +1852,7 @@ enum struct TextSanitizer
                     i += 2;
                     continue;
                 }
+                /* Malformed/truncated 3-byte UTF-8 sequence; replace orphaned lead byte with space. */
                 if (seenNonSpace && dest[writeIdx - 1] != ' ')
                 {
                     dest[writeIdx++] = ' ';
@@ -1842,6 +1862,7 @@ enum struct TextSanitizer
                 /* Handle 4-byte UTF-8 sequences (lead byte 0xF0..0xF4). */
                 case 0xF0:
             {
+                /* Verify all three trailing bytes are valid UTF-8 continuation bytes (10xxxxxx / 0x80..0xBF). */
                 if (src[i + 1] != '\0' &&
                     src[i + 2] != '\0' &&
                     src[i + 3] != '\0' &&
@@ -1853,10 +1874,15 @@ enum struct TextSanitizer
                     int b2 = src[i + 2] & 0xFF;
                     int b3 = src[i + 3] & 0xFF;
 
+                    /* Detect astral-plane Unicode non-characters ending in 0xFFFE or 0xFFFF
+                     * (U+1FFFE..U+1FFFF through U+10FFFE..U+10FFFF). */
                     bool isNonChar = ((b1 & 0x0F) == 0x0F && b2 == 0xBF && b3 >= 0xBE);
+                    /* Detect Unicode Tag characters (U+E0000..U+E007F: 0xF3 0xA0 0x80..0x81), which render invisibly. */
                     bool isTagChar = (b0 == 0xF3 && b1 == 0xA0 && (b2 == 0x80 || b2 == 0x81));
                     /* Strip Plane-14 Variation Selectors Supplement (U+E0100..U+E01EF: 0xF3 0xA0 0x84..0x87). */
                     bool isVarSelSupp = (b0 == 0xF3 && b1 == 0xA0 && (b2 >= 0x84 && b2 <= 0x87));
+                    /* Accept valid scalar values within U+10000..U+10FFFF (excluding overlong 0xF0 0x80..0x8F
+                     * and out-of-range 0xF4 0x90..0xBF) that are not non-characters, tags, or variation selectors. */
                     if (!((b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 >= 0x90) || isNonChar || isTagChar || isVarSelSupp))
                     {
                         if (writeIdx + 4 > maxInput)
@@ -1873,6 +1899,7 @@ enum struct TextSanitizer
                         continue;
                     }
 
+                    /* Replace rejected 4-byte sequence (overlong, > U+10FFFF, non-char, tag, or variation selector) with space. */
                     if (seenNonSpace && dest[writeIdx - 1] != ' ')
                     {
                         dest[writeIdx++] = ' ';
@@ -1880,6 +1907,7 @@ enum struct TextSanitizer
                     i += 3;
                     continue;
                 }
+                /* Malformed/truncated 4-byte UTF-8 sequence; replace orphaned lead byte with space. */
                 if (seenNonSpace && dest[writeIdx - 1] != ' ')
                 {
                     dest[writeIdx++] = ' ';
