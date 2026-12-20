@@ -333,12 +333,14 @@ public Plugin myinfo =
  */
 public void OnPluginStart()
 {
-    CreateConVar(
+    /* Explicitly update the version string so live plugin reloads never retain a stale version ConVar. */
+    ConVar cvVersion = CreateConVar(
         "sm_showrules_version",
         PLUGIN_VERSION,
         "Menu Rules Version",
         FCVAR_SPONLY | FCVAR_REPLICATED | FCVAR_NOTIFY | FCVAR_DONTRECORD
     );
+    cvVersion.SetString(PLUGIN_VERSION);
 
     g_cvEnabled = CreateConVar(
         "sm_showrules_enabled",
@@ -579,7 +581,7 @@ public void OnConfigsExecuted()
  * @brief Called when a client connects to the server.
  *
  * Resets any residual slot state and caches the client's UserID for
- * zero-overhead timer scheduling.
+ * human players to avoid unnecessary native calls on bot connections.
  *
  * @param client    Client index.
  * @return          None.
@@ -593,7 +595,12 @@ public void OnClientConnected(int client)
 
     g_Player[client].Reset();
     g_Player[client].index = client;
-    g_Player[client].userId = GetClientUserId(client);
+
+    /* Skip GetClientUserId() native calls for bots/Replay/SourceTV slots ignored by this plugin. */
+    if (!IsFakeClient(client))
+    {
+        g_Player[client].userId = GetClientUserId(client);
+    }
 }
 
 /**
@@ -1090,6 +1097,8 @@ public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 
 /**
  * @brief Event callback invoked when a TF2 round ends.
+ *
+ * Marks intermission active so active prompts and pending delayed kicks are suppressed.
  *
  * @param event         Handle to the teamplay_game_over / tf_game_over event.
  * @param name          Event name string.
@@ -2377,7 +2386,8 @@ public Action Timer_KickPlayer(Handle timer, int userid)
     g_Player[client].kickTimer = null;
     g_Player[client].kickPending = false;
 
-    if (IsClientInGame(client) && !IsClientInKickQueue(client) && g_PluginState.enabled)
+    /* Abort any pending delayed kick if map-end intermission started during the 0.5s delay window. */
+    if (IsClientInGame(client) && !IsClientInKickQueue(client) && g_PluginState.enabled && !g_PluginState.intermissionCalled)
     {
         char safeClientName[MAX_NAME_LENGTH];
         bool nameReady = false;
