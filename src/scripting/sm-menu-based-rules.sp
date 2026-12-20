@@ -2115,7 +2115,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
             }
 
-            PrintToChat(param1, "[SM] %T", "Player agrees to rules", param1);
+            if (IsClientInGame(param1))
+            {
+                PrintToChat(param1, "[SM] %T", "Player agrees to rules", param1);
+            }
             return 0;
         }
         /* Require hadOptions so manually sending `menuselect 5` on a Close-only panel cannot trigger a Disagree kick. */
@@ -2255,7 +2258,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                      * mandatory rules prompt without triggering displayFailureKick. */
                     if (g_PluginState.showOnJoin || g_Player[param1].forceOptions)
                     {
-                        g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[param1].forceOptions);
+                        /* Use a 0.5s initial retry when on an active team so transient menu interruptions
+                         * reprompt promptly; Timer_CheckForMenu backs off to 3.0s if still obstructed. */
+                        float retryDelay = (IsClientInGame(param1) && GetClientTeam(param1) != 0) ? 0.5 : 3.0;
+                        g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[param1].forceOptions, true, retryDelay);
                     }
                     else
                     {
