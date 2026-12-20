@@ -2742,22 +2742,22 @@ enum struct RulesController
         int agreedTimestamp = player.agreedTimestamp;
         if (agreedTimestamp > 0)
         {
-            /* When expiration is disabled (0 = never expires), skip GetTime() native calls
-             * because OnClientCookiesCached() already rejected future timestamps on load. */
-            if (state.expiration <= 0)
-            {
-                return;
-            }
+            /* Reuse caller-supplied timestamp when iterating over multiple clients,
+             * skipping GetTime() when expiration is disabled (0 = never expires). */
+            int now = (state.expiration <= 0) ? 0 : ((currentTime > 0) ? currentTime : GetTime());
 
-            /* Reuse caller-supplied timestamp when iterating over multiple clients. */
-            int now = (currentTime > 0) ? currentTime : GetTime();
             /* Dispatch stored agreement timestamp validity:
-             *   0: Future/clock-skewed timestamp -> clear in memory and cookie storage.
-             *   1: Valid unexpired agreement -> exempt player from join prompt.
+             *   0: Expiration disabled (0 = never expires) -> exempt player without GetTime().
+             *   1: Future/clock-skewed timestamp -> clear in memory and cookie storage.
+             *   2: Valid unexpired agreement -> exempt player from join prompt.
              *   default: Expired agreement -> proceed to admin bypass / prompt queuing. */
-            switch ((agreedTimestamp > now) ? 0 : (((now - agreedTimestamp) < state.expiration) ? 1 : 2))
+            switch ((state.expiration <= 0) ? 0 : ((agreedTimestamp > now) ? 1 : (((now - agreedTimestamp) < state.expiration) ? 2 : 3)))
             {
                 case 0:
+                {
+                    return;
+                }
+                case 1:
                 {
                     player.agreedTimestamp = 0;
                     if (state.cookie != null && player.cookiesCached)
@@ -2765,7 +2765,7 @@ enum struct RulesController
                         state.cookie.SetInt(client, 0);
                     }
                 }
-                case 1:
+                case 2:
                 {
                     return;
                 }
