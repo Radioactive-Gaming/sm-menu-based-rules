@@ -600,9 +600,22 @@ enum struct TextSanitizer
         {
             char rawName[MAX_NAME_LENGTH];
             GetClientName(client, rawName, sizeof(rawName));
-            SanitizeClientName(rawName, buffer, maxlen);
+            this.SanitizeClientName(rawName, buffer, maxlen);
             ready = true;
         }
+    }
+
+    /**
+     * @brief Sanitizes an untrusted client display name via TextSanitizer.
+     *
+     * @param[in]  src       Source display name.
+     * @param[out] dest      Sanitized output buffer.
+     * @param[in]  maxlen    Maximum length of output buffer.
+     * @return               None.
+     */
+    void SanitizeClientName(const char[] src, char[] dest, int maxlen)
+    {
+        SanitizeClientName(src, dest, maxlen);
     }
 }
 
@@ -1869,11 +1882,11 @@ public Action Command_AdminShowRules(int client, int args)
         {
             char rawTarget[MAX_TARGET_LENGTH];
             FormatEx(rawTarget, sizeof(rawTarget), "%T", targetName, client);
-            SanitizeClientName(rawTarget, resolvedTarget, sizeof(resolvedTarget));
+            g_Sanitizer.SanitizeClientName(rawTarget, resolvedTarget, sizeof(resolvedTarget));
         }
         else
         {
-            SanitizeClientName(targetName, resolvedTarget, sizeof(resolvedTarget));
+            g_Sanitizer.SanitizeClientName(targetName, resolvedTarget, sizeof(resolvedTarget));
         }
 
         if (g_TranslationCache.cmdSuccessPhraseExists)
