@@ -1013,6 +1013,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
     g_Player[client].menuShownTime   = GetEngineTime();
 
     bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
+    /* Always clear replacingPanel immediately after synchronous panel.Send()
+     * so future legitimate MenuCancel_Interrupted events are never suppressed. */
+    g_Player[client].replacingPanel  = false;
     delete panel;
 
     if (!voluntary)
