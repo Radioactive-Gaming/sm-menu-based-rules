@@ -2248,10 +2248,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
             }
             footerBytes = fixedOptionsBytes + qLen;
 
-            char safeClientName[MAX_NAME_LENGTH];
-            bool clientNameReady = false;
-            FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
-            LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", footerBytes, styleRemaining, safeClientName);
+            LogPanelHeaderOverflow(client, footerBytes, styleRemaining);
             remainingBytes = (styleRemaining > footerBytes) ? (styleRemaining - footerBytes) : 0;
         }
 
@@ -2291,10 +2288,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
         if (hasByteLimit && remainingBytes < 0)
         {
-            char safeClientName[MAX_NAME_LENGTH];
-            bool clientNameReady = false;
-            FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
-            LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", footerBytes, styleRemaining, safeClientName);
+            LogPanelHeaderOverflow(client, footerBytes, styleRemaining);
             remainingBytes = 0;
         }
 
@@ -2399,6 +2393,40 @@ void SetBoundedPanelTitle(Panel panel, int client, bool hasByteLimit, int initia
 }
 
 /**
+ * @brief Logs a payload budget overflow when panel header/options exceed style capacity.
+ *
+ * Isolated into a cold-path helper so ShowRulesMenu() avoids zero-initializing
+ * a 128-byte name buffer on the Pawn VM stack during normal panel renders.
+ *
+ * @param[in] client          Target client index.
+ * @param[in] footerBytes     Calculated header/options byte footprint.
+ * @param[in] styleRemaining  Remaining ShowMenu payload capacity in bytes.
+ * @return                    None.
+ */
+void LogPanelHeaderOverflow(int client, int footerBytes, int styleRemaining)
+{
+    char safeClientName[MAX_NAME_LENGTH];
+    bool clientNameReady = false;
+    FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
+    LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", footerBytes, styleRemaining, safeClientName);
+}
+
+/**
+ * @brief Logs a rule-line truncation warning when remaining ShowMenu payload space runs out.
+ *
+ * @param[in] client    Target client index.
+ * @param[in] ruleLine  1-based rule line index where truncation occurred.
+ * @return              None.
+ */
+void LogPanelPayloadTruncation(int client, int ruleLine)
+{
+    char safeClientName[MAX_NAME_LENGTH];
+    bool clientNameReady = false;
+    FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
+    LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", ruleLine, safeClientName);
+}
+
+/**
  * @brief Formats and appends translated rule lines into a Panel within payload limits.
  *
  * @param[in]     panel             Target Panel handle.
@@ -2412,9 +2440,6 @@ void SetBoundedPanelTitle(Panel panel, int client, bool hasByteLimit, int initia
  */
 void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footerBytes, int &remainingBytes, char[] textBuffer, int textBufferLen)
 {
-    char safeClientName[MAX_NAME_LENGTH];
-    bool clientNameReady = false;
-
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
         if (!g_RuleLineExists[i])
@@ -2427,9 +2452,7 @@ void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footer
         int liveRemaining = hasByteLimit ? (panel.TextRemaining - footerBytes) : remainingBytes;
         if (hasByteLimit && liveRemaining < 3)
         {
-            /* Use sizeof(safeClientName) directly now that safeClientName is scoped locally. */
-            FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
-            LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", i, safeClientName);
+            LogPanelPayloadTruncation(client, i);
             break;
         }
 
@@ -2445,9 +2468,7 @@ void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footer
             int lineCost = lineLen + 1;
             if (hasByteLimit && lineCost > liveRemaining)
             {
-                /* Use sizeof(safeClientName) directly now that safeClientName is scoped locally. */
-                FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
-                LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", i, safeClientName);
+                LogPanelPayloadTruncation(client, i);
                 break;
             }
 
