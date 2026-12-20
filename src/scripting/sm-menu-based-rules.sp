@@ -692,6 +692,11 @@ public Action Command_AdminShowRules(int client, int args)
          * do not trigger automatic join-enforcement kicks. */
         g_Player[target].adminForced = true;
 
+        /* Cancel any pending join-enforcement kick flag if an admin manually
+         * overrides the prompt with sm_showrules. */
+        g_Player[target].kickPending = false;
+        g_Player[target].displayCount = 0;
+
         if (GetClientMenu(target) == MenuSource_None)
         {
             delete g_Player[target].retryTimer;
@@ -1229,14 +1234,14 @@ public Action Timer_KickPlayer(Handle timer, int userid)
 
         /* Do not kick if the plugin was disabled or map intermission began
          * during the 0.5-second kick delay window. */
-        if (!g_PluginState.enabled || g_PluginState.intermissionCalled)
+        if (!g_PluginState.enabled || g_PluginState.intermissionCalled || g_Player[client].adminForced)
         {
             return Plugin_Stop;
         }
 
         /* Abort kick if automatic join enforcement was disabled live while the
          * 0.5-second kick delay timer was pending. */
-        if (!g_PluginState.showOnJoin && !g_Player[client].adminForced)
+        if (!g_PluginState.showOnJoin)
         {
             return Plugin_Stop;
         }
