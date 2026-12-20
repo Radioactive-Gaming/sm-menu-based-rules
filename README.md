@@ -6,7 +6,7 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
 
 ## Features
 * **Automatic Rules Display on Join:** Automatically prompts new or returning players with the server rules panel once they pass admin checks, load ClientPrefs cookies, and select a team (including Spectator).
-* **Weapon-Safe Panel Key Bindings (`4` & `5`):** Places `Yes` (`4`) and `No` (`5`) -- or `Close` (`4`) in read-only/close-only mode -- on keys `4` and `5` so players switching weapons with number keys `1`-`3` cannot accidentally dismiss or decline the rules.
+* **Weapon-Safe Panel Key Bindings:** Places `Yes` (`4`) and `No` (`9`) -- or `Close` (`4`) in read-only/close-only mode -- on keys `4` and `9` so players switching weapons with number keys `1`-`3` cannot accidentally dismiss or decline the rules.
 * **ClientPrefs Cookie Expiration:** Persists rule acceptance timestamps (`showrules` cookie) so returning players are not prompted again until `sm_showrules_expiration` hours have elapsed (or never, when set to `0`).
 * **Agree / Disagree or Read-Only Modes:** Display interactive `4. Yes` / `5. No` agreement choices (`sm_showrules_showmenuoptions 1`) that kick dissenting or timed-out players, or a single `4. Close` informational button (`sm_showrules_showmenuoptions 0`).
 * **On-Demand Chat & Admin Commands:** Players can review the rules anytime with `!rules` or `/rules`, and admins can force the mandatory rules prompt onto specific players or target groups via `sm_showrules`.
@@ -36,7 +36,7 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
 
 | ConVar | Default | Range / Values | Description |
 | :--- | :--- | :--- | :--- |
-| `sm_showrules_version` | `2.3.1` | Read-only | Displays the running version of Menu Based Rules. |
+| `sm_showrules_version` | `2.3.2` | Read-only | Displays the running version of Menu Based Rules. |
 | `sm_showrules_enabled` | `1` | `0` or `1` | Enables or disables the plugin (`1` = Enabled, `0` = Disabled). |
 | `sm_showrules_menutime` | `120` | `1` to `3600` | Time in seconds to display the rules menu before it times out and kicks the client. |
 | `sm_showrules_showonjoin` | `1` | `0` or `1` | Displays the rules menu automatically when clients join the server (`1` = Yes, `0` = No). |
