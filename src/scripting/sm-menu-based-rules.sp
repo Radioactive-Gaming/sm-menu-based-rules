@@ -1057,6 +1057,212 @@ enum struct RulesPanelRenderer
             }
         }
     }
+
+    /**
+     * @brief Builds and sends the translated rules panel to a client.
+     *
+     * @param[in] client           Target client index.
+     * @param[in] voluntary        True if opened voluntarily via chat command (Close button only).
+     * @param[in] skipClientCheck  True when caller already verified IsClientInGame / !IsFakeClient / !IsClientInKickQueue.
+     * @return                     None.
+     */
+    void SendToClient(int client, bool voluntary = false, bool skipClientCheck = false)
+    {
+        if (!skipClientCheck && (!IsClientInGame(client) || IsFakeClient(client) || IsClientInKickQueue(client)))
+        {
+            return;
+        }
+
+        if (!voluntary && (g_PluginState.intermissionCalled || g_Player[client].kickPending))
+        {
+            g_Player[client].forceOptions = false;
+            return;
+        }
+
+        if (!voluntary && (GetClientTeam(client) == 0 || GetClientMenu(client) != MenuSource_None))
+        {
+            if (!g_PluginState.intermissionCalled)
+            {
+                bool kickOnFail = g_PluginState.displayFailureKick && (g_PluginState.showMenuOptions || g_Player[client].forceOptions);
+                g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, g_Player[client].retryTimer == null);
+            }
+            return;
+        }
+
+        Panel panel = new Panel();
+        int initialRemaining = panel.TextRemaining;
+        bool hasByteLimit = (initialRemaining >= 0);
+        bool hasOptions = (!voluntary && (g_PluginState.showMenuOptions || g_Player[client].forceOptions));
+        char textBuffer[MAX_RULE_LINE_LENGTH];
+
+        if (hasOptions)
+        {
+            char questionBuffer[MAX_RULE_LINE_LENGTH];
+            char yesBuffer[64];
+            char noBuffer[64];
+
+            int qLen = FormatEx(questionBuffer, sizeof(questionBuffer), "%T", "Agree Question", client);
+            if (qLen > 0)
+            {
+                qLen = g_Sanitizer.TrimIncompleteUtf8(questionBuffer, 0, qLen);
+                qLen = g_Sanitizer.SanitizePanelText(questionBuffer, qLen);
+            }
+
+            int yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
+            if (yLen > 0)
+            {
+                yLen = g_Sanitizer.TrimIncompleteUtf8(yesBuffer, 0, yLen);
+                yLen = g_Sanitizer.SanitizePanelText(yesBuffer, yLen);
+            }
+            if (yLen == 0)
+            {
+                yesBuffer = "Yes";
+                yLen = 3;
+            }
+
+            int nLen = FormatEx(noBuffer, sizeof(noBuffer), "%T", "No Option", client);
+            if (nLen > 0)
+            {
+                nLen = g_Sanitizer.TrimIncompleteUtf8(noBuffer, 0, nLen);
+                nLen = g_Sanitizer.SanitizePanelText(noBuffer, nLen);
+            }
+            if (nLen == 0)
+            {
+                noBuffer = "No";
+                nLen = 2;
+            }
+
+            int footerBytes = qLen + yLen + nLen + 18;
+            int minButtonsBytes = yLen + nLen + 18;
+            this.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, minButtonsBytes, textBuffer, sizeof(textBuffer));
+
+            int styleRemaining = hasByteLimit ? panel.TextRemaining : -1;
+            int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
+
+            if (hasByteLimit && remainingBytes < 0)
+            {
+                int fixedOptionsBytes = yLen + nLen + 18;
+                int maxQuestionBytes = styleRemaining - fixedOptionsBytes;
+                if (maxQuestionBytes < 0)
+                {
+                    maxQuestionBytes = 0;
+                }
+                if (qLen > maxQuestionBytes)
+                {
+                    questionBuffer[maxQuestionBytes] = '\0';
+                    qLen = g_Sanitizer.TrimIncompleteUtf8(questionBuffer, 0, maxQuestionBytes);
+                }
+                footerBytes = fixedOptionsBytes + qLen;
+                this.LogHeaderOverflow(client, footerBytes, styleRemaining);
+                remainingBytes = styleRemaining - footerBytes;
+            }
+
+            this.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, textBuffer, sizeof(textBuffer));
+
+            if (qLen > 0 && questionBuffer[0] != '\0')
+            {
+                panel.DrawText(questionBuffer);
+            }
+            panel.CurrentKey = 4;
+            panel.DrawItem(yesBuffer);
+            panel.DrawItem(noBuffer);
+        }
+        else
+        {
+            char closeBuffer[64];
+            int cLen = FormatEx(closeBuffer, sizeof(closeBuffer), "%T", "Close Option", client);
+            if (cLen > 0)
+            {
+                cLen = g_Sanitizer.TrimIncompleteUtf8(closeBuffer, 0, cLen);
+                cLen = g_Sanitizer.SanitizePanelText(closeBuffer, cLen);
+            }
+            if (cLen == 0)
+            {
+                closeBuffer = "Close";
+                cLen = 5;
+            }
+
+            int footerBytes = cLen + 10;
+            this.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, footerBytes, textBuffer, sizeof(textBuffer));
+
+            int styleRemaining = hasByteLimit ? panel.TextRemaining : -1;
+            int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
+
+            if (hasByteLimit && remainingBytes < 0)
+            {
+                this.LogHeaderOverflow(client, footerBytes, styleRemaining);
+            }
+
+            this.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, textBuffer, sizeof(textBuffer));
+
+            panel.CurrentKey = 4;
+            panel.DrawItem(closeBuffer);
+        }
+
+        this.DispatchPanel(panel, client, voluntary, hasOptions);
+    }
+
+    /**
+     * @brief Dispatches a populated Panel handle and updates per-client tracking state.
+     *
+     * @param[in] panel       Populated Panel handle (closed automatically).
+     * @param[in] client      Target client index.
+     * @param[in] voluntary   True if opened voluntarily via chat command.
+     * @param[in] hasOptions  True if Agree/Disagree items were rendered.
+     * @return                None.
+     */
+    void DispatchPanel(Panel panel, int client, bool voluntary, bool hasOptions)
+    {
+        bool prevVoluntaryActive = g_Player[client].voluntaryActive;
+        g_Player[client].mandatoryActive = false;
+        g_Player[client].voluntaryActive = false;
+        g_Player[client].panelHasOptions = false;
+
+        int sentGen = ++g_Player[client].activePanelGen;
+        if (sentGen == 0)
+        {
+            sentGen = ++g_Player[client].activePanelGen;
+        }
+        bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
+        delete panel;
+
+        if (sent)
+        {
+            g_Player[client].expectedEndGen = sentGen;
+            g_Player[client].panelHasOptions = hasOptions;
+            if (!hasOptions)
+            {
+                g_Player[client].forceOptions = false;
+            }
+            if (voluntary)
+            {
+                g_Player[client].voluntaryActive = true;
+                g_Player[client].forceOptions = false;
+            }
+            else
+            {
+                g_Player[client].mandatoryActive = true;
+            }
+        }
+        else if (voluntary)
+        {
+            g_Player[client].voluntaryActive = prevVoluntaryActive;
+            g_Player[client].forceOptions = false;
+        }
+        else
+        {
+            g_Player[client].voluntaryActive = prevVoluntaryActive;
+            if (!g_PluginState.intermissionCalled)
+            {
+                bool kickOnFail = g_PluginState.displayFailureKick && (g_PluginState.showMenuOptions || g_Player[client].forceOptions);
+                g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, g_Player[client].retryTimer == null);
+            }
+            else
+            {
+                g_Player[client].forceOptions = false;
+            }
+        }
+    }
 }
 
 /**
@@ -2424,7 +2630,7 @@ public Action Command_AdminShowRules(int client, int args)
             g_Player[target].kickPending = false;
             g_Player[target].kickFromFailure = false;
 
-            ShowRulesMenu(target, false, true);
+            g_PanelRenderer.SendToClient(target, false, true);
 
             /* If panel.Send() failed synchronously and sm_showrules_displayattempts is 1,
              * HandleDisplayAttemptFailed() already queued a kick; skip audit success
@@ -2631,7 +2837,7 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         }
 
         /* Open the rules panel in voluntary read-only mode and suppress '/' command echo in chat */
-        ShowRulesMenu(client, true, true);
+        g_PanelRenderer.SendToClient(client, true, true);
         return isSlash ? Plugin_Handled : Plugin_Continue;
     }
 
@@ -3255,7 +3461,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
          * Panel.Send() success while preserving voluntaryActive if Panel.Send() fails,
          * preventing subsequent timer ticks from misidentifying our own open panel. */
         g_Player[client].deferredGraceTick = false;
-        ShowRulesMenu(client, false, true);
+        g_PanelRenderer.SendToClient(client, false, true);
 
         /* If ShowRulesMenu() succeeded, mandatoryActive is now true. Stop the
          * repeating retry timer immediately so subsequent ticks do not mistake
