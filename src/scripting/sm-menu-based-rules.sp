@@ -710,9 +710,10 @@ public void OnClientCookiesCached(int client)
                 cookieTimestamp = parsed;
             }
         }
-        else if (g_PluginState.enabled)
+        else
         {
-            /* Only overwrite genuinely corrupted/non-numeric cookie values when enabled. */
+            /* Normalize genuinely corrupted/non-numeric cookie values to 0 regardless of
+             * current plugin enable state so ClientPrefs storage stays clean. */
             g_PluginState.cookie.SetInt(client, 0);
         }
     }
