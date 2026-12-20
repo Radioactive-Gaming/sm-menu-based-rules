@@ -1226,6 +1226,10 @@ void ShowRulesMenu(int client, bool voluntary = false)
         panel.DrawText(question);
         panel.CurrentKey = 4;
         panel.DrawItem(yes);
+
+        /* Place Disagree on key 9 instead of 5 to avoid accidental kicks from
+         * common gameplay weapon/PDA/disguise/bomb slot 5 keypresses. */
+        panel.CurrentKey = 9;
         panel.DrawItem(no);
     }
     else
@@ -1317,6 +1321,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
 /**
  * Menu callback handling selections and cancellations on the rules panel.
+ * Expects slot 4 for Agree/Close and slot 9 for Disagree.
  *
  * @param menu      Menu/Panel handle.
  * @param action    MenuAction type.
@@ -1418,9 +1423,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             PrintToChat(param1, "[SM] %t", "Player agrees to rules");
             return 0;
         }
-        else if (param2 == 5)
+        else if (param2 == 9)
         {
-            /* Guard against accidental in-flight slot5 weapon-switch keypresses
+            /* Guard against accidental in-flight slot9 keypresses
              * using sub-second engine time instead of truncated integer seconds,
              * preventing a 0.1s keypress across a second boundary from kicking. */
             if ((GetEngineTime() - g_Player[param1].menuShownTime) < 1.5)
