@@ -769,6 +769,53 @@ enum struct PluginState
             }
         }
     }
+
+    /**
+     * @brief Applies live updates for sm_showrules_showonjoin across connected clients.
+     *
+     * @param[in]     newShowOnJoin  New boolean state of sm_showrules_showonjoin.
+     * @param[in,out] players        Global per-slot Player state array.
+     * @param[in]     controller     Stateless rules evaluation controller.
+     * @return                       None.
+     */
+    void HandleShowOnJoinChange(bool newShowOnJoin, Player[] players, RulesController controller)
+    {
+        this.showOnJoin = newShowOnJoin;
+        LogMessage("[INFO] Rules on join %s.", this.showOnJoin ? "enabled" : "disabled");
+
+        if (!this.showOnJoin)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!IsClientConnected(i) || IsFakeClient(i))
+                {
+                    continue;
+                }
+
+                if (!players[i].forceOptions)
+                {
+                    players[i].DismissPrompt(false, false);
+                }
+            }
+        }
+        else if (this.enabled && !this.lateLoaded)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!IsClientInGame(i) || IsFakeClient(i) || players[i].kickPending)
+                {
+                    continue;
+                }
+
+                if (players[i].adminChecked && players[i].cookiesCached &&
+                    !players[i].mandatoryActive && players[i].retryTimer == null)
+                {
+                    players[i].joinRulesEvaluated = false;
+                    controller.EvaluateJoinRules(i, players[i], this);
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -2353,45 +2400,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     }
     else if (convar == g_PluginState.cvShowOnJoin)
     {
-        g_PluginState.showOnJoin = convar.BoolValue;
-        LogMessage("[INFO] Rules on join %s.", g_PluginState.showOnJoin ? "enabled" : "disabled");
-
-        if (!g_PluginState.showOnJoin)
-        {
-            /* Cancel automatic join prompts and pending kicks while preserving explicit admin-forced prompts */
-            for (int i = 1; i <= MaxClients; i++)
-            {
-                /* Skip empty slots and bots before touching per-client Pawn state. */
-                if (!IsClientConnected(i) || IsFakeClient(i))
-                {
-                    continue;
-                }
-
-                if (!g_Player[i].forceOptions)
-                {
-                    g_Player[i].DismissPrompt(false, false);
-                }
-            }
-        }
-        else if (g_PluginState.enabled && !g_PluginState.lateLoaded)
-        {
-            for (int i = 1; i <= MaxClients; i++)
-            {
-                if (!IsClientInGame(i) || IsFakeClient(i) || g_Player[i].kickPending)
-                {
-                    continue;
-                }
-
-                if (g_Player[i].adminChecked && g_Player[i].cookiesCached &&
-                    !g_Player[i].mandatoryActive && g_Player[i].retryTimer == null)
-                {
-                    /* Reset joinRulesEvaluated so players previously marked evaluated
-                     * (e.g., via admin prompt while showonjoin was 0) are re-checked. */
-                    g_Player[i].joinRulesEvaluated = false;
-                    g_RulesController.EvaluateJoinRules(i, g_Player[i], g_PluginState);
-                }
-            }
-        }
+        g_PluginState.HandleShowOnJoinChange(convar.BoolValue, g_Player, g_RulesController);
     }
     else if (convar == g_PluginState.cvShowToAdmins)
     {
