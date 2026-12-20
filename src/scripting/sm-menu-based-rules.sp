@@ -1264,13 +1264,21 @@ enum struct PluginState
                 {
                     bool hadForceOptions = players[i].forceOptions;
                     players[i].StopRetryAndClearForce();
-                    if (this.displayFailureKick && (this.showMenuOptions || hadForceOptions))
+                    /* Dispatch post-limit action into mutually exclusive outcomes:
+                     *   case 1: Failure kick enabled and prompt had Agree/Disagree options -> queue delayed kick.
+                     *   default: Close-only prompt or failure kick disabled -> clear evaluation flag for re-check. */
+                    switch (view_as<int>(this.displayFailureKick && (this.showMenuOptions || hadForceOptions)))
                     {
-                        players[i].ScheduleKick(0.5, true);
-                    }
-                    else
-                    {
-                        players[i].joinRulesEvaluated = false;
+                        case 1:
+                        {
+                            /* Queue delayed kick after reaching displayAttempts during option-mode rebuild. */
+                            players[i].ScheduleKick(0.5, true);
+                        }
+                        default:
+                        {
+                            /* Allow join-time rules evaluation to re-run without kicking the client. */
+                            players[i].joinRulesEvaluated = false;
+                        }
                     }
                 }
                 case 1:
