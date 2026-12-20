@@ -1608,7 +1608,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
                     if (IsClientInGame(client))
                     {
-                        PrintToChat(client, "[SM] Unable to display the rules panel on your HUD. Ensure cl_showtextmsg is set to 1 or type !rules.");
+                        PrintToChat(client, "[SM] %t", "Rules display failed warning");
                     }
 
                     g_Player[client].StartRetryTimer(false);
@@ -2003,7 +2003,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                             if (IsClientInGame(param1))
                             {
-                                PrintToChat(param1, "[SM] Unable to display the rules panel on your HUD. Ensure cl_showtextmsg is set to 1 or type !rules.");
+                                PrintToChat(param1, "[SM] %t", "Rules display failed warning");
                             }
 
                             g_Player[param1].StartRetryTimer(false);
