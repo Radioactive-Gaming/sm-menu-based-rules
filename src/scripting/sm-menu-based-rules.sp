@@ -1217,6 +1217,24 @@ bool IsClientReadyForMenu(int client)
 }
 
 /**
+ * Checks whether the client's movement and HUD controls are currently frozen
+ * by the engine or map (such as during unhooked scoreboard intermissions,
+ * round-end freezes, or scripted cutscenes).
+ *
+ * @param client    Client index.
+ * @return          True if FL_FROZEN or FL_ATCONTROLS is set on the client.
+ */
+bool IsClientControlsFrozen(int client)
+{
+    if (!IsClientInGame(client))
+    {
+        return false;
+    }
+
+    return (GetEntityFlags(client) & (FL_FROZEN | FL_ATCONTROLS)) != 0;
+}
+
+/**
  * Determines whether a client has exited initial VGUI/MOTD screens long enough
  * that repeated panel.Send() failures should count toward display-failure kicks.
  * Active-team players must have spawned at least once; Spectators use a 15s grace window.
@@ -1595,12 +1613,15 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     /* Defer timeout kicks and re-queue if the client is currently in an
                      * unready team/class VGUI screen, has not yet sent any control input
                      * after becoming ready (covering AFK Spectators and auto-assigned
-                     * active-team players), or if an active-team player is currently dead
-                     * (e.g., waiting in a single-life round or Alt-Tabbed while dead). */
+                     * active-team players), has frozen controls (e.g., unhooked end-of-map
+                     * scoreboard intermission), or if an active-team player is currently
+                     * dead (e.g., waiting in a single-life round or Alt-Tabbed while dead). */
                     if (!IsClientReadyForMenu(param1) ||
+                        IsClientControlsFrozen(param1) ||
                         (team >= 1 && !g_Player[param1].hasActed) ||
                         (team > 1 && !IsPlayerAlive(param1)))
                     {
+                        g_Player[param1].displayCount = 0;
                         g_Player[param1].StartRetryTimer(false);
                         return 0;
                     }
@@ -1850,6 +1871,16 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
          * (e.g., database stall) unless the player explicitly disagreed.
          */
         if (g_PluginState.cookie != null && !g_Player[client].cookiesCached)
+        {
+            g_Player[client].StartRetryTimer(false);
+            return Plugin_Stop;
+        }
+
+        /**
+         * Abort kick and re-queue if the client's controls became frozen
+         * (such as entering an unhooked scoreboard intermission) during the kick delay.
+         */
+        if (IsClientControlsFrozen(client))
         {
             g_Player[client].StartRetryTimer(false);
             return Plugin_Stop;
