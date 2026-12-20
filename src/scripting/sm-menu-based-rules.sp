@@ -2191,7 +2191,8 @@ void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footer
         int liveRemaining = hasByteLimit ? (panel.TextRemaining - footerBytes) : remainingBytes;
         if (hasByteLimit && liveRemaining < 3)
         {
-            FormatSafeClientName(client, safeClientName, safeClientNameLen, clientNameReady);
+            /* Use sizeof(safeClientName) directly now that safeClientName is scoped locally. */
+            FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
             LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", i, safeClientName);
             break;
         }
@@ -2208,7 +2209,8 @@ void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footer
             int lineCost = lineLen + 1;
             if (hasByteLimit && lineCost > liveRemaining)
             {
-                FormatSafeClientName(client, safeClientName, safeClientNameLen, clientNameReady);
+                /* Use sizeof(safeClientName) directly now that safeClientName is scoped locally. */
+                FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
                 LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", i, safeClientName);
                 break;
             }
