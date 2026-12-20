@@ -508,7 +508,9 @@ public void OnMapStart()
     }
     g_PluginState.initialMapStartDone = true;
 
-    for (int i = 1; i <= MaxClients; i++)
+    /* Iterate up to MAXPLAYERS so no slot can retain stale map-scoped flags or
+     * timer handles if MaxClients changes between map transitions. */
+    for (int i = 1; i <= MAXPLAYERS; i++)
     {
         g_Player[i].ClearRetryTimerRef();
         /* TIMER_FLAG_NO_MAPCHANGE auto-closes kickTimer across map transitions. */
@@ -599,7 +601,8 @@ public void OnMapEnd()
 {
     g_PluginState.intermissionCalled = false;
 
-    for (int i = 1; i <= MaxClients; i++)
+    /* Iterate up to MAXPLAYERS to guarantee full array cleanup across map boundaries. */
+    for (int i = 1; i <= MAXPLAYERS; i++)
     {
         g_Player[i].ClearRetryTimerRef();
         /* TIMER_FLAG_NO_MAPCHANGE auto-closes kickTimer across map transitions. */
