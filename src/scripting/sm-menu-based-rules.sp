@@ -3119,19 +3119,26 @@ enum struct RulesCommandHandler
             }
             case MenuCancel_Timeout:
             {
-                if (state.intermissionCalled)
+                /* Dispatch timeout handling into three mutually exclusive states:
+                 *   0: Intermission active -> stop retries and allow re-evaluation next round.
+                 *   1: Mandatory Agree/Disagree panel timed out -> queue delayed kick.
+                 *   default: Close-only panel timed out -> treat as implicit agreement. */
+                switch (state.intermissionCalled ? 0 : (hadOptions ? 1 : 2))
                 {
-                    player.StopRetryAndClearForce();
-                    player.joinRulesEvaluated = false;
-                }
-                else if (hadOptions)
-                {
-                    player.StopRetryAndClearForce();
-                    player.ScheduleKick();
-                }
-                else
-                {
-                    player.RecordAgreement(state.cookie);
+                    case 0:
+                    {
+                        player.StopRetryAndClearForce();
+                        player.joinRulesEvaluated = false;
+                    }
+                    case 1:
+                    {
+                        player.StopRetryAndClearForce();
+                        player.ScheduleKick();
+                    }
+                    default:
+                    {
+                        player.RecordAgreement(state.cookie);
+                    }
                 }
             }
             case MenuCancel_Exit:
