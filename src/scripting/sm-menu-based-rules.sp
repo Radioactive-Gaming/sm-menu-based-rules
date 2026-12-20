@@ -1551,8 +1551,36 @@ enum struct TextSanitizer
                                 continue;
                             }
                         }
-                        /* Strip U+061C (Arabic Letter Mark: 0xD8 0x9C), an invisible bidirectional
-                         * formatting character that can spoof text direction in chat and logs. */
+                        /* Strip Cyrillic combining marks (U+0483..U+0489: 0xD2 0x83..0x89)
+                         * to prevent vertical Zalgo text stacking in Source chat/logs. */
+                        case 0xD2:
+                        {
+                            if (b1 >= 0x83 && b1 <= 0x89)
+                            {
+                                i += 1;
+                                continue;
+                            }
+                        }
+                        /* Strip Hebrew combining points/cantillation marks (U+0591..U+05C7:
+                         * 0xD6 0x91..0xBF, 0xD7 0x81..0x87) that can stack vertically. */
+                        case 0xD6:
+                        {
+                            if (b1 >= 0x91)
+                            {
+                                i += 1;
+                                continue;
+                            }
+                        }
+                        case 0xD7:
+                        {
+                            if (b1 == 0x81 || b1 == 0x82 || b1 == 0x84 || b1 == 0x85 || b1 == 0x87)
+                            {
+                                i += 1;
+                                continue;
+                            }
+                        }
+                        /* Strip U+061C (Arabic Letter Mark: 0xD8 0x9C) and Arabic combining
+                         * marks (U+0610..U+061A: 0xD8 0x90..0x9A) that spoof direction or stack. */
                         case 0xD8:
                         {
                             if (b1 == 0x9C)
@@ -1561,6 +1589,29 @@ enum struct TextSanitizer
                                 {
                                     dest[writeIdx++] = ' ';
                                 }
+                                i += 1;
+                                continue;
+                            }
+                            if (b1 >= 0x90 && b1 <= 0x9A)
+                            {
+                                i += 1;
+                                continue;
+                            }
+                        }
+                        /* Strip Arabic combining harakat/marks (U+064B..U+065F, U+0670, U+06D6..U+06ED)
+                         * to prevent vertical stacking exploits in Source VGUI chat. */
+                        case 0xD9:
+                        {
+                            if ((b1 >= 0x8B && b1 <= 0x9F) || b1 == 0xB0)
+                            {
+                                i += 1;
+                                continue;
+                            }
+                        }
+                        case 0xDB:
+                        {
+                            if (b1 >= 0x96 && b1 <= 0xAD)
+                            {
                                 i += 1;
                                 continue;
                             }
@@ -1626,9 +1677,16 @@ enum struct TextSanitizer
                         continue;
                     }
 
+                    /* Strip stacking non-Latin combining marks and invisible variation selectors:
+                     * - Thai above/below combining vowels/tones (U+0E31, U+0E34..U+0E3A, U+0E47..U+0E4E)
+                     * - Mongolian free variation selectors (U+180B..U+180D)
+                     * - Combining Diacritical Marks Extended/Supplement/Symbols & Variation Selectors */
                     if ((b0 == 0xE1 && ((b1 == 0xAA && b2 >= 0xB0) || (b1 == 0xAB && b2 <= 0xBF) ||
+                                        (b1 == 0xA0 && b2 >= 0x8B && b2 <= 0x8D) ||
                                         (b1 == 0xB7 && b2 >= 0x80))) ||
                         (b0 == 0xE2 && ((b1 == 0x83 && b2 >= 0x90) || (b1 == 0x84 && b2 <= 0x8F))) ||
+                        (b0 == 0xE0 && ((b1 == 0xB8 && (b2 == 0xB1 || (b2 >= 0xB4 && b2 <= 0xBA))) ||
+                                        (b1 == 0xB9 && b2 >= 0x87 && b2 <= 0x8E))) ||
                         (b0 == 0xEF && b1 == 0xB8 && (b2 <= 0x8F || (b2 >= 0xA0 && b2 <= 0xAF))))
                     {
                         i += 2;
@@ -1680,7 +1738,9 @@ enum struct TextSanitizer
 
                     bool isNonChar = ((b1 & 0x0F) == 0x0F && b2 == 0xBF && b3 >= 0xBE);
                     bool isTagChar = (b0 == 0xF3 && b1 == 0xA0 && (b2 == 0x80 || b2 == 0x81));
-                    if (!((b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 >= 0x90) || isNonChar || isTagChar))
+                    /* Strip Plane-14 Variation Selectors Supplement (U+E0100..U+E01EF: 0xF3 0xA0 0x84..0x87). */
+                    bool isVarSelSupp = (b0 == 0xF3 && b1 == 0xA0 && (b2 >= 0x84 && b2 <= 0x87));
+                    if (!((b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 >= 0x90) || isNonChar || isTagChar || isVarSelSupp))
                     {
                         if (writeIdx + 4 > maxInput)
                         {
