@@ -1074,14 +1074,14 @@ public void OnClientDisconnect(int client)
  */
 public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] newValue)
 {
-    if (convar == g_cvMenuTime)
+    if (convar == g_PluginState.cvMenuTime)
     {
         /* Clamp menuTime >= 1 so forcing 0 via sm_cvar cannot turn timed panels
          * into MENU_TIME_FOREVER (0) panels that never expire. */
         int newMenuTime = convar.IntValue;
         g_PluginState.menuTime = (newMenuTime > 0) ? newMenuTime : 1;
     }
-    else if (convar == g_cvDisplayAttempts)
+    else if (convar == g_PluginState.cvDisplayAttempts)
     {
         int newAttempts = convar.IntValue;
         g_PluginState.displayAttempts = (newAttempts > 0) ? newAttempts : 1;
@@ -1118,7 +1118,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             }
         }
     }
-    else if (convar == g_cvExpiration)
+    else if (convar == g_PluginState.cvExpiration)
     {
         g_PluginState.SetExpirationHours(convar.IntValue);
 
@@ -1181,7 +1181,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             }
         }
     }
-    else if (convar == g_cvEnabled)
+    else if (convar == g_PluginState.cvEnabled)
     {
         bool wasEnabled = g_PluginState.enabled;
         g_PluginState.enabled = convar.BoolValue;
@@ -1241,7 +1241,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             }
         }
     }
-    else if (convar == g_cvShowOnJoin)
+    else if (convar == g_PluginState.cvShowOnJoin)
     {
         g_PluginState.showOnJoin = convar.BoolValue;
         LogMessage("[INFO] Rules on join %s.", g_PluginState.showOnJoin ? "enabled" : "disabled");
@@ -1305,7 +1305,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             }
         }
     }
-    else if (convar == g_cvShowToAdmins)
+    else if (convar == g_PluginState.cvShowToAdmins)
     {
         g_PluginState.showToAdmins = convar.BoolValue;
         LogMessage("[INFO] Rules to admins %s.", g_PluginState.showToAdmins ? "enabled" : "disabled");
@@ -1401,7 +1401,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             }
         }
     }
-    else if (convar == g_cvDisplayFailureKick)
+    else if (convar == g_PluginState.cvDisplayFailureKick)
     {
         /* Update cached toggle controlling whether exhausted display attempts trigger a kick */
         g_PluginState.displayFailureKick = convar.BoolValue;
@@ -1426,7 +1426,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             }
         }
     }
-    else if (convar == g_cvShowMenuOptions)
+    else if (convar == g_PluginState.cvShowMenuOptions)
     {
         g_PluginState.showMenuOptions = convar.BoolValue;
         LogMessage("[INFO] Menu options %s.", g_PluginState.showMenuOptions ? "enabled" : "disabled");
@@ -1491,7 +1491,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             }
         }
     }
-    else if (convar == g_cvDisagreeFlag)
+    else if (convar == g_PluginState.cvDisagreeFlag)
     {
         g_PluginState.SetDisagreeFlags(newValue);
     }
