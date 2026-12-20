@@ -2570,21 +2570,27 @@ enum struct ChatNotifier
                              * "Player disagreed public" to "" do not broadcast blank "[SM] <name> " chat packets. */
                             char phraseBuf[192];
                             int phraseLen = FormatEx(phraseBuf, sizeof(phraseBuf), "%T", "Player disagreed public", i);
-                            if (phraseLen > 0 && phraseBuf[0] != '\0')
+                            /* Dispatch per-language cache population by translated phrase availability:
+                             *   case 1: Non-empty localized phrase resolved -> format, sanitize, and cache message.
+                             *   default: Empty phrase -> store empty string so blank "[SM] <name> " notices are skipped. */
+                            switch (view_as<int>(phraseLen > 0 && phraseBuf[0] != '\0'))
                             {
-                                int msgLen = FormatEx(
-                                    cache.langCache[langId].msg,
-                                    sizeof(CachedLangMsg::msg),
-                                    "[SM] %s %s",
-                                    safeClientName,
-                                    phraseBuf
-                                );
-                                msgLen = sanitizer.TrimIncompleteUtf8(cache.langCache[langId].msg, 0, msgLen);
-                                sanitizer.SanitizePanelText(cache.langCache[langId].msg, msgLen);
-                            }
-                            else
-                            {
-                                cache.langCache[langId].msg[0] = '\0';
+                                case 1:
+                                {
+                                    int msgLen = FormatEx(
+                                        cache.langCache[langId].msg,
+                                        sizeof(CachedLangMsg::msg),
+                                        "[SM] %s %s",
+                                        safeClientName,
+                                        phraseBuf
+                                    );
+                                    msgLen = sanitizer.TrimIncompleteUtf8(cache.langCache[langId].msg, 0, msgLen);
+                                    sanitizer.SanitizePanelText(cache.langCache[langId].msg, msgLen);
+                                }
+                                default:
+                                {
+                                    cache.langCache[langId].msg[0] = '\0';
+                                }
                             }
                             cache.langCache[langId].gen = broadcastGen;
                         }
