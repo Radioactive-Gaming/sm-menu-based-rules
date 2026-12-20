@@ -235,12 +235,11 @@ enum struct Player
         if (this.displayCount >= maxAttempts)
         {
             this.ClearRetryTimerRef();
-            bool wasForced = this.forceOptions;
             this.forceOptions = false;
 
             if (kickOnFailure)
             {
-                this.ScheduleKick(0.5, !wasForced);
+                this.ScheduleKick(0.5, true);
             }
         }
         else if (restartTimer)
@@ -1055,15 +1054,13 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                  * (deferredGraceTick == true) before enforcing a lowered attempt limit. */
                 if (g_Player[i].retryTimer != null && !g_Player[i].deferredGraceTick && g_Player[i].displayCount >= g_PluginState.displayAttempts)
                 {
-                    bool kickOnFailure = g_PluginState.displayFailureKick || g_Player[i].forceOptions;
                     delete g_Player[i].retryTimer;
                     g_Player[i].ClearRetryTimerRef();
-                    bool wasForced = g_Player[i].forceOptions;
                     g_Player[i].forceOptions = false;
 
-                    if (kickOnFailure)
+                    if (g_PluginState.displayFailureKick)
                     {
-                        g_Player[i].ScheduleKick(0.5, !wasForced);
+                        g_Player[i].ScheduleKick(0.5, true);
                     }
                 }
             }
@@ -2145,7 +2142,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         if (!g_PluginState.intermissionCalled)
         {
-            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[client].forceOptions, g_Player[client].retryTimer == null);
+            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, g_Player[client].retryTimer == null);
         }
         return;
     }
@@ -2326,7 +2323,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         if (!g_PluginState.intermissionCalled)
         {
-            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[client].forceOptions, g_Player[client].retryTimer == null);
+            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, g_Player[client].retryTimer == null);
         }
         else
         {
@@ -2613,7 +2610,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
          * mandatory rules prompts using console `menuselect` binds without reaching displayAttempts. */
         if (!g_PluginState.intermissionCalled)
         {
-            g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[param1].forceOptions, true, 0.1);
+            g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, true, 0.1);
         }
         else
         {
@@ -2702,7 +2699,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     /* Player explicitly pressed 0 (Exit) on a mandatory Agree/Disagree panel;
                      * count the attempt toward displayAttempts and re-display after 0.1s
                      * instead of giving a 3.0s gameplay window per dismissal. */
-                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[param1].forceOptions, true, 0.1);
+                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, true, 0.1);
                 }
                 else
                 {
@@ -2729,7 +2726,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         /* Use a 0.5s initial retry when on an active team so transient menu interruptions
                          * reprompt promptly; Timer_CheckForMenu backs off to 3.0s if still obstructed. */
                         float retryDelay = (IsClientInGame(param1) && GetClientTeam(param1) != 0) ? 0.5 : 3.0;
-                        g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[param1].forceOptions, true, retryDelay);
+                        g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, true, retryDelay);
                     }
                     else
                     {
@@ -2755,7 +2752,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
                 else if (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending)
                 {
-                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[param1].forceOptions);
+                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
                 }
                 else
                 {
@@ -2851,7 +2848,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[client].forceOptions, false);
+    g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, false);
 
     /* If this tick ran on a 0.1s fast-reprompt timer and the menu slot is busy,
      * reset the repeating interval back to the standard 3.0s polling cadence so
