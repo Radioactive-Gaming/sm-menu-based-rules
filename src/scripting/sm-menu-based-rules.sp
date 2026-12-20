@@ -3219,27 +3219,31 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
     switch (param2)
     {
-            case MenuCancel_Disconnected:
+        case MenuCancel_Disconnected:
+        {
+            /* Client disconnected while panel was open: clean up all active timers and flags */
+            g_Player[param1].StopRetryAndClearForce();
+            g_Player[param1].CancelKick();
+            return 0;
+        }
+        case MenuCancel_Timeout:
+        {
+            if (g_PluginState.intermissionCalled)
             {
-                /* Client disconnected while panel was open: clean up all active timers and flags */
                 g_Player[param1].StopRetryAndClearForce();
-                g_Player[param1].CancelKick();
+                g_Player[param1].joinRulesEvaluated = false;
                 return 0;
             }
-            case MenuCancel_Timeout:
+
+            switch (view_as<int>(hadOptions))
             {
-                if (g_PluginState.intermissionCalled)
-                {
-                    g_Player[param1].StopRetryAndClearForce();
-                    g_Player[param1].joinRulesEvaluated = false;
-                }
-                else if (hadOptions)
+                case 1:
                 {
                     /* Mandatory Agree/Disagree panel expired without response: queue kick */
                     g_Player[param1].StopRetryAndClearForce();
                     g_Player[param1].ScheduleKick();
                 }
-                else
+                default:
                 {
                     /* Informational panels (sm_showrules_showmenuoptions 0) have no Agree/Disagree
                      * requirement; once displayed, a timeout completes the prompt and records
@@ -3247,45 +3251,50 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_Player[param1].RecordAgreement(g_PluginState.cookie);
                 }
             }
-            case MenuCancel_Exit:
+        }
+        case MenuCancel_Exit:
+        {
+            if (g_PluginState.intermissionCalled || g_Player[param1].kickPending)
             {
-                if (g_PluginState.intermissionCalled || g_Player[param1].kickPending)
-                {
-                    g_Player[param1].StopRetryAndClearForce();
-                }
-                else if (!hadOptions)
-                {
-                    /* Informational panels (sm_showrules_showmenuoptions 0) have no Agree/Disagree
-                     * requirement; dismissing the panel via key 0 (Exit) acknowledges the rules
-                     * identically to pressing slot 4 (Close) or letting the panel time out. */
-                    g_Player[param1].RecordAgreement(g_PluginState.cookie);
-                }
-                else
+                g_Player[param1].StopRetryAndClearForce();
+                return 0;
+            }
+
+            switch (view_as<int>(hadOptions))
+            {
+                case 1:
                 {
                     /* Player explicitly pressed 0 (Exit) on a mandatory Agree/Disagree panel;
                      * count the attempt toward displayAttempts and re-display after 0.1s
                      * instead of giving a 3.0s gameplay window per dismissal. */
                     g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, true, 0.1);
                 }
+                default:
+                {
+                    /* Informational panels (sm_showrules_showmenuoptions 0) have no Agree/Disagree
+                     * requirement; dismissing the panel via key 0 (Exit) acknowledges the rules
+                     * identically to pressing slot 4 (Close) or letting the panel time out. */
+                    g_Player[param1].RecordAgreement(g_PluginState.cookie);
+                }
             }
-            case MenuCancel_Interrupted, MenuCancel_ExitBack, MenuCancel_NoDisplay:
+        }
+        case MenuCancel_Interrupted, MenuCancel_ExitBack, MenuCancel_NoDisplay:
+        {
+            if (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending &&
+                (g_PluginState.showOnJoin || (hadOptions && g_Player[param1].forceOptions)))
             {
-                bool shouldRetry = (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending &&
-                                    (g_PluginState.showOnJoin || (hadOptions && g_Player[param1].forceOptions)));
-                if (shouldRetry)
-                {
-                    /* Use a 0.5s initial retry when on an active team so transient menu interruptions
-                     * reprompt promptly; Timer_CheckForMenu backs off to 3.0s if still obstructed.
-                     * Only kick on attempt exhaustion when Agree/Disagree options were required (hadOptions). */
-                    float retryDelay = (param2 == MenuCancel_Interrupted && IsClientInGame(param1) && GetClientTeam(param1) != 0) ? 0.5 : 3.0;
-                    bool kickOnFail = (hadOptions && g_PluginState.displayFailureKick);
-                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, true, retryDelay);
-                }
-                else
-                {
-                    g_Player[param1].StopRetryAndClearForce();
-                }
+                /* Use a 0.5s initial retry when on an active team so transient menu interruptions
+                 * reprompt promptly; Timer_CheckForMenu backs off to 3.0s if still obstructed.
+                 * Only kick on attempt exhaustion when Agree/Disagree options were required (hadOptions). */
+                float retryDelay = (param2 == MenuCancel_Interrupted && IsClientInGame(param1) && GetClientTeam(param1) != 0) ? 0.5 : 3.0;
+                bool kickOnFail = (hadOptions && g_PluginState.displayFailureKick);
+                g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, true, retryDelay);
             }
+            else
+            {
+                g_Player[param1].StopRetryAndClearForce();
+            }
+        }
     }
 
     return 0;
