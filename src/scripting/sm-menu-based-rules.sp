@@ -2825,9 +2825,10 @@ void ShowRulesMenu(int client, bool voluntary = false)
         else
         {
             g_Player[client].mandatoryActive = true;
-            /* Reset consecutive failed display attempts once the mandatory panel is
-             * successfully rendered on the client's screen. */
-            g_Player[client].displayCount = 0;
+            /* Do not reset displayCount here: if the client dismisses the rendered
+             * panel via key 0 (MenuCancel_Exit) or an unbound menuselect slot,
+             * HandleDisplayAttemptFailed() must accumulate attempts across re-renders
+             * until the client explicitly agrees/closes or reaches displayAttempts. */
         }
     }
     else if (voluntary)
