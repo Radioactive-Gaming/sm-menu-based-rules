@@ -1805,14 +1805,34 @@ enum struct TextSanitizer
                     /* Reject RFC 3629 overlong 3-byte sequences (< U+0800: 0xE0 0x80..0x9F)
                      * and UTF-16 surrogate halves (U+D800..U+DFFF: 0xED 0xA0..0xBF),
                      * replacing them with a single space. */
-                    if ((b0 == 0xE0 && b1 < 0xA0) || (b0 == 0xED && b1 >= 0xA0))
+                    switch (b0)
                     {
-                        if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                        case 0xE0:
                         {
-                            dest[writeIdx++] = ' ';
+                            /* Reject overlong 3-byte sequences (< U+0800: 0xE0 0x80..0x9F). */
+                            if (b1 < 0xA0)
+                            {
+                                if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                                {
+                                    dest[writeIdx++] = ' ';
+                                }
+                                i += 2;
+                                continue;
+                            }
                         }
-                        i += 2;
-                        continue;
+                        case 0xED:
+                        {
+                            /* Reject UTF-16 surrogate halves (U+D800..U+DFFF: 0xED 0xA0..0xBF). */
+                            if (b1 >= 0xA0)
+                            {
+                                if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                                {
+                                    dest[writeIdx++] = ' ';
+                                }
+                                i += 2;
+                                continue;
+                            }
+                        }
                     }
 
                     /* Normalize invisible formatting, directional, and blank filler code points to space:
