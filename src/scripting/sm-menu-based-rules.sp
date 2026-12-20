@@ -1912,7 +1912,18 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_Player[param1].adminForced = false;
                 }
             }
-            case MenuCancel_Exit, MenuCancel_ExitBack:
+            case MenuCancel_ExitBack:
+            {
+                /* Panels do not use ExitBack navigation; re-queue cleanly if received
+                 * rather than treating it as an explicit rules refusal. */
+                g_Player[param1].displayCount = 0;
+                if (!g_PluginState.intermissionCalled && hadOptions)
+                {
+                    g_Player[param1].StartRetryTimer(false);
+                }
+                g_Player[param1].adminForced = false;
+            }
+            case MenuCancel_Exit:
             {
                 g_Player[param1].displayCount = 0;
                 g_Player[param1].adminForced = false;
