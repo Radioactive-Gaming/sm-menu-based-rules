@@ -1058,7 +1058,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     g_Player[i].ClearRetryTimerRef();
                     g_Player[i].forceOptions = false;
 
-                    if (g_PluginState.displayFailureKick)
+                    /* Only kick on display-attempt exhaustion when Agree/Disagree options are required. */
+                    if (g_PluginState.displayFailureKick && (g_PluginState.showMenuOptions || g_Player[i].forceOptions))
                     {
                         g_Player[i].ScheduleKick(0.5, true);
                     }
@@ -2148,7 +2149,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         if (!g_PluginState.intermissionCalled)
         {
-            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, g_Player[client].retryTimer == null);
+            bool kickOnFail = g_PluginState.displayFailureKick && (g_PluginState.showMenuOptions || g_Player[client].forceOptions);
+            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, g_Player[client].retryTimer == null);
         }
         return;
     }
@@ -2329,7 +2331,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         if (!g_PluginState.intermissionCalled)
         {
-            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, g_Player[client].retryTimer == null);
+            bool kickOnFail = g_PluginState.displayFailureKick && (g_PluginState.showMenuOptions || g_Player[client].forceOptions);
+            g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, g_Player[client].retryTimer == null);
         }
         else
         {
@@ -2891,7 +2894,8 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, false);
+    bool kickOnFail = g_PluginState.displayFailureKick && (g_PluginState.showMenuOptions || g_Player[client].forceOptions);
+    g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, false);
 
     /* If this tick ran on a 0.1s fast-reprompt timer and the menu slot is busy,
      * reset the repeating interval back to the standard 3.0s polling cadence so
