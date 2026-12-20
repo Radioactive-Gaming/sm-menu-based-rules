@@ -1845,24 +1845,23 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     int team = GetClientTeam(param1);
 
                     /* Defer timeout kicks and re-queue if the client is currently in an
-                     * unready team/class VGUI screen, has not yet sent any control input
-                     * after becoming ready (covering AFK Spectators and auto-assigned
-                     * active-team players), has frozen controls (e.g., unhooked end-of-map
-                     * scoreboard intermission), went AFK or opened an input-capturing overlay
-                     * (Steam Overlay, console, or chat) mid-prompt without sending fresh input
-                     * within the last 5.0 seconds, or if an active-team player is currently dead. */
+                     * unready team/class VGUI screen, is in Spectator (team 1, where camera
+                     * switching and Spectator VGUI overlays can mask radio panels), has not
+                     * yet sent any control input after becoming ready, has frozen controls
+                     * (e.g., unhooked end-of-map scoreboard intermission), went AFK or opened
+                     * an input-capturing overlay (Steam Overlay, console, or chat) mid-prompt
+                     * without sending fresh input within the last 5.0 seconds, or if an
+                     * active-team player is currently dead. */
                     float nowEngine = GetEngineTime();
-                    /* Require fresh input within 5.0s of timeout rather than comparing against
-                     * menuShownTime, preventing kicks when a player moves as the menu opens
-                     * and then immediately Alt-Tabs, goes AFK, or opens Steam Overlay/chat. */
                     bool recentlyActive = (g_Player[param1].lastInputTime > 0.0 &&
                                            (nowEngine - g_Player[param1].lastInputTime) <= 5.0);
 
                     if (!IsClientReadyForMenu(param1) ||
                         IsClientControlsFrozen(param1) ||
-                        (team >= 1 && !g_Player[param1].hasActed) ||
-                        (team >= 1 && !recentlyActive) ||
-                        (team > 1 && !IsPlayerAlive(param1)))
+                        team <= 1 ||
+                        !g_Player[param1].hasActed ||
+                        !recentlyActive ||
+                        !IsPlayerAlive(param1))
                     {
                         g_Player[param1].displayCount = 0;
                         g_Player[param1].StartRetryTimer(false);
