@@ -2036,7 +2036,12 @@ void ShowRulesMenu(int client, bool voluntary = false)
             g_Player[client].displayCount = 0;
         }
     }
-    else if (!voluntary)
+    else if (voluntary)
+    {
+        /* Clear any stale forced-options flag even if a voluntary panel send fails. */
+        g_Player[client].forceOptions = false;
+    }
+    else
     {
         if (!g_PluginState.intermissionCalled)
         {
