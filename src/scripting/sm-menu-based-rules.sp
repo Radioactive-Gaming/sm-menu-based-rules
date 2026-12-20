@@ -1044,24 +1044,11 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             return 0;
         }
 
-        if (!g_PluginState.intermissionCalled)
+        /* Re-display the mandatory panel without penalizing displayCount if an
+         * unexpected menu slot selection arrived (e.g., stale keypress race). */
+        if (!g_PluginState.intermissionCalled && hadOptions)
         {
-            g_Player[param1].displayCount++;
-
-            if (g_Player[param1].displayCount >= g_PluginState.displayAttempts)
-            {
-                g_Player[param1].ClearRetryTimerRef();
-
-                /* Never kick for display failures on admin-forced sm_showrules prompts. */
-                if (g_PluginState.displayFailureKick && !g_Player[param1].adminForced)
-                {
-                    g_Player[param1].ScheduleKick();
-                }
-            }
-            else
-            {
-                g_Player[param1].StartRetryTimer(false);
-            }
+            ShowRulesMenu(param1, false);
         }
     }
     else if (action == MenuAction_Cancel)
