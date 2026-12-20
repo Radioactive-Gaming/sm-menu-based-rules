@@ -2358,14 +2358,24 @@ enum struct RulesPanelRenderer
         int styleRemaining = hasByteLimit ? (initialRemaining - titleCost) : -1;
         int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
 
-        if (hasByteLimit && remainingBytes < 0)
+        /* Dispatch rule-line rendering by remaining ShowMenu payload budget:
+         *   0: Header/close option overflowed style capacity (< 0 bytes) -> log overflow error.
+         *   1: Budget is valid (0..2 bytes) but too small for any rule line -> skip rule lines.
+         *   default: Unlimited style or >= 3 bytes available -> draw rule lines. */
+        switch (hasByteLimit ? ((remainingBytes < 0) ? 0 : ((remainingBytes < 3) ? 1 : 2)) : 2)
         {
-            this.LogHeaderOverflow(client, player, footerBytes, styleRemaining, sanitizer);
-        }
-
-        if (!hasByteLimit || remainingBytes >= 3)
-        {
-            this.DrawRuleLines(panel, client, player, hasByteLimit, remainingBytes, cache, sanitizer, textBuffer, textBufferLen);
+            case 0:
+            {
+                this.LogHeaderOverflow(client, player, footerBytes, styleRemaining, sanitizer);
+            }
+            case 1:
+            {
+                /* Insufficient remaining bytes (< 3) to render a rule line; preserve Close option. */
+            }
+            default:
+            {
+                this.DrawRuleLines(panel, client, player, hasByteLimit, remainingBytes, cache, sanitizer, textBuffer, textBufferLen);
+            }
         }
 
         panel.CurrentKey = 4;
