@@ -1084,9 +1084,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_Exit, MenuCancel_ExitBack:
             {
                 /* Re-queue without penalizing displayCount if the panel was exited within
-                 * 1 second of appearing (e.g., accidental '0' key press closing MOTD/class
-                 * panels or another plugin immediately superseding the radio panel). */
-                if (!g_PluginState.intermissionCalled && (GetTime() - g_Player[param1].menuShownTime) < 1)
+                 * 1 second of appearing or while the player is unassigned (team 0, e.g.,
+                 * opening team selection), matching Timer_CheckForMenu behavior. */
+                if (!g_PluginState.intermissionCalled &&
+                    (!IsClientInGame(param1) ||
+                     GetClientTeam(param1) == 0 ||
+                     (GetTime() - g_Player[param1].menuShownTime) < 1))
                 {
                     g_Player[param1].StartRetryTimer(false);
                     return 0;
