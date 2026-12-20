@@ -3351,11 +3351,26 @@ enum struct RulesController
      */
     int ClassifyObstructedRetryTick(bool fastRetry, int clientTeam)
     {
-        if (!fastRetry)
+        /* Encode !fastRetry and (clientTeam == 0) into a 2-bit integer for switch dispatch:
+         *   bit 1 (2..3): !fastRetry -> return 2 (standard 3.0s polling tick)
+         *   bit 0 (1):    fastRetry is true and clientTeam == 0 -> return 0 (fast-retry on team 0)
+         *   0:            fastRetry is true and clientTeam != 0 -> return 1 (fast-retry on active team) */
+        int stateBits = (view_as<int>(!fastRetry) << 1) | view_as<int>(clientTeam == 0);
+        switch (stateBits)
         {
-            return 2;
+            case 2, 3:
+            {
+                return 2;
+            }
+            case 1:
+            {
+                return 0;
+            }
+            default:
+            {
+                return 1;
+            }
         }
-        return (clientTeam == 0) ? 0 : 1;
     }
 
     /**
