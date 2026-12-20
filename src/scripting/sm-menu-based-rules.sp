@@ -963,7 +963,7 @@ enum struct RulesPanelRenderer
     /**
      * @brief Logs a payload budget overflow when panel header/options exceed style capacity.
      *
-     * Isolated into a cold-path helper so ShowRulesMenu() avoids zero-initializing
+     * Isolated into a cold-path helper so SendToClient() avoids zero-initializing
      * a 128-byte name buffer on the Pawn VM stack during normal panel renders.
      *
      * @param[in] client          Target client index.
@@ -2609,7 +2609,7 @@ public Action Command_AdminShowRules(int client, int args)
         if (slotUnobstructed)
         {
             /* Clear mandatory state before dispatching; preserve voluntaryActive until
-             * ShowRulesMenu() confirms Panel.Send() succeeded so a failed send never
+             * SendToClient() confirms Panel.Send() succeeded so a failed send never
              * strands an open voluntary (!rules) panel as an unrecognized menu. */
             if (g_Player[target].mandatoryActive)
             {
@@ -2618,11 +2618,11 @@ public Action Command_AdminShowRules(int client, int args)
                 g_Player[target].activePanelGen++;
             }
 
-            /* When ShowRulesMenu() sends immediately, Panel.Send() natively supersedes any
+            /* When SendToClient() sends immediately, Panel.Send() natively supersedes any
              * open plugin panel on the client without needing a separate CancelClientMenu()
              * ShowMenu usermessage over the network. */
             /* Clear any prior retry or pending kick state before immediate dispatch;
-             * if ShowRulesMenu() fails synchronously, HandleDisplayAttemptFailed()
+             * if SendToClient() fails synchronously, HandleDisplayAttemptFailed()
              * allocates retryTimer only when remaining attempts allow a retry. */
             delete g_Player[target].retryTimer;
             g_Player[target].ClearRetryTimerRef();
@@ -3457,13 +3457,13 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     if (clientTeam != 0 &&
         (currentMenu == MenuSource_None || (currentMenu == MenuSource_Normal && g_Player[client].voluntaryActive)))
     {
-        /* ShowRulesMenu() natively supersedes an active voluntary (!rules) panel on
+        /* SendToClient() natively supersedes an active voluntary (!rules) panel on
          * Panel.Send() success while preserving voluntaryActive if Panel.Send() fails,
          * preventing subsequent timer ticks from misidentifying our own open panel. */
         g_Player[client].deferredGraceTick = false;
         g_PanelRenderer.SendToClient(client, false, true);
 
-        /* If ShowRulesMenu() succeeded, mandatoryActive is now true. Stop the
+        /* If SendToClient() succeeded, mandatoryActive is now true. Stop the
          * repeating retry timer immediately so subsequent ticks do not mistake
          * our own active rules panel for a competing menu and kick the client. */
         if (g_Player[client].mandatoryActive)
