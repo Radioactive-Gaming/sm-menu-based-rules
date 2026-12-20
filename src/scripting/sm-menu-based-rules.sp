@@ -2722,6 +2722,85 @@ enum struct RulesCommandHandler
         }
         return 0;
     }
+
+    /**
+     * @brief Forces a mandatory rules prompt onto a single validated target client.
+     *
+     * @param[in]     adminClient  Invoking admin client index (0 for console or disconnected admin).
+     * @param[in]     target       Target client index.
+     * @param[in,out] player       Target client Player state struct.
+     * @param[in]     state        Global PluginState configuration struct.
+     * @param[in]     renderer     Stateless bounded panel renderer helper.
+     * @param[in]     cache        Cached translation phrase metadata.
+     * @param[in]     sanitizer    UTF-8 and client/panel text sanitizer helper.
+     * @return                     True if prompt was displayed or queued, false if skipped/kicked.
+     */
+    bool ForceRulesOnTarget(int adminClient, int target, Player player, PluginState state, RulesPanelRenderer renderer, TranslationCache cache, TextSanitizer sanitizer)
+    {
+        if (!IsClientInGame(target) || IsClientInKickQueue(target))
+        {
+            return false;
+        }
+
+        player.EnsureUserId();
+        bool wasPluginPanelOpen = (player.mandatoryActive || player.voluntaryActive);
+        int targetTeam = GetClientTeam(target);
+        MenuSource currentMenu = (targetTeam != 0) ? GetClientMenu(target) : MenuSource_None;
+        bool slotUnobstructed = (targetTeam != 0 && (currentMenu == MenuSource_None || (currentMenu == MenuSource_Normal && wasPluginPanelOpen)));
+
+        player.joinRulesEvaluated = true;
+        player.forceOptions = true;
+
+        if (slotUnobstructed)
+        {
+            if (wasPluginPanelOpen)
+            {
+                player.mandatoryActive = false;
+                player.panelHasOptions = false;
+                player.activePanelGen++;
+            }
+
+            delete player.retryTimer;
+            player.ClearRetryTimerRef();
+            player.CancelKick();
+            player.deferredGraceTick = false;
+
+            renderer.SendToClient(target, player, state, cache, sanitizer, false, true);
+            if (player.kickPending)
+            {
+                return false;
+            }
+        }
+        else
+        {
+            if (wasPluginPanelOpen)
+            {
+                player.mandatoryActive = false;
+                player.voluntaryActive = false;
+                player.panelHasOptions = false;
+                player.activePanelGen++;
+                if (targetTeam != 0 && currentMenu == MenuSource_Normal)
+                {
+                    player.CancelPanelIfOpen(false);
+                }
+            }
+            player.StartRetryTimer();
+            player.deferredGraceTick = true;
+        }
+
+        char safeTargetName[MAX_NAME_LENGTH];
+        char targetAuth[32];
+        bool targetNameReady = false;
+        sanitizer.FormatSafeClientName(target, player, safeTargetName, sizeof(safeTargetName), targetNameReady);
+        if (!GetClientAuthId(target, AuthId_Steam2, targetAuth, sizeof(targetAuth), true) &&
+            !GetClientAuthId(target, AuthId_Steam2, targetAuth, sizeof(targetAuth), false))
+        {
+            strcopy(targetAuth, sizeof(targetAuth), "STEAM_ID_PENDING");
+        }
+
+        LogAction(adminClient, target, "forced rules menu on \"%s<%d><%s>\"", safeTargetName, player.userId, targetAuth);
+        return true;
+    }
 }
 
 /* ============================================================================
