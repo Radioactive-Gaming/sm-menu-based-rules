@@ -1731,6 +1731,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     else if (action == MenuAction_Cancel)
     {
         bool hadOptions = g_Player[param1].optionsActive;
+        bool wasAdminForced = g_Player[param1].adminForced;
         g_Player[param1].mandatoryActive = false;
         g_Player[param1].optionsActive = false;
 
@@ -1830,19 +1831,40 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Exit, MenuCancel_ExitBack:
             {
-                /* Pressing 0 (slot10) dismisses the panel but is not a display failure
-                 * or an explicit disagreement; reset displayCount since the panel displayed.
-                 * Do not refresh lastInputTime here so players who go AFK after closing
-                 * the panel are not kicked if a short-timeout re-queued panel expires. */
                 g_Player[param1].displayCount = 0;
-                /* Do not re-queue informational Close-only panels when dismissed via slot 10. */
+                g_Player[param1].adminForced = false;
+
+                /* Intentionally exiting a mandatory Agree/Disagree panel via slot 10
+                 * without agreeing is treated as explicit disagreement. */
                 if (!g_PluginState.intermissionCalled && hadOptions)
                 {
-                    g_Player[param1].StartRetryTimer(false);
-                }
-                else
-                {
-                    g_Player[param1].adminForced = false;
+                    /* Guard against accidental in-flight slot10 keypresses within 1.5s
+                     * of the panel rendering by re-showing the panel once. */
+                    if ((GetEngineTime() - g_Player[param1].menuShownTime) < 1.5)
+                    {
+                        g_Player[param1].adminForced = wasAdminForced;
+                        ShowRulesMenu(param1, false);
+                        return 0;
+                    }
+
+                    char rawClientName[MAX_NAME_LENGTH];
+                    char safeClientName[MAX_NAME_LENGTH];
+                    GetClientName(param1, rawClientName, sizeof(rawClientName));
+                    SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+
+                    for (int i = 1; i <= MaxClients; i++)
+                    {
+                        if (IsClientInGame(i) && !IsFakeClient(i))
+                        {
+                            PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
+                        }
+                    }
+
+                    /* Only kick on automatic join enforcement, never on admin-forced prompts. */
+                    if (!wasAdminForced)
+                    {
+                        g_Player[param1].ScheduleKick(0.5, true);
+                    }
                 }
             }
             case MenuCancel_NoDisplay:
