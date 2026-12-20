@@ -71,6 +71,7 @@ enum struct Player
     bool cookiesCached;      /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool joinRulesEvaluated; /**< True once join-time rules evaluation has executed for this session. */
     bool mandatoryActive;    /**< True while a mandatory rules panel is actively displayed to the slot. */
+    bool voluntaryActive;    /**< True while a voluntary read-only (!rules) panel is actively displayed to the slot. */
     bool panelHasOptions;    /**< True if the active mandatory panel rendered Agree/Disagree options. */
     bool forceOptions;       /**< True when an admin forced the rules prompt to require Agree/Disagree options. */
     bool kickPending;        /**< True once a delayed kick timer has been queued for the slot. */
@@ -520,6 +521,7 @@ public void OnMapStart()
         /* TIMER_FLAG_NO_MAPCHANGE auto-closes kickTimer across map transitions. */
         g_Player[i].kickTimer = null;
         g_Player[i].mandatoryActive = false;
+        g_Player[i].voluntaryActive = false;
         g_Player[i].panelHasOptions = false;
         g_Player[i].forceOptions = false;
         g_Player[i].kickPending = false;
@@ -612,6 +614,7 @@ public void OnMapEnd()
         /* TIMER_FLAG_NO_MAPCHANGE auto-closes kickTimer across map transitions. */
         g_Player[i].kickTimer = null;
         g_Player[i].mandatoryActive = false;
+        g_Player[i].voluntaryActive = false;
         g_Player[i].panelHasOptions = false;
         g_Player[i].forceOptions = false;
         g_Player[i].kickPending = false;
@@ -865,6 +868,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 /* Reset retryTimer metadata (including fastRetry) cleanly via helper. */
                 g_Player[i].ClearRetryTimerRef();
                 g_Player[i].mandatoryActive = false;
+                g_Player[i].voluntaryActive = false;
                 g_Player[i].panelHasOptions = false;
                 g_Player[i].forceOptions = false;
                 g_Player[i].kickPending = false;
@@ -917,6 +921,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     delete g_Player[i].kickTimer;
                     g_Player[i].kickPending = false;
                     g_Player[i].mandatoryActive = false;
+                    g_Player[i].voluntaryActive = false;
                     g_Player[i].panelHasOptions = false;
                     g_Player[i].joinRulesEvaluated = false;
 
@@ -991,6 +996,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                         /* Reset retryTimer metadata (including fastRetry) cleanly via helper. */
                         g_Player[i].ClearRetryTimerRef();
                         g_Player[i].mandatoryActive = false;
+                        g_Player[i].voluntaryActive = false;
                         g_Player[i].panelHasOptions = false;
                         g_Player[i].joinRulesEvaluated = false;
 
@@ -1166,9 +1172,12 @@ public Action Command_AdminShowRules(int client, int args)
             g_Player[target].userId = GetClientUserId(target);
         }
 
-        if (g_Player[target].mandatoryActive)
+        /* Close any active mandatory OR voluntary (!rules) panel owned by this plugin
+         * so an open read-only rules panel is never mistaken for a competing menu. */
+        if (g_Player[target].mandatoryActive || g_Player[target].voluntaryActive)
         {
             g_Player[target].mandatoryActive = false;
+            g_Player[target].voluntaryActive = false;
             g_Player[target].panelHasOptions = false;
             CancelRulesPanelIfOpen(target);
         }
@@ -1176,7 +1185,11 @@ public Action Command_AdminShowRules(int client, int args)
         g_Player[target].joinRulesEvaluated = true;
         g_Player[target].forceOptions = true;
 
-        if (GetClientTeam(target) != 0 && GetClientMenu(target) == MenuSource_None)
+        /* Treat a residual voluntaryActive state as unobstructed so the admin prompt
+         * replaces it immediately instead of waiting on a retry timer. */
+        MenuSource activeMenu = GetClientMenu(target);
+        if (GetClientTeam(target) != 0 &&
+            (activeMenu == MenuSource_None || (activeMenu == MenuSource_Normal && g_Player[target].voluntaryActive)))
         {
             /* Arm the retry timer before ShowRulesMenu() so that if panel.Send()
              * fails synchronously, the existing repeating timer tracks remaining
@@ -1887,8 +1900,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
     }
 
     /* Clear mandatoryActive before panel.Send() so any synchronous MenuCancel_Interrupted
-     * callback from a superseded voluntary panel is ignored. */
+     * callback from a superseded voluntary or mandatory panel is ignored. */
     g_Player[client].mandatoryActive = false;
+    g_Player[client].voluntaryActive = false;
     g_Player[client].panelHasOptions = false;
     bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
     delete panel;
@@ -1898,6 +1912,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         g_Player[client].panelHasOptions = hasOptions;
         if (voluntary)
         {
+            g_Player[client].voluntaryActive = true;
             /* Clear any stale forced-options flag if a voluntary panel was dispatched
              * so future state transitions cannot inherit an orphaned admin override. */
             g_Player[client].forceOptions = false;
@@ -1997,6 +2012,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     if (param1 <= 0 || param1 > MaxClients || !g_PluginState.enabled)
     {
         return 0;
+    }
+
+    /* Clear voluntaryActive whenever our read-only (!rules) panel closes so stale
+     * voluntary state cannot suppress genuine competing menus later. */
+    if (g_Player[param1].voluntaryActive)
+    {
+        if (action == MenuAction_Select || action == MenuAction_Cancel || action == MenuAction_End)
+        {
+            g_Player[param1].voluntaryActive = false;
+        }
     }
 
     if (!g_Player[param1].mandatoryActive)
@@ -2260,8 +2285,19 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    if (GetClientTeam(client) != 0 && GetClientMenu(client) == MenuSource_None)
+    /* If the client is viewing our own voluntary (!rules) panel, dismiss it so the
+     * mandatory prompt can take over immediately instead of counting failed attempts
+     * and kicking the player while they are reading !rules. */
+    MenuSource currentMenu = GetClientMenu(client);
+    if (GetClientTeam(client) != 0 &&
+        (currentMenu == MenuSource_None || (currentMenu == MenuSource_Normal && g_Player[client].voluntaryActive)))
     {
+        if (currentMenu == MenuSource_Normal && g_Player[client].voluntaryActive)
+        {
+            g_Player[client].voluntaryActive = false;
+            CancelRulesPanelIfOpen(client);
+        }
+
         g_Player[client].deferredGraceTick = false;
         ShowRulesMenu(client, false);
 
