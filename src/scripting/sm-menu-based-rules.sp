@@ -2151,18 +2151,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                         agreedTimestamp <= now &&
                         (g_PluginState.expiration <= 0 || (now - agreedTimestamp) < g_PluginState.expiration))
                     {
-                        bool wasActive = g_Player[i].mandatoryActive;
-                        delete g_Player[i].retryTimer;
-                        g_Player[i].ClearRetryTimerRef();
-                        g_Player[i].mandatoryActive = false;
-                        g_Player[i].panelHasOptions = false;
-                        g_Player[i].joinRulesEvaluated = true;
-
-                        if (wasActive)
-                        {
-                            g_Player[i].activePanelGen++;
-                            g_Player[i].CancelPanelIfOpen();
-                        }
+                        g_Player[i].DismissPrompt(false, true);
                     }
                 }
                 else
@@ -2192,28 +2181,9 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     continue;
                 }
 
-                bool wasActive = g_Player[i].mandatoryActive;
-                bool wasVoluntaryActive = g_Player[i].voluntaryActive;
-                delete g_Player[i].retryTimer;
-                delete g_Player[i].kickTimer;
-                /* Reset retryTimer metadata (including fastRetry) cleanly via helper. */
-                g_Player[i].ClearRetryTimerRef();
-                g_Player[i].mandatoryActive = false;
-                g_Player[i].voluntaryActive = false;
-                g_Player[i].panelHasOptions = false;
-                g_Player[i].forceOptions = false;
-                g_Player[i].kickPending = false;
-                g_Player[i].kickFromFailure = false;
-                g_Player[i].joinRulesEvaluated = false;
-
-                /* Loop guard above already verified !IsFakeClient(i). */
                 /* Dismiss both mandatory and voluntary panels when disabling so an open
                  * voluntary (!rules) panel cannot be mistaken for a competing menu on re-enable. */
-                if ((wasActive || wasVoluntaryActive) && IsClientInGame(i))
-                {
-                    g_Player[i].activePanelGen++;
-                    g_Player[i].CancelPanelIfOpen();
-                }
+                g_Player[i].DismissPrompt(true, false);
             }
         }
         else if (!wasEnabled && !g_PluginState.lateLoaded)
