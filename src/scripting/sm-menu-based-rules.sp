@@ -2339,28 +2339,32 @@ enum struct RulesPanelRenderer
      */
     void SendToClient(int client, Player player, PluginState state, TranslationCache cache, TextSanitizer sanitizer, bool voluntary = false, bool skipClientCheck = false)
     {
-        if (!skipClientCheck && (client <= 0 || client > MaxClients || !IsClientInGame(client) || IsFakeClient(client) || IsClientInKickQueue(client)))
+        /* Dispatch pre-flight client and menu-slot validation into discrete outcomes:
+         *   0: Invalid client, disconnecting, intermission active, or kick pending -> clear forceOptions and abort.
+         *   1: Unassigned team (0) or competing menu active -> record failed display attempt and return.
+         *   default: Client and menu slot are ready -> build and send panel below. */
+        switch ((!skipClientCheck && (client <= 0 || client > MaxClients || !IsClientInGame(client) || IsFakeClient(client) || IsClientInKickQueue(client))) ||
+                (!voluntary && (state.intermissionCalled || player.kickPending))
+            ? 0
+            : ((!skipClientCheck && !voluntary && (GetClientTeam(client) == 0 || GetClientMenu(client) != MenuSource_None)) ? 1 : 2))
         {
-            /* Clear any pending admin-forced option flag when aborting early on an invalid/disconnecting client. */
-            player.forceOptions = false;
-            return;
-        }
-
-        if (!voluntary && (state.intermissionCalled || player.kickPending))
-        {
-            player.forceOptions = false;
-            return;
-        }
-
-        /* Skip redundant GetClientTeam/GetClientMenu native calls when caller already verified slot readiness. */
-        if (!skipClientCheck && !voluntary && (GetClientTeam(client) == 0 || GetClientMenu(client) != MenuSource_None))
-        {
-            if (!state.intermissionCalled)
+            case 0:
             {
+                /* Clear any pending admin-forced option flag when aborting early on an invalid/disconnecting client. */
+                player.forceOptions = false;
+                return;
+            }
+            case 1:
+            {
+                /* Skip redundant GetClientTeam/GetClientMenu native calls when caller already verified slot readiness. */
                 bool kickOnFail = state.displayFailureKick && (state.showMenuOptions || player.forceOptions);
                 player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, player.retryTimer == null);
+                return;
             }
-            return;
+            default:
+            {
+                /* Client eligibility and unobstructed menu slot confirmed; proceed to panel construction. */
+            }
         }
 
         Panel panel = new Panel();
