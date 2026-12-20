@@ -857,7 +857,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
          *    falls outside a newly shortened expiration window. */
         if (g_PluginState.enabled && g_PluginState.showOnJoin && !g_PluginState.lateLoaded)
         {
-            int now = GetTime();
+            int now = 0;
             for (int i = 1; i <= MaxClients; i++)
             {
                 if (!IsClientInGame(i) || IsFakeClient(i) || g_Player[i].kickPending)
@@ -868,6 +868,11 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 if (!g_Player[i].adminChecked || !g_Player[i].cookiesCached)
                 {
                     continue;
+                }
+
+                if (now == 0)
+                {
+                    now = GetTime();
                 }
 
                 if (g_Player[i].mandatoryActive || g_Player[i].retryTimer != null)
@@ -1837,32 +1842,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
          * "\n" + questionBuffer + "\n->4. " + yesBuffer + "\n->5. " + noBuffer + "\n"
          * (18 bytes of SourceMod radio-menu markup/numbering + NUL safety margin). */
         int footerBytes = qLen + yLen + nLen + 18;
-
-        /* Format and bound the panel title before SetTitle() so title + footer
-         * never exceed initialRemaining on Radio menus (leaving options intact). */
-        int titleLen = FormatEx(textBuffer, sizeof(textBuffer), "%T", "Rules menu title", client);
-        if (titleLen >= sizeof(textBuffer) - 1)
-        {
-            /* Use the byte length returned directly by TrimIncompleteUtf8() to avoid
-             * a redundant O(n) strlen() pass over the formatted translation buffer. */
-            titleLen = TrimIncompleteUtf8(textBuffer, 0, titleLen);
-        }
-        if (hasByteLimit)
-        {
-            /* Account for SetTitle() trailing newline (+1 byte) and minimum button reserve. */
-            int minButtonsBytes = yLen + nLen + 18;
-            int maxTitleBytes = initialRemaining - minButtonsBytes - 1;
-            if (maxTitleBytes < 0)
-            {
-                maxTitleBytes = 0;
-            }
-            if (titleLen > maxTitleBytes)
-            {
-                textBuffer[maxTitleBytes] = '\0';
-                titleLen = TrimIncompleteUtf8(textBuffer, 0, maxTitleBytes);
-            }
-        }
-        panel.SetTitle(textBuffer);
+        int minButtonsBytes = yLen + nLen + 18;
+        SetBoundedPanelTitle(panel, client, hasByteLimit, initialRemaining, minButtonsBytes, textBuffer, sizeof(textBuffer));
 
         /* Skip querying TextRemaining a second time when the menu style has no byte cap. */
         int styleRemaining = hasByteLimit ? panel.TextRemaining : -1;
@@ -1911,28 +1892,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
         /* Reserve exact byte overhead for "\n->4. " + closeBuffer + "\n" (10 bytes). */
         int footerBytes = cLen + 10;
-
-        /* Format and bound the panel title before SetTitle() so an oversized title
-         * cannot silently truncate the mandatory Close option on Radio menus. */
-        int titleLen = FormatEx(textBuffer, sizeof(textBuffer), "%T", "Rules menu title", client);
-        if (titleLen >= sizeof(textBuffer) - 1)
-        {
-            titleLen = TrimIncompleteUtf8(textBuffer, 0, titleLen);
-        }
-        if (hasByteLimit)
-        {
-            int maxTitleBytes = initialRemaining - footerBytes - 1;
-            if (maxTitleBytes < 0)
-            {
-                maxTitleBytes = 0;
-            }
-            if (titleLen > maxTitleBytes)
-            {
-                textBuffer[maxTitleBytes] = '\0';
-                titleLen = TrimIncompleteUtf8(textBuffer, 0, maxTitleBytes);
-            }
-        }
-        panel.SetTitle(textBuffer);
+        SetBoundedPanelTitle(panel, client, hasByteLimit, initialRemaining, footerBytes, textBuffer, sizeof(textBuffer));
 
         /* Skip querying TextRemaining a second time when the menu style has no byte cap. */
         int styleRemaining = hasByteLimit ? panel.TextRemaining : -1;
@@ -1988,6 +1948,44 @@ void ShowRulesMenu(int client, bool voluntary = false)
             g_Player[client].forceOptions = false;
         }
     }
+}
+
+/**
+ * @brief Formats and applies a UTF-8 safe panel title bounded to preserve footer buttons.
+ *
+ * @param panel             Target Panel handle.
+ * @param client            Target client index for translation formatting.
+ * @param hasByteLimit      True if the active menu style enforces a payload byte cap.
+ * @param initialRemaining  Initial Panel.TextRemaining capacity before drawing title.
+ * @param reservedBytes     Minimum byte budget required for selectable footer options.
+ * @param textBuffer        Scratch buffer for translated title formatting.
+ * @param textBufferLen     Capacity of textBuffer.
+ * @return                  None.
+ */
+void SetBoundedPanelTitle(Panel panel, int client, bool hasByteLimit, int initialRemaining, int reservedBytes, char[] textBuffer, int textBufferLen)
+{
+    int titleLen = FormatEx(textBuffer, textBufferLen, "%T", "Rules menu title", client);
+    if (titleLen >= textBufferLen - 1)
+    {
+        titleLen = TrimIncompleteUtf8(textBuffer, 0, titleLen);
+    }
+
+    if (hasByteLimit)
+    {
+        /* Account for SetTitle() trailing newline (+1 byte) and minimum button reserve. */
+        int maxTitleBytes = initialRemaining - reservedBytes - 1;
+        if (maxTitleBytes < 0)
+        {
+            maxTitleBytes = 0;
+        }
+        if (titleLen > maxTitleBytes)
+        {
+            textBuffer[maxTitleBytes] = '\0';
+            TrimIncompleteUtf8(textBuffer, 0, maxTitleBytes);
+        }
+    }
+
+    panel.SetTitle(textBuffer);
 }
 
 /**
