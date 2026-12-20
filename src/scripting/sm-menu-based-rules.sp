@@ -1788,6 +1788,17 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     return 0;
                 }
 
+                /**
+                 * Abort retries and prevent display-failure kicks if the client holds
+                 * admin bypass privileges while sm_showrules_showtoadmins is disabled.
+                 */
+                if (!g_PluginState.showToAdmins &&
+                    CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+                {
+                    g_Player[param1].ClearRetryTimerRef();
+                    return 0;
+                }
+
                 /* Stop retrying or kicking if a non-forced client now holds a valid
                  * agreement (e.g., sm_showrules_expiration increased live). */
                 if (!g_Player[param1].adminForced &&
