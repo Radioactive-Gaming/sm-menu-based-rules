@@ -911,8 +911,10 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         if (sent)
         {
-            g_Player[client].mandatoryActive = true;
-            g_Player[client].optionsActive = showOptions;
+            /* Only enforce mandatory agreement tracking when Agree/Disagree options
+             * are actually enabled; Close-only mode (showmenuoptions 0) is informational. */
+            g_Player[client].mandatoryActive = showOptions;
+            g_Player[client].optionsActive   = showOptions;
             g_Player[client].menuShownTime = GetTime();
         }
         else if (!g_PluginState.intermissionCalled)
@@ -923,8 +925,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
             {
                 g_Player[client].ClearRetryTimerRef();
 
-                /* Do not kick if the queued menu was triggered manually by an admin. */
-                if (g_PluginState.displayFailureKick && !g_Player[client].adminForced)
+                /* Do not kick if the queued menu was triggered manually by an admin
+                 * or if Agree/Disagree enforcement is disabled (showmenuoptions 0). */
+                if (g_PluginState.displayFailureKick && showOptions && !g_Player[client].adminForced)
                 {
                     g_Player[client].ScheduleKick();
                 }
