@@ -2161,31 +2161,42 @@ enum struct TextSanitizer
                     bool isTagChar = (b0 == 0xF3 && b1 == 0xA0 && (b2 == 0x80 || b2 == 0x81));
                     /* Strip Plane-14 Variation Selectors Supplement (U+E0100..U+E01EF: 0xF3 0xA0 0x84..0x87). */
                     bool isVarSelSupp = (b0 == 0xF3 && b1 == 0xA0 && (b2 >= 0x84 && b2 <= 0x87));
-                    /* Accept valid scalar values within U+10000..U+10FFFF (excluding overlong 0xF0 0x80..0x8F
-                     * and out-of-range 0xF4 0x90..0xBF) that are not non-characters, tags, or variation selectors. */
-                    if (!((b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 >= 0x90) || isNonChar || isTagChar || isVarSelSupp))
-                    {
-                        if (writeIdx + 4 > maxInput)
-                        {
-                            break;
-                        }
-                        dest[writeIdx++] = src[i];
-                        dest[writeIdx++] = src[i + 1];
-                        dest[writeIdx++] = src[i + 2];
-                        dest[writeIdx++] = src[i + 3];
-                        seenNonSpace = true;
-                        lastNonSpaceEnd = writeIdx;
-                        i += 3;
-                        continue;
-                    }
+                    /* Classify overlong 4-byte sequences (0xF0 0x80..0x8F), out-of-range scalar values
+                     * (> U+10FFFF: 0xF4 0x90..0xBF), astral non-characters, tags, and variation selectors. */
+                    bool isRejectedFourByte = ((b0 == 0xF0 && b1 < 0x90) ||
+                                               (b0 == 0xF4 && b1 >= 0x90) ||
+                                               isNonChar || isTagChar || isVarSelSupp);
 
-                    /* Replace rejected 4-byte sequence (overlong, > U+10FFFF, non-char, tag, or variation selector) with space. */
-                    if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                    /* Dispatch 4-byte UTF-8 sanitization into mutually exclusive outcomes:
+                     *   case 1: Overlong, > U+10FFFF, non-char, tag, or variation selector -> replace with space.
+                     *   default: Valid 4-byte scalar value within U+10000..U+10FFFF -> copy verbatim. */
+                    switch (view_as<int>(isRejectedFourByte))
                     {
-                        dest[writeIdx++] = ' ';
+                        case 1:
+                        {
+                            if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                            {
+                                dest[writeIdx++] = ' ';
+                            }
+                            i += 3;
+                            continue;
+                        }
+                        default:
+                        {
+                            if (writeIdx + 4 > maxInput)
+                            {
+                                break;
+                            }
+                            dest[writeIdx++] = src[i];
+                            dest[writeIdx++] = src[i + 1];
+                            dest[writeIdx++] = src[i + 2];
+                            dest[writeIdx++] = src[i + 3];
+                            seenNonSpace = true;
+                            lastNonSpaceEnd = writeIdx;
+                            i += 3;
+                            continue;
+                        }
                     }
-                    i += 3;
-                    continue;
                 }
                 /* Malformed/truncated 4-byte UTF-8 sequence; replace orphaned lead byte with space. */
                 if (seenNonSpace && dest[writeIdx - 1] != ' ')
