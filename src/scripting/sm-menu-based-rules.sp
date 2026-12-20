@@ -3245,17 +3245,24 @@ public Action Timer_KickPlayer(Handle timer, int userid)
 }
 
 /**
- * @brief Evaluates join-time rules prompt eligibility for a client.
- *
- * Runs once both admin checks and ClientPrefs cookies are ready for a
- * newly connected or late-loaded client.
- *
- * @param[in] client    Client index.
- * @param[in] currentTime Optional pre-fetched Unix timestamp (0 to query GetTime() on demand).
- * @return                  None.
+ * @brief Stateless controller encapsulating join-time rules eligibility evaluation.
  */
-void EvaluateClientJoinRules(int client, int currentTime = 0)
+enum struct RulesController
 {
+    int dummy; /**< Required placeholder field for SourcePawn 1.12 enum struct compliance. */
+
+    /**
+     * @brief Evaluates join-time rules prompt eligibility for a client.
+     *
+     * Runs once both admin checks and ClientPrefs cookies are ready for a
+     * newly connected or late-loaded client.
+     *
+     * @param[in] client    Client index.
+     * @param[in] currentTime Optional pre-fetched Unix timestamp (0 to query GetTime() on demand).
+     * @return                  None.
+     */
+    void EvaluateJoinRules(int client, int currentTime = 0)
+    {
     /* All callers already guarantee IsClientConnected(client) / IsClientInGame(client). */
     if (g_PluginState.lateLoaded ||
         g_Player[client].joinRulesEvaluated ||
@@ -3305,4 +3312,23 @@ void EvaluateClientJoinRules(int client, int currentTime = 0)
 
     /* Queue the repeating display timer to present the rules panel once an unobstructed menu slot is ready */
     g_Player[client].StartRetryTimer();
+    }
+}
+
+/**
+ * @brief Global stateless rules evaluation controller instance.
+ * @var g_RulesController Global RulesController singleton struct.
+ */
+RulesController g_RulesController;
+
+/**
+ * @brief Forwards join-time rules prompt evaluation to g_RulesController.
+ *
+ * @param[in] client      Client index.
+ * @param[in] currentTime Optional pre-fetched Unix timestamp (0 to query GetTime() on demand).
+ * @return                None.
+ */
+void EvaluateClientJoinRules(int client, int currentTime = 0)
+{
+    g_RulesController.EvaluateJoinRules(client, currentTime);
 }
