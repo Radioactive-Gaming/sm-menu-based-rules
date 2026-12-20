@@ -1637,6 +1637,17 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
             continue;
         }
 
+        /* Fast-path ASCII space (0x20) immediately after printable ASCII so spaces
+         * bypass all multi-byte UTF-8 range checks while trimming leading spaces. */
+        if (b0 == 0x20)
+        {
+            if (seenNonSpace && dest[writeIdx - 1] != ' ')
+            {
+                dest[writeIdx++] = ' ';
+            }
+            continue;
+        }
+
         /* Convert double quotes to single quotes so log delimiters cannot be spoofed */
         if (b0 == 0x22)
         {
@@ -1800,12 +1811,6 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                 dest[writeIdx++] = ' ';
             }
             continue;
-        }
-
-        /* Collapse consecutive ASCII spaces (0x20) while trimming leading whitespace */
-        if (b0 == 0x20 && seenNonSpace && dest[writeIdx - 1] != ' ')
-        {
-            dest[writeIdx++] = ' ';
         }
     }
 
