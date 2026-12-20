@@ -3139,69 +3139,71 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     switch (action)
     {
         case MenuAction_Select:
-        /* Snapshot panelHasOptions and clear both active panel flags immediately so
-         * panelHasOptions is never left stale after the panel closes. */
-        bool hadOptions = g_Player[param1].panelHasOptions;
-        g_Player[param1].mandatoryActive = false;
-        g_Player[param1].panelHasOptions = false;
-
-        switch (param2)
         {
-            case 4:
-            {
-                /* Slot 4 is either "Agree" (hadOptions == true) or "Close" (!hadOptions):
-                 * clear retry state and persist the acknowledgment timestamp so
-                 * sm_showrules_expiration prevents re-prompting on subsequent maps. */
-                g_Player[param1].RecordAgreement(g_PluginState.cookie);
+            /* Snapshot panelHasOptions and clear both active panel flags immediately so
+             * panelHasOptions is never left stale after the panel closes. */
+            bool hadOptions = g_Player[param1].panelHasOptions;
+            g_Player[param1].mandatoryActive = false;
+            g_Player[param1].panelHasOptions = false;
 
-                /* Delegate optional SayText2 confirmation to g_ChatNotifier to keep stack frame lean. */
-                if (hadOptions)
-                {
-                    g_ChatNotifier.SendAgreeConfirmation(param1, g_TranslationCache, g_Sanitizer);
-                }
-                return 0;
-            }
-            case 5:
+            switch (param2)
             {
-                /* Require hadOptions so manually sending `menuselect 5` on a Close-only panel cannot trigger a Disagree kick. */
-                if (hadOptions)
+                case 4:
                 {
-                    /* Client selected Disagree (slot 5): clear retry state, announce if enabled, and queue delayed kick */
-                    g_Player[param1].StopRetryAndClearForce();
+                    /* Slot 4 is either "Agree" (hadOptions == true) or "Close" (!hadOptions):
+                     * clear retry state and persist the acknowledgment timestamp so
+                     * sm_showrules_expiration prevents re-prompting on subsequent maps. */
+                    g_Player[param1].RecordAgreement(g_PluginState.cookie);
 
-                    /* Delegate localized disagree chat announcement to g_ChatNotifier. */
-                    g_ChatNotifier.Broadcast(param1, g_Player[param1], g_PluginState, g_TranslationCache, g_Sanitizer);
-                    g_Player[param1].ScheduleKick();
+                    /* Delegate optional SayText2 confirmation to g_ChatNotifier to keep stack frame lean. */
+                    if (hadOptions)
+                    {
+                        g_ChatNotifier.SendAgreeConfirmation(param1, g_TranslationCache, g_Sanitizer);
+                    }
                     return 0;
                 }
-            }
-        }
+                case 5:
+                {
+                    /* Require hadOptions so manually sending `menuselect 5` on a Close-only panel cannot trigger a Disagree kick. */
+                    if (hadOptions)
+                    {
+                        /* Client selected Disagree (slot 5): clear retry state, announce if enabled, and queue delayed kick */
+                        g_Player[param1].StopRetryAndClearForce();
 
-        /* A client can manually send `menuselect <slot>` for an unbound key (e.g., 1-3 or 6-9),
-         * which closes the client's radio HUD without selecting a valid option. Count this as a
-         * failed display attempt and fast-reprompt (0.1s) so players cannot indefinitely bypass
-         * mandatory rules prompts using console `menuselect` binds without reaching displayAttempts. */
-        if (!g_PluginState.intermissionCalled)
-        {
-            /* Only kick on display-attempt exhaustion when Agree/Disagree options were required (hadOptions). */
-            bool kickOnFail = (hadOptions && g_PluginState.displayFailureKick);
-            g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, true, 0.1);
+                        /* Delegate localized disagree chat announcement to g_ChatNotifier. */
+                        g_ChatNotifier.Broadcast(param1, g_Player[param1], g_PluginState, g_TranslationCache, g_Sanitizer);
+                        g_Player[param1].ScheduleKick();
+                        return 0;
+                    }
+                }
+            }
+
+            /* A client can manually send `menuselect <slot>` for an unbound key (e.g., 1-3 or 6-9),
+             * which closes the client's radio HUD without selecting a valid option. Count this as a
+             * failed display attempt and fast-reprompt (0.1s) so players cannot indefinitely bypass
+             * mandatory rules prompts using console `menuselect` binds without reaching displayAttempts. */
+            if (!g_PluginState.intermissionCalled)
+            {
+                /* Only kick on display-attempt exhaustion when Agree/Disagree options were required (hadOptions). */
+                bool kickOnFail = (hadOptions && g_PluginState.displayFailureKick);
+                g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, true, 0.1);
+            }
+            else
+            {
+                /* Ensure any active retryTimer is closed and cleared if intermission began mid-selection. */
+                g_Player[param1].StopRetryAndClearForce();
+            }
+            return 0;
         }
-        else
-        {
-            /* Ensure any active retryTimer is closed and cleared if intermission began mid-selection. */
-            g_Player[param1].StopRetryAndClearForce();
-        }
-        return 0;
     }
 
-        /* Snapshot panelHasOptions and clear both active panel flags immediately. */
-        bool hadOptions = g_Player[param1].panelHasOptions;
-        g_Player[param1].mandatoryActive = false;
-        g_Player[param1].panelHasOptions = false;
+    /* Snapshot panelHasOptions and clear both active panel flags immediately. */
+    bool hadOptions = g_Player[param1].panelHasOptions;
+    g_Player[param1].mandatoryActive = false;
+    g_Player[param1].panelHasOptions = false;
 
-        switch (param2)
-        {
+    switch (param2)
+    {
             case MenuCancel_Disconnected:
             {
                 /* Client disconnected while panel was open: clean up all active timers and flags */
@@ -3269,7 +3271,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_Player[param1].StopRetryAndClearForce();
                 }
             }
-        }
+    }
 
     return 0;
 }
