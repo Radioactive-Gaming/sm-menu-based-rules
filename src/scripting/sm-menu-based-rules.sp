@@ -2434,13 +2434,15 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
     /* Clear mandatoryActive before panel.Send() so any synchronous MenuCancel_Interrupted
      * callback from a superseded voluntary or mandatory panel is ignored. */
+    bool prevVoluntaryActive = g_Player[client].voluntaryActive;
+    int prevPanelGen = g_Player[client].activePanelGen;
     g_Player[client].mandatoryActive = false;
     g_Player[client].voluntaryActive = false;
     g_Player[client].panelHasOptions = false;
     /* Increment generation ID so any delayed MenuAction_End from a superseded panel
      * cannot clear state belonging to this newly dispatched panel instance. */
-    g_Player[client].activePanelGen++;
-    int sentGen = g_Player[client].activePanelGen;
+    int sentGen = prevPanelGen + 1;
+    g_Player[client].activePanelGen = sentGen;
     bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
     delete panel;
 
@@ -2471,11 +2473,17 @@ void ShowRulesMenu(int client, bool voluntary = false)
     }
     else if (voluntary)
     {
+        /* Restore prior generation ID and voluntary state if Panel.Send() failed
+         * without superseding an already-open panel. */
+        g_Player[client].activePanelGen = prevPanelGen;
+        g_Player[client].voluntaryActive = prevVoluntaryActive;
         /* Clear any stale forced-options flag even if a voluntary panel send fails. */
         g_Player[client].forceOptions = false;
     }
     else
     {
+        g_Player[client].activePanelGen = prevPanelGen;
+        g_Player[client].voluntaryActive = prevVoluntaryActive;
         if (!g_PluginState.intermissionCalled)
         {
             bool kickOnFail = g_PluginState.displayFailureKick && (g_PluginState.showMenuOptions || g_Player[client].forceOptions);
