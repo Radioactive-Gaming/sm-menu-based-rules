@@ -1403,6 +1403,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         g_Player[param1].optionsActive = false;
         g_Player[param1].adminForced = false;
 
+        /* A menu selection confirms the panel rendered on the client; clear any
+         * prior display failure streak so sporadic glitches do not accumulate. */
+        g_Player[param1].displayCount = 0;
+
         if (!hadOptions)
         {
             if (param2 == 4)
@@ -1510,7 +1514,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_Interrupted:
             {
                 /* Another server menu/vote (e.g., MapChooser/RTV) superseded the rules panel.
-                 * Re-queue without incrementing displayCount so competing server menus do not kick players. */
+                 * Reset displayCount since the panel was actively displayed prior to interruption,
+                 * and re-queue cleanly so competing server menus do not kick players. */
+                g_Player[param1].displayCount = 0;
                 if (!g_PluginState.intermissionCalled)
                 {
                     g_Player[param1].StartRetryTimer(false);
@@ -1536,7 +1542,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
 
                 /* Pressing 0 (slot10) dismisses the panel but is not a display failure
-                 * or an explicit disagreement; re-queue without incrementing displayCount. */
+                 * or an explicit disagreement; reset displayCount since the panel displayed. */
+                g_Player[param1].displayCount = 0;
                 if (!g_PluginState.intermissionCalled)
                 {
                     g_Player[param1].StartRetryTimer(false);
