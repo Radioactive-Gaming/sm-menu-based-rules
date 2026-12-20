@@ -908,31 +908,39 @@ enum struct PluginState
         this.enabled = newEnabled;
         LogMessage("[INFO] Plugin %s.", this.enabled ? "enabled" : "disabled");
 
-        if (!this.enabled)
+        /* Dispatch live plugin toggle into discrete enabled/disabled state paths
+         * via switch rather than chaining boolean if/else if conditions. */
+        switch (view_as<int>(this.enabled))
         {
-            for (int i = 1; i <= MaxClients; i++)
+            case 0:
             {
-                if (!IsClientConnected(i) || IsFakeClient(i))
+                for (int i = 1; i <= MaxClients; i++)
                 {
-                    continue;
-                }
+                    if (!IsClientConnected(i) || IsFakeClient(i))
+                    {
+                        continue;
+                    }
 
-                players[i].DismissPrompt(true, false);
+                    players[i].DismissPrompt(true, false);
+                }
             }
-        }
-        else if (!wasEnabled && !this.lateLoaded)
-        {
-            for (int i = 1; i <= MaxClients; i++)
+            default:
             {
-                if (!IsClientInGame(i) || IsFakeClient(i))
+                if (!wasEnabled && !this.lateLoaded)
                 {
-                    continue;
-                }
+                    for (int i = 1; i <= MaxClients; i++)
+                    {
+                        if (!IsClientInGame(i) || IsFakeClient(i))
+                        {
+                            continue;
+                        }
 
-                if (players[i].adminChecked && players[i].cookiesCached)
-                {
-                    players[i].joinRulesEvaluated = false;
-                    controller.EvaluateJoinRules(i, players[i], this);
+                        if (players[i].adminChecked && players[i].cookiesCached)
+                        {
+                            players[i].joinRulesEvaluated = false;
+                            controller.EvaluateJoinRules(i, players[i], this);
+                        }
+                    }
                 }
             }
         }
