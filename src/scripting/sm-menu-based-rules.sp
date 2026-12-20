@@ -2462,6 +2462,48 @@ enum struct RulesController
     }
 
     /**
+     * @brief Initializes client slot indices across all MAXPLAYERS entries.
+     *
+     * @param[in,out] players  Global per-slot Player state array.
+     * @return                 None.
+     */
+    void InitPlayerSlots(Player[] players)
+    {
+        for (int i = 1; i <= MAXPLAYERS; i++)
+        {
+            players[i].index = i;
+        }
+    }
+
+    /**
+     * @brief Clears map-scoped panel and timer state across all MAXPLAYERS slots.
+     *
+     * @param[in,out] players  Global per-slot Player state array.
+     * @return                 None.
+     */
+    void ResetAllMapStates(Player[] players)
+    {
+        for (int i = 1; i <= MAXPLAYERS; i++)
+        {
+            players[i].ResetMapState();
+        }
+    }
+
+    /**
+     * @brief Closes all active timers and resets every slot across MAXPLAYERS.
+     *
+     * @param[in,out] players  Global per-slot Player state array.
+     * @return                 None.
+     */
+    void ResetAllPlayers(Player[] players)
+    {
+        for (int i = 1; i <= MAXPLAYERS; i++)
+        {
+            players[i].Reset();
+        }
+    }
+
+    /**
      * @brief Initializes per-slot session state when a client connects.
      *
      * @param[in]     client  Client index (1..MAXPLAYERS).
@@ -3207,10 +3249,7 @@ public void OnPluginStart()
     }
 
     /* Initialize client slot indices; defer late-load evaluation until OnConfigsExecuted */
-    for (int i = 1; i <= MAXPLAYERS; i++)
-    {
-        g_Player[i].index = i;
-    }
+    g_RulesController.InitPlayerSlots(g_Player);
 
     /* Gate join-time checks until OnConfigsExecuted() loads AutoExecConfig and per-map overrides */
     g_PluginState.lateLoaded = true;
@@ -3241,12 +3280,7 @@ public void OnMapStart()
      * (or Timer_FinalizeLateLoad) applies AutoExecConfig and per-map overrides. */
     g_PluginState.OnMapStart(Timer_FinalizeLateLoad);
 
-    /* Iterate up to MAXPLAYERS so no slot can retain stale map-scoped flags or
-     * timer handles if MaxClients changes between map transitions. */
-    for (int i = 1; i <= MAXPLAYERS; i++)
-    {
-        g_Player[i].ResetMapState();
-    }
+    g_RulesController.ResetAllMapStates(g_Player);
 }
 
 /**
@@ -3318,11 +3352,7 @@ public void OnMapEnd()
 {
     g_PluginState.OnMapEnd();
 
-    /* Iterate up to MAXPLAYERS to guarantee full array cleanup across map boundaries. */
-    for (int i = 1; i <= MAXPLAYERS; i++)
-    {
-        g_Player[i].ResetMapState();
-    }
+    g_RulesController.ResetAllMapStates(g_Player);
 }
 
 /**
@@ -3334,13 +3364,7 @@ public void OnMapEnd()
  */
 public void OnPluginEnd()
 {
-    /* Iterate up to MAXPLAYERS rather than MaxClients so all slots initialized
-     * in OnPluginStart() are guaranteed to be cleaned up even if the plugin is
-     * unloaded before OnMapStart() initializes MaxClients. */
-    for (int i = 1; i <= MAXPLAYERS; i++)
-    {
-        g_Player[i].Reset();
-    }
+    g_RulesController.ResetAllPlayers(g_Player);
 
     g_PluginState.Reset();
 }
