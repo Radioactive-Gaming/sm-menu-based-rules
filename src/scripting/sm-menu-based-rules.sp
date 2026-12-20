@@ -1561,6 +1561,15 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     hadOptions &&
                     !g_Player[param1].adminForced)
                 {
+                    /* Abort timeout enforcement if the client now holds a valid,
+                     * unexpired agreement (e.g., sm_showrules_expiration raised live). */
+                    if (g_Player[param1].HasValidAgreement(GetTime(), g_PluginState.expiration))
+                    {
+                        g_Player[param1].displayCount = 0;
+                        g_Player[param1].adminForced = false;
+                        return 0;
+                    }
+
                     int team = GetClientTeam(param1);
 
                     /* Defer timeout kicks and re-queue if the client is currently in an
@@ -1635,6 +1644,15 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_NoDisplay:
             {
+                /* Stop retrying or kicking if a non-forced client now holds a valid
+                 * agreement (e.g., sm_showrules_expiration increased live). */
+                if (!g_Player[param1].adminForced &&
+                    g_Player[param1].HasValidAgreement(GetTime(), g_PluginState.expiration))
+                {
+                    g_Player[param1].ClearRetryTimerRef();
+                    return 0;
+                }
+
                 /* Re-queue without incrementing displayCount if the client has not
                  * finished team/class selection yet, is still within the VGUI/MOTD
                  * settle window, or another menu took the slot on the same tick. */
@@ -1728,6 +1746,15 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     {
         g_Player[client].ClearRetryTimerRef();
         g_Player[client].adminForced = false;
+        return Plugin_Stop;
+    }
+
+    /* Stop polling if a non-forced client's prior agreement became valid again
+     * (e.g., sm_showrules_expiration was raised live while queued). */
+    if (!g_Player[client].adminForced &&
+        g_Player[client].HasValidAgreement(GetTime(), g_PluginState.expiration))
+    {
+        g_Player[client].ClearRetryTimerRef();
         return Plugin_Stop;
     }
 
