@@ -64,6 +64,7 @@ enum struct Player
     int agreedTimestamp;   /**< Unix timestamp of the client's last valid rules agreement (0 if none). */
     float menuShownTime;   /**< Engine timestamp when the active mandatory rules panel was sent. */
     float readySinceTime;  /**< Engine timestamp when the client first passed team/class readiness checks. */
+    float actedSinceTime;  /**< Engine timestamp when the client first sent confirmed input this map. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
@@ -426,11 +427,13 @@ public void OnPluginStart()
             /* On late plugin load, assume already-alive players have active input
              * so existing connected players are not indefinitely deferred. */
             g_Player[i].hasActed = true;
+            g_Player[i].actedSinceTime = GetEngineTime();
         }
         else if (GetClientButtons(i) != 0)
         {
             /* Mark players already pressing buttons on late-load as active. */
             g_Player[i].hasActed = true;
+            g_Player[i].actedSinceTime = GetEngineTime();
         }
 
         if (AreClientCookiesCached(i))
@@ -466,6 +469,7 @@ public void OnMapStart()
         {
             g_Player[i].hasSpawned     = false;
             g_Player[i].hasActed       = false;
+            g_Player[i].actedSinceTime = 0.0;
             g_Player[i].readySinceTime = 0.0;
         }
     }
@@ -630,6 +634,7 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
     if (!g_Player[client].hasActed && (buttons != 0 || impulse != 0) && !IsFakeClient(client))
     {
         g_Player[client].hasActed = true;
+        g_Player[client].actedSinceTime = GetEngineTime();
     }
 
     return Plugin_Continue;
@@ -1154,11 +1159,15 @@ bool ShouldCountDisplayFailure(int client)
     }
 
     /* For Spectators (team 1) who never spawn, require both active client input
-     * (hasActed) and a 15-second VGUI/MOTD settle window before penalizing display
+     * (hasActed) and a 15-second VGUI/MOTD settle window measured from whichever
+     * occurred later (team readiness or first input) before penalizing display
      * failures; active-team players (team > 1) are only penalized once alive in-game. */
+    float settleStart = (g_Player[client].actedSinceTime > g_Player[client].readySinceTime)
+                        ? g_Player[client].actedSinceTime
+                        : g_Player[client].readySinceTime;
     return (GetClientTeam(client) == 1) &&
            g_Player[client].hasActed &&
-           ((GetEngineTime() - g_Player[client].readySinceTime) >= 15.0);
+           ((GetEngineTime() - settleStart) >= 15.0);
 }
 
 /**
@@ -1352,6 +1361,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         {
             /* Player actively selected Agree; mark input as confirmed. */
             g_Player[param1].hasActed = true;
+            g_Player[param1].actedSinceTime = GetEngineTime();
 
             int now = GetTime();
             g_Player[param1].agreedTimestamp = now;
@@ -1374,6 +1384,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     {
         /* Any menu slot selection proves the client is actively at their keyboard. */
         g_Player[param1].hasActed = true;
+        if (g_Player[param1].actedSinceTime <= 0.0)
+        {
+            g_Player[param1].actedSinceTime = GetEngineTime();
+        }
 
         bool hadOptions     = g_Player[param1].optionsActive;
         bool wasAdminForced = g_Player[param1].adminForced;
@@ -1504,6 +1518,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     (GetEngineTime() - g_Player[param1].menuShownTime) >= 1.5)
                 {
                     g_Player[param1].hasActed = true;
+                    if (g_Player[param1].actedSinceTime <= 0.0)
+                    {
+                        g_Player[param1].actedSinceTime = GetEngineTime();
+                    }
                 }
 
                 /* Pressing 0 (slot10) dismisses the panel but is not a display failure
