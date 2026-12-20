@@ -1959,9 +1959,12 @@ enum struct RulesPanelRenderer
                 panel.DrawText(textBuffer);
                 if (hasByteLimit)
                 {
-                    /* Subtract exact written footprint (lineLen + trailing newline) directly
-                     * in Pawn instead of crossing the C++ Panel.TextRemaining native boundary. */
-                    remainingBytes -= lineCost;
+                    /* Re-sync remainingBytes from Panel.TextRemaining after drawing so any
+                     * style-specific escaping or overhead is accounted for before the next line. */
+                    int postDrawRemaining = panel.TextRemaining;
+                    remainingBytes = (postDrawRemaining >= 0 && postDrawRemaining < (remainingBytes - lineCost))
+                        ? postDrawRemaining
+                        : (remainingBytes - lineCost);
                 }
             }
         }
