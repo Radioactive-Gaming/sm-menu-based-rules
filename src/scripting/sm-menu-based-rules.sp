@@ -1934,10 +1934,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     hadOptions &&
                     g_PluginState.showMenuOptions)
                 {
-                    /* Guard against accidental slot10 keypresses within 1.5s of display
+                    /* Guard against accidental slot10 ('0') keypresses within 1.5s of
+                     * display, within 3.0s of initial post-spawn input (closing game HUDs),
                      * or while actively engaged in combat by re-showing the panel once. */
                     float nowExit = GetEngineTime();
                     if ((nowExit - g_Player[param1].menuShownTime) < 1.5 ||
+                        (g_Player[param1].actedSinceTime > 0.0 && (nowExit - g_Player[param1].actedSinceTime) < 3.0) ||
                         (!wasAdminForced && g_Player[param1].combatUntilTime > nowExit))
                     {
                         g_Player[param1].adminForced = wasAdminForced;
