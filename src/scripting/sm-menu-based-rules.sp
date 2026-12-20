@@ -419,6 +419,8 @@ public void OnMapStart()
  */
 public void OnClientConnected(int client)
 {
+    /* Guarantee a clean per-slot state in case a prior disconnect was missed. */
+    g_Player[client].Reset();
     g_Player[client].userId = GetClientUserId(client);
 }
 
@@ -908,6 +910,16 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
  */
 void ShowRulesMenu(int client, bool voluntary = false)
 {
+    /* Never allow a voluntary read-only display to overwrite active, queued,
+     * or pending-kick mandatory enforcement state on the same tick. */
+    if (voluntary &&
+        (g_Player[client].mandatoryActive ||
+         g_Player[client].retryTimer != null ||
+         g_Player[client].kickPending))
+    {
+        return;
+    }
+
     char title[MAX_MENU_TEXT_LENGTH];
     char phrase[16];
     char ruleLine[MAX_RULE_LINE_LENGTH];
@@ -987,6 +999,14 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 return;
             }
 
+            /* Do not penalize displayCount or kick if the client is no longer in-game
+             * or has not yet selected a team (team 0, e.g., still viewing MOTD/loading). */
+            if (!IsClientInGame(client) || GetClientTeam(client) == 0)
+            {
+                g_Player[client].StartRetryTimer(false);
+                return;
+            }
+
             g_Player[client].displayCount++;
 
             if (g_Player[client].displayCount >= g_PluginState.displayAttempts)
@@ -1028,6 +1048,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 {
     if (param1 <= 0 || param1 > MaxClients || !g_PluginState.enabled)
     {
+        return 0;
+    }
+
+    /* Ignore callbacks if the client is no longer in-game (e.g., disconnected on
+     * the same frame as a timeout or map transition). */
+    if (!IsClientInGame(param1))
+    {
+        g_Player[param1].mandatoryActive = false;
         return 0;
     }
 
@@ -1123,7 +1151,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_Timeout:
             {
                 /* Do not kick players who let an admin-forced sm_showrules panel time out. */
-                if (!g_PluginState.intermissionCalled && hadOptions && !g_Player[param1].adminForced)
+                if (!g_PluginState.intermissionCalled &&
+                    IsServerProcessing() &&
+                    hadOptions &&
+                    !g_Player[param1].adminForced)
                 {
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
@@ -1160,7 +1191,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             {
                 /* Re-queue without incrementing displayCount if the client has not
                  * selected a team yet (team 0), matching Timer_CheckForMenu behavior. */
-                if (!g_PluginState.intermissionCalled &&
+                if (!g_PluginState.intermissionCalled && IsServerProcessing() &&
                     (!IsClientInGame(param1) || GetClientTeam(param1) == 0))
                 {
                     g_Player[param1].StartRetryTimer(false);
@@ -1213,6 +1244,10 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
 
     if (client <= 0 || !IsClientInGame(client))
     {
+        if (client > 0 && client <= MaxClients)
+        {
+            g_Player[client].ClearRetryTimerRef();
+        }
         return Plugin_Stop;
     }
 
@@ -1273,7 +1308,11 @@ public Action Timer_KickPlayer(Handle timer, int userid)
         /* Do not kick if the plugin was disabled, map intermission began,
          * Agree/Disagree enforcement was turned off, or the prompt was admin-forced
          * during the 0.5-second kick delay window. */
-        if (!g_PluginState.enabled || g_PluginState.intermissionCalled || !g_PluginState.showMenuOptions || g_Player[client].adminForced)
+        if (!g_PluginState.enabled ||
+            !IsServerProcessing() ||
+            g_PluginState.intermissionCalled ||
+            !g_PluginState.showMenuOptions ||
+            g_Player[client].adminForced)
         {
             return Plugin_Stop;
         }
