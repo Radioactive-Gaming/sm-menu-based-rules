@@ -2731,7 +2731,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
          * mandatory rules prompts using console `menuselect` binds without reaching displayAttempts. */
         if (!g_PluginState.intermissionCalled)
         {
-            g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, true, 0.1);
+            /* Only kick on display-attempt exhaustion when Agree/Disagree options were required (hadOptions). */
+            bool kickOnFail = (hadOptions && g_PluginState.displayFailureKick);
+            g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, true, 0.1);
         }
         else
         {
