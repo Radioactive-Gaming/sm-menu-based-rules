@@ -621,6 +621,23 @@ enum struct PluginState
     }
 
     /**
+     * @brief Registers the ClientPrefs cookie used to persist rules agreement timestamps.
+     *
+     * Logs an error if ClientPrefs registration fails so callers fall back cleanly
+     * to in-memory session tracking.
+     *
+     * @return          None.
+     */
+    void RegisterCookies()
+    {
+        this.cookie = RegClientCookie("showrules", "Rules Agreement Timestamp", CookieAccess_Protected);
+        if (this.cookie == null)
+        {
+            LogError("Failed to register 'showrules' ClientPrefs cookie; rule agreements will not persist across sessions.");
+        }
+    }
+
+    /**
      * @brief Converts expiration hours to seconds with 32-bit overflow clamping.
      *
      * @note   SourcePawn 1.12 `int` cells are strictly 32-bit signed integers
@@ -2676,6 +2693,30 @@ enum struct RulesController
     }
 
     /**
+     * @brief Validates and executes the one-shot late-load fallback timer callback.
+     *
+     * @param[in]     timer    One-shot timer handle.
+     * @param[in,out] players  Global per-slot Player state array.
+     * @param[in,out] state    Global PluginState configuration struct.
+     * @return                 Plugin_Stop.
+     */
+    Action OnLateLoadTimer(Handle timer, Player[] players, PluginState state)
+    {
+        if (state.lateLoadTimer != timer)
+        {
+            return Plugin_Stop;
+        }
+
+        state.lateLoadTimer = null;
+        if (state.lateLoaded)
+        {
+            this.FinalizeLateLoad(players, state);
+        }
+
+        return Plugin_Stop;
+    }
+
+    /**
      * @brief Advances one polling tick of a client's repeating menu-display retry timer.
      *
      * Checks whether the client has selected a team with an unobstructed menu slot
@@ -3342,11 +3383,7 @@ public void OnPluginStart()
     g_TranslationCache.Init();
 
     /* Register ClientPrefs cookie for rule acceptance timestamps */
-    g_PluginState.cookie = RegClientCookie("showrules", "Rules Agreement Timestamp", CookieAccess_Protected);
-    if (g_PluginState.cookie == null)
-    {
-        LogError("Failed to register 'showrules' ClientPrefs cookie; rule agreements will not persist across sessions.");
-    }
+    g_PluginState.RegisterCookies();
 
     /* Initialize client slot indices; defer late-load evaluation until OnConfigsExecuted */
     g_RulesController.InitPlayerSlots(g_Player);
@@ -3395,18 +3432,7 @@ public void OnConfigsExecuted()
  */
 public Action Timer_FinalizeLateLoad(Handle timer)
 {
-    if (g_PluginState.lateLoadTimer != timer)
-    {
-        return Plugin_Stop;
-    }
-
-    g_PluginState.lateLoadTimer = null;
-    if (g_PluginState.lateLoaded)
-    {
-        g_RulesController.FinalizeLateLoad(g_Player, g_PluginState);
-    }
-
-    return Plugin_Stop;
+    return g_RulesController.OnLateLoadTimer(timer, g_Player, g_PluginState);
 }
 
 /**
