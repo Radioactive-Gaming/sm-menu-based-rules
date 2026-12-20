@@ -282,11 +282,15 @@ enum struct Player
      * stale mandatoryActive flags cannot dismiss unrelated non-panel HUD states
      * or no-op across the native boundary when no menu is displayed.
      *
+     * @param[in] verifyMenuSource  True to query GetClientMenu() before cancelling;
+     *                              false when the caller has already verified MenuSource_Normal.
      * @return          None.
      */
-    void CancelPanelIfOpen()
+    void CancelPanelIfOpen(bool verifyMenuSource = true)
     {
-        if (GetClientMenu(this.index) == MenuSource_Normal)
+        /* Skip querying GetClientMenu() when the caller already confirmed
+         * MenuSource_Normal, avoiding a redundant C++ native call. */
+        if (!verifyMenuSource || GetClientMenu(this.index) == MenuSource_Normal)
         {
             CancelClientMenu(this.index, true);
         }
@@ -2036,7 +2040,8 @@ public Action Command_AdminShowRules(int client, int args)
                 g_Player[target].activePanelGen++;
                 if (currentMenu == MenuSource_Normal)
                 {
-                    CancelClientMenu(target, true);
+                    /* Reuse CancelPanelIfOpen(false) since currentMenu is already verified. */
+                    g_Player[target].CancelPanelIfOpen(false);
                 }
             }
             g_Player[target].StartRetryTimer();
