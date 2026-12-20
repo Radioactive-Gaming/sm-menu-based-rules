@@ -70,6 +70,7 @@ enum struct Player
     bool optionsActive;    /**< True if the active mandatory panel rendered Agree/Disagree options. */
     bool adminForced;      /**< True when the active/queued prompt was triggered manually via sm_showrules. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
+    bool hasSpawned;       /**< True once the client has spawned alive at least once this session. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
     int kickSerial;        /**< Monotonic generation counter invalidating cancelled kick timers. */
     Handle retryTimer;     /**< Active repeating timer handle awaiting an unobstructed menu slot. */
@@ -378,6 +379,7 @@ public void OnPluginStart()
     HookEventEx("finale_win",               Event_GameOver,   EventHookMode_PostNoCopy);
     HookEventEx("map_transition",           Event_GameOver,   EventHookMode_PostNoCopy);
     HookEventEx("server_changelevel",       Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("player_spawn",             Event_PlayerSpawn, EventHookMode_Post);
 
     /* Load translation files */
     LoadTranslations("common.phrases");
@@ -402,6 +404,11 @@ public void OnPluginStart()
         if (!IsClientInGame(i) || IsFakeClient(i) || IsClientSourceTV(i) || IsClientReplay(i))
         {
             continue;
+        }
+
+        if (IsPlayerAlive(i))
+        {
+            g_Player[i].hasSpawned = true;
         }
 
         if (AreClientCookiesCached(i))
@@ -740,6 +747,23 @@ public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
     g_PluginState.intermissionCalled = true;
 }
 
+/**
+ * Event callback invoked when a player spawns into the world. Marks the client
+ * as having actively entered gameplay so timeout enforcement is no longer deferred.
+ *
+ * @param event         Handle to the player_spawn event.
+ * @param name          Event name string.
+ * @param dontBroadcast True if the event was not broadcast to clients.
+ */
+public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client))
+    {
+        g_Player[client].hasSpawned = true;
+    }
+}
+
 /* ============================================================================
  * Commands & Listeners
  * ============================================================================ */
@@ -1013,6 +1037,11 @@ bool IsClientReadyForMenu(int client)
         }
     }
 
+    if (IsPlayerAlive(client))
+    {
+        g_Player[client].hasSpawned = true;
+    }
+
     if (g_Player[client].readySinceTime <= 0.0)
     {
         g_Player[client].readySinceTime = GetEngineTime();
@@ -1036,8 +1065,9 @@ bool ShouldCountDisplayFailure(int client)
         return false;
     }
 
-    if (IsPlayerAlive(client))
+    if (g_Player[client].hasSpawned || IsPlayerAlive(client))
     {
+        g_Player[client].hasSpawned = true;
         return true;
     }
 
@@ -1335,6 +1365,15 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     hadOptions &&
                     !g_Player[param1].adminForced)
                 {
+                    /* If an active-team player auto-assigned while Alt-Tabbed or still
+                     * loading assets and has never spawned, re-queue instead of kicking. */
+                    if (GetClientTeam(param1) > 1 && !g_Player[param1].hasSpawned && !IsPlayerAlive(param1))
+                    {
+                        g_Player[param1].StartRetryTimer(false);
+                        return 0;
+                    }
+
+                    g_Player[param1].hasSpawned = true;
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
                 }
