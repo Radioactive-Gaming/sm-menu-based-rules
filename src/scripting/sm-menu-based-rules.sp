@@ -431,6 +431,62 @@ enum struct Player
     }
 
     /**
+     * @brief Validates and executes a queued delayed kick for this client.
+     *
+     * Clears `kickTimer` and pending kick flags before verifying that the
+     * client is still in-game, not already in the engine kick queue, and that
+     * the plugin remains enabled outside map intermission.
+     *
+     * @param[in] userid     Target client UserID passed from Timer_KickPlayer.
+     * @param[in] state      Global PluginState configuration struct.
+     * @param[in] cache      Cached translation phrase metadata.
+     * @param[in] sanitizer  UTF-8 and client/panel text sanitizer helper.
+     * @return               None.
+     */
+    void ExecutePendingKick(int userid, PluginState state, TranslationCache cache, TextSanitizer sanitizer)
+    {
+        this.kickTimer = null;
+        bool wasFromFailure = this.kickFromFailure;
+        this.kickPending = false;
+        this.kickFromFailure = false;
+
+        if (wasFromFailure && !state.displayFailureKick)
+        {
+            return;
+        }
+
+        /* Abort any pending delayed kick if map-end intermission started during the 0.5s delay window. */
+        if (IsClientInGame(this.index) && !IsClientInKickQueue(this.index) && state.enabled && !state.intermissionCalled)
+        {
+            char safeClientName[MAX_NAME_LENGTH];
+            bool nameReady = false;
+            sanitizer.FormatSafeClientName(this.index, this, safeClientName, sizeof(safeClientName), nameReady);
+
+            char authId[32];
+            if (!GetClientAuthId(this.index, AuthId_Steam2, authId, sizeof(authId), true))
+            {
+                strcopy(authId, sizeof(authId), "STEAM_ID_PENDING");
+            }
+            LogAction(0, this.index, "Kicked \"%s<%d><%s>\" (rules agreement declined or timed out)", safeClientName, userid, authId);
+
+            /* Bound and UTF-8 sanitize the translated kick reason within Source's
+             * ~255-byte SVC_Disconnect message limit before disconnecting the client. */
+            char kickReason[250];
+            sanitizer.FormatSanitizedPhrase(kickReason, sizeof(kickReason), "Player disagrees to rules", this.index);
+            KickClient(this.index, "%s", kickReason);
+
+            if (cache.logKickPhraseExists)
+            {
+                LogMessage("%t %s", "Log kick message", safeClientName);
+            }
+            else
+            {
+                LogMessage("Kicked player %s (disagreed with rules).", safeClientName);
+            }
+        }
+    }
+
+    /**
      * @brief Cancels this client's active menu only when a standard panel/menu is open.
      *
      * Guards CancelClientMenu() with GetClientMenu() == MenuSource_Normal so
@@ -3247,46 +3303,6 @@ public Action Timer_KickPlayer(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    g_Player[client].kickTimer = null;
-    bool wasFromFailure = g_Player[client].kickFromFailure;
-    g_Player[client].kickPending = false;
-    g_Player[client].kickFromFailure = false;
-
-    if (wasFromFailure && !g_PluginState.displayFailureKick)
-    {
-        return Plugin_Stop;
-    }
-
-    /* Abort any pending delayed kick if map-end intermission started during the 0.5s delay window. */
-    if (IsClientInGame(client) && !IsClientInKickQueue(client) && g_PluginState.enabled && !g_PluginState.intermissionCalled)
-    {
-        /* Sanitize player name, resolve validated Steam2 ID, and record admin audit log entry */
-        char safeClientName[MAX_NAME_LENGTH];
-        bool nameReady = false;
-        g_Sanitizer.FormatSafeClientName(client, g_Player[client], safeClientName, sizeof(safeClientName), nameReady);
-
-        /* Leave authId uninitialized on the VM stack; populated by GetClientAuthId or fallback. */
-        char authId[32];
-        /* GetClientAuthId(..., validate = true) checks backend Steam validation directly. */
-        if (!GetClientAuthId(client, AuthId_Steam2, authId, sizeof(authId), true))
-        {
-            strcopy(authId, sizeof(authId), "STEAM_ID_PENDING");
-        }
-        LogAction(0, client, "Kicked \"%s<%d><%s>\" (rules agreement declined or timed out)", safeClientName, userid, authId);
-        /* Bound and UTF-8 sanitize the translated kick reason within Source's
-         * ~255-byte SVC_Disconnect message limit before disconnecting the client. */
-        char kickReason[250];
-        g_Sanitizer.FormatSanitizedPhrase(kickReason, sizeof(kickReason), "Player disagrees to rules", client);
-        KickClient(client, "%s", kickReason);
-        if (g_TranslationCache.logKickPhraseExists)
-        {
-            LogMessage("%t %s", "Log kick message", safeClientName);
-        }
-        else
-        {
-            LogMessage("Kicked player %s (disagreed with rules).", safeClientName);
-        }
-    }
-
+    g_Player[client].ExecutePendingKick(userid, g_PluginState, g_TranslationCache, g_Sanitizer);
     return Plugin_Stop;
 }
