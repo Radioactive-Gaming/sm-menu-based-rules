@@ -61,10 +61,11 @@ enum struct Player
     int index;             /**< Client slot index (1 to MaxClients). */
     int userId;            /**< Cached client UserID for fast timer creation without native calls. */
     int agreedTimestamp;   /**< Unix timestamp of the client's last valid rules agreement (0 if none). */
-    int menuShownTime;     /**< Unix timestamp when the active mandatory rules panel was sent. */
+    float menuShownTime;   /**< Engine timestamp when the active mandatory rules panel was sent. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
+    bool replacingPanel;   /**< True while panel.Send() is replacing an active rules panel on the same tick. */
     bool optionsActive;    /**< True if the active mandatory panel rendered Agree/Disagree options. */
     bool adminForced;      /**< True when the active/queued prompt was triggered manually via sm_showrules. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
@@ -355,12 +356,14 @@ public void OnPluginStart()
     AddCommandListener(Command_PlayerShowRules, "say");
     AddCommandListener(Command_PlayerShowRules, "say_team");
 
-    /* Hook TF2 round/game state events */
-    HookEvent("teamplay_round_start", Event_RoundStart, EventHookMode_PostNoCopy);
-    HookEvent("teamplay_round_win", Event_RoundWin, EventHookMode_PostNoCopy);
-    HookEvent("teamplay_game_over", Event_GameOver, EventHookMode_PostNoCopy);
-    HookEvent("tf_game_over", Event_GameOver, EventHookMode_PostNoCopy);
-    HookEvent("server_changelevel", Event_GameOver, EventHookMode_PostNoCopy);
+    /* Hook round/game state events (non-required so non-TF2 games load cleanly) */
+    HookEvent("teamplay_round_start",     Event_RoundStart, EventHookMode_PostNoCopy, false);
+    HookEvent("teamplay_restart_round",   Event_RoundStart, EventHookMode_PostNoCopy, false);
+    HookEvent("teamplay_round_win",       Event_RoundWin,   EventHookMode_PostNoCopy, false);
+    HookEvent("teamplay_round_stalemate", Event_RoundWin,   EventHookMode_PostNoCopy, false);
+    HookEvent("teamplay_game_over",       Event_GameOver,   EventHookMode_PostNoCopy, false);
+    HookEvent("tf_game_over",             Event_GameOver,   EventHookMode_PostNoCopy, false);
+    HookEvent("server_changelevel",       Event_GameOver,   EventHookMode_PostNoCopy, false);
 
     /* Load translation files */
     LoadTranslations("common.phrases");
@@ -490,6 +493,11 @@ public void OnClientCookiesCached(int client)
     if (cookieTimestamp > g_Player[client].agreedTimestamp && cookieTimestamp <= GetTime())
     {
         g_Player[client].agreedTimestamp = cookieTimestamp;
+    }
+    else if (g_Player[client].agreedTimestamp > cookieTimestamp)
+    {
+        /* Persist an in-memory agreement that occurred before ClientPrefs finished caching. */
+        g_PluginState.cookie.SetInt(client, g_Player[client].agreedTimestamp);
     }
 
     if (g_Player[client].adminChecked)
@@ -903,6 +911,36 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
  * ============================================================================ */
 
 /**
+ * Checks whether a client is ready to receive a radio menu panel without being
+ * blocked by initial team/MOTD or TF2 class-selection VGUI screens.
+ * Spectators (team 1) do not select a class and are considered ready once joined.
+ *
+ * @param client    Client index.
+ * @return          True if the client is in-game on a team and has chosen a class
+ *                  (or joined Spectator), false if still in MOTD/team/class UI.
+ */
+bool IsClientReadyForMenu(int client)
+{
+    if (!IsClientInGame(client))
+    {
+        return false;
+    }
+
+    int team = GetClientTeam(client);
+    if (team <= 0)
+    {
+        return false;
+    }
+
+    if (team > 1 && HasEntProp(client, Prop_Send, "m_iDesiredPlayerClass"))
+    {
+        return GetEntProp(client, Prop_Send, "m_iDesiredPlayerClass") != 0;
+    }
+
+    return true;
+}
+
+/**
  * Builds and sends the translated rules panel to a client.
  *
  * @param client     Target client index.
@@ -968,9 +1006,11 @@ void ShowRulesMenu(int client, bool voluntary = false)
     /* Set mandatory tracking state prior to panel.Send() when sending a mandatory
      * prompt so any synchronous MenuCancel_NoDisplay callback inside panel.Send()
      * is captured accurately instead of being ignored. */
+    bool wasActive = g_Player[client].mandatoryActive;
+    g_Player[client].replacingPanel  = wasActive;
     g_Player[client].mandatoryActive = showOptions;
     g_Player[client].optionsActive   = showOptions;
-    g_Player[client].menuShownTime   = GetTime();
+    g_Player[client].menuShownTime   = GetEngineTime();
 
     bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
     delete panel;
@@ -1000,8 +1040,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
             }
 
             /* Do not penalize displayCount or kick if the client is no longer in-game
-             * or has not yet selected a team (team 0, e.g., still viewing MOTD/loading). */
-            if (!IsClientInGame(client) || GetClientTeam(client) == 0)
+             * or has not yet finished team/class selection (e.g., viewing MOTD/class UI). */
+            if (!IsClientReadyForMenu(client))
             {
                 g_Player[client].StartRetryTimer(false);
                 return;
@@ -1051,6 +1091,13 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         return 0;
     }
 
+    /* Ignore synchronous MenuCancel_Interrupted callbacks triggered when ShowRulesMenu()
+     * directly replaces an already-open rules panel with a refreshed panel. */
+    if (g_Player[param1].replacingPanel && action == MenuAction_Cancel && param2 == MenuCancel_Interrupted)
+    {
+        return 0;
+    }
+
     /* Ignore callbacks if the client is no longer in-game (e.g., disconnected on
      * the same frame as a timeout or map transition). */
     if (!IsClientInGame(param1))
@@ -1069,8 +1116,25 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         return 0;
     }
 
+    /* Allow a late Agree selection (slot 4) to cancel a pending timeout kick if
+     * the client pressed Agree on the exact tick MenuCancel_Timeout fired. */
     if (!g_Player[param1].mandatoryActive)
     {
+        if (action == MenuAction_Select && param2 == 4 && g_Player[param1].kickPending)
+        {
+            int now = GetTime();
+            g_Player[param1].agreedTimestamp = now;
+            g_Player[param1].kickPending     = false;
+            g_Player[param1].adminForced     = false;
+
+            if (g_PluginState.cookie != null && AreClientCookiesCached(param1))
+            {
+                g_PluginState.cookie.SetInt(param1, now);
+            }
+
+            PrintToChat(param1, "[SM] %t", "Player agrees to rules");
+        }
+
         return 0;
     }
 
@@ -1104,8 +1168,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         else if (param2 == 5)
         {
             /* Guard against accidental in-flight slot5 weapon-switch keypresses
-             * occurring within 1 second of the mandatory panel appearing. */
-            if ((GetTime() - g_Player[param1].menuShownTime) < 1)
+             * using sub-second engine time instead of truncated integer seconds,
+             * preventing a 0.1s keypress across a second boundary from kicking. */
+            if ((GetEngineTime() - g_Player[param1].menuShownTime) < 1.5)
             {
                 ShowRulesMenu(param1, false);
                 return 0;
@@ -1190,9 +1255,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_NoDisplay:
             {
                 /* Re-queue without incrementing displayCount if the client has not
-                 * selected a team yet (team 0), matching Timer_CheckForMenu behavior. */
+                 * finished team/class selection yet, matching Timer_CheckForMenu behavior. */
                 if (!g_PluginState.intermissionCalled && IsServerProcessing() &&
-                    (!IsClientInGame(param1) || GetClientTeam(param1) == 0))
+                    !IsClientReadyForMenu(param1))
                 {
                     g_Player[param1].StartRetryTimer(false);
                     return 0;
@@ -1278,8 +1343,8 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     }
 
     /* Wait without incrementing displayCount while the player is still reading the MOTD,
-     * selecting a team (team 0), or interacting with another plugin's menu. */
-    if (GetClientTeam(client) == 0 || GetClientMenu(client) != MenuSource_None)
+     * selecting a team/class, or interacting with another plugin's menu. */
+    if (!IsClientReadyForMenu(client) || GetClientMenu(client) != MenuSource_None)
     {
         return Plugin_Continue;
     }
