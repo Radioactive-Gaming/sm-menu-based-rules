@@ -1111,15 +1111,32 @@ enum struct ChatNotifier
                     if (g_TranslationCache.langCache[langId].gen != broadcastGen)
                     {
                         g_Sanitizer.FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
-                        int msgLen = FormatEx(g_TranslationCache.langCache[langId].msg, sizeof(CachedLangMsg::msg), "[SM] %s %T", safeClientName, "Player disagreed public", i);
-                        if (msgLen > 0)
+                        /* Format the localized phrase alone first so admins who set
+                         * "Player disagreed public" to "" do not broadcast blank "[SM] <name> " chat packets. */
+                        char phraseBuf[192];
+                        int phraseLen = FormatEx(phraseBuf, sizeof(phraseBuf), "%T", "Player disagreed public", i);
+                        if (phraseLen > 0 && phraseBuf[0] != '\0')
                         {
+                            int msgLen = FormatEx(
+                                g_TranslationCache.langCache[langId].msg,
+                                sizeof(CachedLangMsg::msg),
+                                "[SM] %s %s",
+                                safeClientName,
+                                phraseBuf
+                            );
                             msgLen = g_Sanitizer.TrimIncompleteUtf8(g_TranslationCache.langCache[langId].msg, 0, msgLen);
                             g_Sanitizer.SanitizePanelText(g_TranslationCache.langCache[langId].msg, msgLen);
                         }
+                        else
+                        {
+                            g_TranslationCache.langCache[langId].msg[0] = '\0';
+                        }
                         g_TranslationCache.langCache[langId].gen = broadcastGen;
                     }
-                    PrintToChat(i, "%s", g_TranslationCache.langCache[langId].msg);
+                    if (g_TranslationCache.langCache[langId].msg[0] != '\0')
+                    {
+                        PrintToChat(i, "%s", g_TranslationCache.langCache[langId].msg);
+                    }
                 }
                 else
                 {
@@ -1140,13 +1157,17 @@ enum struct ChatNotifier
      */
     void SendFallbackChat(int recipient, const char[] safeClientName)
     {
-        char fallbackChatMsg[250];
-        int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", LANG_SERVER);
-        if (msgLen > 0)
+        char phraseBuf[192];
+        int phraseLen = FormatEx(phraseBuf, sizeof(phraseBuf), "%T", "Player disagreed public", LANG_SERVER);
+        if (phraseLen <= 0 || phraseBuf[0] == '\0')
         {
-            msgLen = g_Sanitizer.TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
-            g_Sanitizer.SanitizePanelText(fallbackChatMsg, msgLen);
+            return;
         }
+
+        char fallbackChatMsg[250];
+        int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %s", safeClientName, phraseBuf);
+        msgLen = g_Sanitizer.TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
+        g_Sanitizer.SanitizePanelText(fallbackChatMsg, msgLen);
         PrintToChat(recipient, "%s", fallbackChatMsg);
     }
 
@@ -1167,13 +1188,17 @@ enum struct ChatNotifier
             return;
         }
 
-        char agreeMsg[250];
-        int msgLen = FormatEx(agreeMsg, sizeof(agreeMsg), "[SM] %T", "Player agrees to rules", client);
-        if (msgLen > 0)
+        char phraseBuf[240];
+        int phraseLen = FormatEx(phraseBuf, sizeof(phraseBuf), "%T", "Player agrees to rules", client);
+        if (phraseLen <= 0 || phraseBuf[0] == '\0')
         {
-            msgLen = g_Sanitizer.TrimIncompleteUtf8(agreeMsg, 0, msgLen);
-            g_Sanitizer.SanitizePanelText(agreeMsg, msgLen);
+            return;
         }
+
+        char agreeMsg[250];
+        int msgLen = FormatEx(agreeMsg, sizeof(agreeMsg), "[SM] %s", phraseBuf);
+        msgLen = g_Sanitizer.TrimIncompleteUtf8(agreeMsg, 0, msgLen);
+        g_Sanitizer.SanitizePanelText(agreeMsg, msgLen);
         PrintToChat(client, "%s", agreeMsg);
     }
 }
@@ -1246,6 +1271,56 @@ enum struct RulesController
 
         /* Queue the repeating display timer to present the rules panel once an unobstructed menu slot is ready */
         g_Player[client].StartRetryTimer();
+    }
+
+    /**
+     * @brief Clears the late-load gate and evaluates all already-connected human clients.
+     *
+     * Encapsulated inside RulesController so late-load and map-start client sweeps
+     * share the same controller scope as EvaluateJoinRules().
+     *
+     * @return          None.
+     */
+    void FinalizeLateLoad()
+    {
+        /* Close any pending fallback timer if OnConfigsExecuted() ran first. */
+        delete g_PluginState.lateLoadTimer;
+
+        /* Lift the late-load gate so normal connection callbacks and loops can evaluate clients */
+        g_PluginState.lateLoaded = false;
+
+        for (int i = 1; i <= MaxClients; i++)
+        {
+            /* Ignore empty slots and non-human clients (bots, Replay, SourceTV) */
+            if (!IsClientConnected(i) || IsFakeClient(i))
+            {
+                continue;
+            }
+
+            /* Cache the client's UserID if not yet populated during connection */
+            if (g_Player[i].userId <= 0)
+            {
+                g_Player[i].userId = GetClientUserId(i);
+            }
+
+            /* Fall back immediately when cookie registration failed so late-loaded clients are still evaluated. */
+            if (!g_Player[i].cookiesCached && (g_PluginState.cookie == null || AreClientCookiesCached(i)))
+            {
+                OnClientCookiesCached(i);
+            }
+
+            /* Only synthesize OnClientPostAdminCheck on late-load if the client is
+             * already fully in-game and authorized, ensuring SourceMod's admin cache
+             * pass has completed rather than firing prematurely during connection. */
+            if (!g_Player[i].adminChecked && IsClientInGame(i) && IsClientAuthorized(i))
+            {
+                OnClientPostAdminCheck(i);
+            }
+            else if (g_Player[i].adminChecked && g_Player[i].cookiesCached && !g_Player[i].joinRulesEvaluated)
+            {
+                this.EvaluateJoinRules(i);
+            }
+        }
     }
 }
 
@@ -1514,7 +1589,7 @@ public void OnMapStart()
  */
 public void OnConfigsExecuted()
 {
-    FinalizeLateLoadEvaluation();
+    g_RulesController.FinalizeLateLoad();
 }
 
 /**
@@ -1533,57 +1608,10 @@ public Action Timer_FinalizeLateLoad(Handle timer)
     g_PluginState.lateLoadTimer = null;
     if (g_PluginState.lateLoaded)
     {
-        FinalizeLateLoadEvaluation();
+        g_RulesController.FinalizeLateLoad();
     }
 
     return Plugin_Stop;
-}
-
-/**
- * @brief Clears the late-load gate and evaluates all already-connected human clients.
- *
- * @return          None.
- */
-void FinalizeLateLoadEvaluation()
-{
-    /* Close any pending fallback timer if OnConfigsExecuted() ran first. */
-    delete g_PluginState.lateLoadTimer;
-
-    /* Lift the late-load gate so normal connection callbacks and loops can evaluate clients */
-    g_PluginState.lateLoaded = false;
-
-    for (int i = 1; i <= MaxClients; i++)
-    {
-        /* Ignore empty slots and non-human clients (bots, Replay, SourceTV) */
-        if (!IsClientConnected(i) || IsFakeClient(i))
-        {
-            continue;
-        }
-
-        /* Cache the client's UserID if not yet populated during connection */
-        if (g_Player[i].userId <= 0)
-        {
-            g_Player[i].userId = GetClientUserId(i);
-        }
-
-        /* Fall back immediately when cookie registration failed so late-loaded clients are still evaluated. */
-        if (!g_Player[i].cookiesCached && (g_PluginState.cookie == null || AreClientCookiesCached(i)))
-        {
-            OnClientCookiesCached(i);
-        }
-
-        /* Only synthesize OnClientPostAdminCheck on late-load if the client is
-         * already fully in-game and authorized, ensuring SourceMod's admin cache
-         * pass has completed rather than firing prematurely during connection. */
-        if (!g_Player[i].adminChecked && IsClientInGame(i) && IsClientAuthorized(i))
-        {
-            OnClientPostAdminCheck(i);
-        }
-        else if (g_Player[i].adminChecked && g_Player[i].cookiesCached && !g_Player[i].joinRulesEvaluated)
-        {
-            g_RulesController.EvaluateJoinRules(i);
-        }
-    }
 }
 
 /**
