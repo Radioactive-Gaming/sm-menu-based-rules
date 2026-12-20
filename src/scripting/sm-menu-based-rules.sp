@@ -954,7 +954,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 {
                     /* Re-evaluate idle players in case a shortened expiration window invalidated their prior agreement */
                     g_Player[i].joinRulesEvaluated = false;
-                    EvaluateClientJoinRules(i);
+                    /* Pass cached timestamp to avoid redundant GetTime() native calls per player. */
+                    EvaluateClientJoinRules(i, now);
                 }
             }
         }
@@ -2592,9 +2593,10 @@ public Action Timer_KickPlayer(Handle timer, int userid)
  * newly connected or late-loaded client.
  *
  * @param[in] client    Client index.
- * @return              None.
+ * @param[in] currentTime Optional pre-fetched Unix timestamp (0 to query GetTime() on demand).
+ * @return                  None.
  */
-void EvaluateClientJoinRules(int client)
+void EvaluateClientJoinRules(int client, int currentTime = 0)
 {
     /* All callers already guarantee IsClientConnected(client) / IsClientInGame(client). */
     if (g_PluginState.lateLoaded ||
@@ -2613,7 +2615,8 @@ void EvaluateClientJoinRules(int client)
     int agreedTimestamp = g_Player[client].agreedTimestamp;
     if (agreedTimestamp > 0)
     {
-        int now = GetTime();
+        /* Reuse caller-supplied timestamp when iterating over multiple clients. */
+        int now = (currentTime > 0) ? currentTime : GetTime();
         if (agreedTimestamp > now)
         {
             g_Player[client].agreedTimestamp = 0;
