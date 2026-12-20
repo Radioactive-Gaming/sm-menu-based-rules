@@ -2191,7 +2191,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
              * cleanly, whereas unmapped console `menuselect` slots fall through to reprompt. */
             g_Player[param1].forceOptions = false;
             delete g_Player[param1].retryTimer;
-            g_Player[param1].displayCount = 0;
+            /* Reset retryTimer metadata (fastRetry, deferredGraceTick, displayCount) cleanly. */
+            g_Player[param1].ClearRetryTimerRef();
             return 0;
         }
         else if (hadOptions && param2 == 4)
@@ -2199,7 +2200,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             /* Client selected Agree (slot 4): clear retry state and persist acceptance timestamp */
             g_Player[param1].forceOptions = false;
             delete g_Player[param1].retryTimer;
-            g_Player[param1].displayCount = 0;
+            /* Reset retryTimer metadata (fastRetry, deferredGraceTick, displayCount) cleanly. */
+            g_Player[param1].ClearRetryTimerRef();
 
             int now = GetTime();
             /* Guard against negative/wrapped 32-bit signed timestamps (e.g. clock
@@ -2226,7 +2228,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             /* Client selected Disagree (slot 5): clear retry state, announce if enabled, and queue delayed kick */
             g_Player[param1].forceOptions = false;
             delete g_Player[param1].retryTimer;
-            g_Player[param1].displayCount = 0;
+            /* Reset retryTimer metadata (fastRetry, deferredGraceTick, displayCount) cleanly. */
+            g_Player[param1].ClearRetryTimerRef();
 
             if (IsClientInGame(param1))
             {
@@ -2291,9 +2294,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 /* Client disconnected while panel was open: clean up all active timers and flags */
                 g_Player[param1].forceOptions = false;
                 delete g_Player[param1].retryTimer;
+                g_Player[param1].ClearRetryTimerRef();
                 delete g_Player[param1].kickTimer;
                 g_Player[param1].kickPending = false;
-                g_Player[param1].displayCount = 0;
                 return 0;
             }
             case MenuCancel_Timeout:
@@ -2303,7 +2306,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 {
                     g_Player[param1].forceOptions = false;
                     delete g_Player[param1].retryTimer;
-                    g_Player[param1].displayCount = 0;
+                    g_Player[param1].ClearRetryTimerRef();
 
                     if (!g_PluginState.intermissionCalled)
                     {
@@ -2318,7 +2321,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 {
                     g_Player[param1].forceOptions = false;
                     delete g_Player[param1].retryTimer;
-                    g_Player[param1].displayCount = 0;
+                    g_Player[param1].ClearRetryTimerRef();
                     g_Player[param1].joinRulesEvaluated = false;
                 }
                 else
@@ -2328,7 +2331,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                      * counting as a failed display attempt that triggers retries or a kick. */
                     g_Player[param1].forceOptions = false;
                     delete g_Player[param1].retryTimer;
-                    g_Player[param1].displayCount = 0;
+                    g_Player[param1].ClearRetryTimerRef();
                 }
             }
             case MenuCancel_Exit:
@@ -2337,7 +2340,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 {
                     g_Player[param1].forceOptions = false;
                     delete g_Player[param1].retryTimer;
-                    g_Player[param1].displayCount = 0;
+                    g_Player[param1].ClearRetryTimerRef();
                 }
                 else if (!g_PluginState.intermissionCalled)
                 {
@@ -2350,7 +2353,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 {
                     g_Player[param1].forceOptions = false;
                     delete g_Player[param1].retryTimer;
-                    g_Player[param1].displayCount = 0;
+                    g_Player[param1].ClearRetryTimerRef();
                 }
             }
             case MenuCancel_Interrupted:
@@ -2359,7 +2362,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 {
                     g_Player[param1].forceOptions = false;
                     delete g_Player[param1].retryTimer;
-                    g_Player[param1].displayCount = 0;
+                    g_Player[param1].ClearRetryTimerRef();
                 }
                 else if (!g_PluginState.intermissionCalled)
                 {
@@ -2384,7 +2387,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 {
                     g_Player[param1].forceOptions = false;
                     delete g_Player[param1].retryTimer;
-                    g_Player[param1].displayCount = 0;
+                    g_Player[param1].ClearRetryTimerRef();
                 }
             }
             case MenuCancel_ExitBack, MenuCancel_NoDisplay:
@@ -2393,7 +2396,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 {
                     g_Player[param1].forceOptions = false;
                     delete g_Player[param1].retryTimer;
-                    g_Player[param1].displayCount = 0;
+                    g_Player[param1].ClearRetryTimerRef();
                 }
                 else if (!g_PluginState.intermissionCalled)
                 {
@@ -2403,7 +2406,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 {
                     g_Player[param1].forceOptions = false;
                     delete g_Player[param1].retryTimer;
-                    g_Player[param1].displayCount = 0;
+                    g_Player[param1].ClearRetryTimerRef();
                 }
             }
         }
