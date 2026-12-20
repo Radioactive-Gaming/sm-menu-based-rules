@@ -2605,9 +2605,19 @@ enum struct RulesPanelRenderer
             default:
             {
                 this.DrawRuleLines(panel, client, player, hasByteLimit, remainingBytes, cache, sanitizer, textBuffer, textBufferLen);
-                if (qLen > 0)
+                /* Dispatch post-rule-line question buffer refresh by whether a valid question was previously formatted:
+                 *   case 1: qLen > 0 -> re-populate textBuffer overwritten by DrawRuleLines() with "Agree Question".
+                 *   default: qLen == 0 -> skip redundant translation lookup and sanitization. */
+                switch (view_as<int>(qLen > 0))
                 {
-                    qLen = sanitizer.FormatSanitizedPhrase(textBuffer, qLen + 1, "Agree Question", client);
+                    case 1:
+                    {
+                        qLen = sanitizer.FormatSanitizedPhrase(textBuffer, qLen + 1, "Agree Question", client);
+                    }
+                    default:
+                    {
+                        /* No question text was formatted prior to DrawRuleLines(); leave qLen = 0. */
+                    }
                 }
             }
         }
