@@ -3277,6 +3277,233 @@ enum struct RulesCommandHandler
     }
 }
 
+/**
+ * @brief Root runtime container aggregating all per-client slots, state, caches, and stateless helpers.
+ *
+ * Consolidates the plugin's runtime instances into a single struct so every
+ * SourceMod forward and callback can delegate through `this` without referencing
+ * scattered global variables.
+ */
+enum struct RulesPluginRuntime
+{
+    Player players[MAXPLAYERS + 1];     /**< Per-client rules state and retry timer tracking (1..MAXPLAYERS). */
+    PluginState state;                  /**< Cached ConVar settings and runtime plugin state. */
+    TranslationCache cache;             /**< Cached translation phrase metadata and per-language broadcast buffers. */
+    TextSanitizer sanitizer;            /**< Stateless UTF-8 and control-character sanitization helper. */
+    RulesPanelRenderer renderer;        /**< Stateless bounded panel rendering helper. */
+    ChatNotifier notifier;              /**< Stateless localized chat notification helper. */
+    RulesController controller;         /**< Stateless join-time and timer evaluation controller. */
+    RulesCommandHandler commandHandler; /**< Stateless command and menu callback handler. */
+
+    /**
+     * @brief Initializes ConVars, translation caches, ClientPrefs cookies, and client slots at startup.
+     *
+     * @param[in] convarCallback    ConVarChanged callback attached to monitored ConVars.
+     * @param[in] lateLoadCallback  Fallback one-shot timer callback for late-load evaluation.
+     * @return                      None.
+     */
+    void OnPluginStart(ConVarChanged convarCallback, Timer lateLoadCallback)
+    {
+        this.state.InitConVars(convarCallback);
+        this.cache.Init();
+        this.state.RegisterCookies();
+        this.controller.InitPlayerSlots(this.players);
+        this.state.ArmLateLoad(lateLoadCallback);
+    }
+
+    /**
+     * @brief Coordinates translation cache refresh, global state reset, and per-slot cleanup on map start.
+     *
+     * @param[in] lateLoadCallback  Fallback one-shot timer callback for late-load evaluation.
+     * @return                      None.
+     */
+    void OnMapStart(Timer lateLoadCallback)
+    {
+        this.controller.OnMapStart(this.players, this.state, this.cache, lateLoadCallback);
+    }
+
+    /**
+     * @brief Coordinates global state reset and per-slot map cleanup when a map ends.
+     *
+     * @return          None.
+     */
+    void OnMapEnd()
+    {
+        this.controller.OnMapEnd(this.players, this.state);
+    }
+
+    /**
+     * @brief Cleans up active client timers and resets all runtime state on plugin unload.
+     *
+     * @return          None.
+     */
+    void OnPluginEnd()
+    {
+        this.controller.ResetAllPlayers(this.players);
+        this.state.Reset();
+    }
+
+    /**
+     * @brief Lifts the late-load gate and evaluates all already-connected human clients.
+     *
+     * @return          None.
+     */
+    void OnConfigsExecuted()
+    {
+        this.controller.FinalizeLateLoad(this.players, this.state);
+    }
+
+    /**
+     * @brief Validates and executes the one-shot late-load fallback timer callback.
+     *
+     * @param[in] timer     One-shot timer handle.
+     * @return              Plugin_Stop.
+     */
+    Action OnLateLoadTimer(Handle timer)
+    {
+        return this.controller.OnLateLoadTimer(timer, this.players, this.state);
+    }
+
+    /**
+     * @brief Initializes per-slot session state when a client connects.
+     *
+     * @param[in] client    Client index (1..MAXPLAYERS).
+     * @return              None.
+     */
+    void OnClientConnected(int client)
+    {
+        this.controller.OnClientConnected(client, this.players[client]);
+    }
+
+    /**
+     * @brief Marks admin verification complete and evaluates join rules once cookies are ready.
+     *
+     * @param[in] client    Client index (1..MAXPLAYERS).
+     * @return              None.
+     */
+    void OnClientPostAdminCheck(int client)
+    {
+        this.controller.OnClientAdminChecked(client, this.players[client], this.state);
+    }
+
+    /**
+     * @brief Processes cookie readiness for a client and evaluates join rules if admin checks completed.
+     *
+     * @param[in] client    Client index (1..MAXPLAYERS).
+     * @return              None.
+     */
+    void OnClientCookiesCached(int client)
+    {
+        this.controller.OnClientCookiesReady(client, this.players[client], this.state);
+    }
+
+    /**
+     * @brief Resets all cached state and stops active timers for a disconnecting client slot.
+     *
+     * @param[in] client    Client index (1..MAXPLAYERS).
+     * @return              None.
+     */
+    void OnClientDisconnect(int client)
+    {
+        this.players[client].Reset();
+    }
+
+    /**
+     * @brief Dispatches any monitored ConVar update to its live handler.
+     *
+     * @param[in] convar    Handle to the ConVar that changed.
+     * @param[in] newValue  New value string after the change.
+     * @return              None.
+     */
+    void OnConVarChanged(ConVar convar, const char[] newValue)
+    {
+        this.state.OnConVarChanged(convar, newValue, this.players, this.controller);
+    }
+
+    /**
+     * @brief Updates the active map-end / round-end intermission state flag.
+     *
+     * @param[in] active    True when intermission begins, false when a new round starts.
+     * @return              None.
+     */
+    void SetIntermission(bool active)
+    {
+        this.state.SetIntermission(active);
+    }
+
+    /**
+     * @brief Resolves a player_changename UserID and invalidates that slot's cached display name.
+     *
+     * @param[in] userid    Client UserID from the player_changename event.
+     * @return              None.
+     */
+    void OnPlayerChangeName(int userid)
+    {
+        this.controller.OnPlayerChangeName(userid, this.players);
+    }
+
+    /**
+     * @brief Executes the `sm_showrules` admin command against resolved targets.
+     *
+     * @param[in] client    Invoking client index (0 for server console).
+     * @param[in] args      Number of command arguments.
+     * @return              Plugin_Handled.
+     */
+    Action HandleAdminCommand(int client, int args)
+    {
+        return this.commandHandler.HandleAdminCommand(client, args, this.players, this.state, this.renderer, this.cache, this.sanitizer);
+    }
+
+    /**
+     * @brief Processes `say` and `say_team` listeners for voluntary `!rules` / `/rules` requests.
+     *
+     * @param[in] client    Client index sending the chat message.
+     * @param[in] argc      Number of command arguments.
+     * @return              Plugin_Handled to suppress slash commands, Plugin_Continue otherwise.
+     */
+    Action HandleChatCommand(int client, int argc)
+    {
+        return this.commandHandler.HandleChatCommand(client, argc, this.players, this.state, this.renderer, this.cache, this.sanitizer);
+    }
+
+    /**
+     * @brief Validates and dispatches MenuHandler_RulesPanel callbacks.
+     *
+     * @param[in] action    MenuAction type.
+     * @param[in] param1    Client index (for Select/Cancel) or MenuEnd reason (for End).
+     * @param[in] param2    Selected item slot or MenuCancel reason.
+     * @return              0.
+     */
+    int DispatchPanelCallback(MenuAction action, int param1, int param2)
+    {
+        return this.commandHandler.DispatchPanelCallback(action, param1, param2, this.players, this.state, this.cache, this.sanitizer, this.notifier);
+    }
+
+    /**
+     * @brief Validates and advances a repeating menu-display retry timer tick.
+     *
+     * @param[in] timer     Active repeating timer handle.
+     * @param[in] userid    Target client UserID.
+     * @return              Plugin_Continue to keep polling, or Plugin_Stop when finished.
+     */
+    Action OnMenuRetryTimer(Handle timer, int userid)
+    {
+        return this.controller.OnMenuRetryTimer(timer, userid, this.players, this.state, this.renderer, this.cache, this.sanitizer);
+    }
+
+    /**
+     * @brief Validates and dispatches a delayed kick timer callback.
+     *
+     * @param[in] timer     One-shot kick timer handle.
+     * @param[in] userid    Target client UserID.
+     * @return              Plugin_Stop.
+     */
+    Action OnKickTimer(Handle timer, int userid)
+    {
+        return this.controller.OnKickTimer(timer, userid, this.players, this.state, this.cache, this.sanitizer);
+    }
+}
+
 /* ============================================================================
  * Plugin Metadata
  * ============================================================================ */
