@@ -1765,9 +1765,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 return 0;
             }
 
+            bool isExemptAdmin = (!g_PluginState.showToAdmins &&
+                                  CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
+
             /* Only announce disagreement or enforce kicks if Agree/Disagree options
              * and join enforcement (or an admin-forced prompt) are still active. */
-            if (g_PluginState.showMenuOptions && (g_PluginState.showOnJoin || wasAdminForced))
+            if (!isExemptAdmin && g_PluginState.showMenuOptions && (g_PluginState.showOnJoin || wasAdminForced))
             {
                 char rawClientName[MAX_NAME_LENGTH];
                 char safeClientName[MAX_NAME_LENGTH];
@@ -1785,7 +1788,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
             /* Do not kick players when the rules panel was triggered manually
              * via sm_showrules rather than automatic join enforcement. */
-            if (!wasAdminForced)
+            if (!wasAdminForced && !isExemptAdmin)
             {
                 g_Player[param1].ScheduleKick(0.5, true);
             }
@@ -1855,13 +1858,15 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                      * yet sent any control input after becoming ready, has frozen controls
                      * (e.g., unhooked end-of-map scoreboard intermission), went AFK or opened
                      * an input-capturing overlay (Steam Overlay, console, or chat) mid-prompt
-                     * without sending fresh input within the last 5.0 seconds, or if an
+                     * without sending fresh input within the last 5.0 seconds, was shown the
+                     * panel for less than 10.0 seconds (e.g., ultra-low menutime), or if an
                      * active-team player is currently dead. */
                     float nowEngine = GetEngineTime();
                     bool recentlyActive = (g_Player[param1].lastInputTime > 0.0 &&
                                            (nowEngine - g_Player[param1].lastInputTime) <= 5.0);
 
-                    if (!IsClientReadyForMenu(param1) ||
+                    if ((nowEngine - g_Player[param1].menuShownTime) < 10.0 ||
+                        !IsClientReadyForMenu(param1) ||
                         IsClientControlsFrozen(param1) ||
                         team <= 1 ||
                         !g_Player[param1].hasActed ||
@@ -1922,7 +1927,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         return 0;
                     }
 
-                    if (g_PluginState.showOnJoin || wasAdminForced)
+                    bool isExemptAdmin = (!g_PluginState.showToAdmins &&
+                                          CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
+
+                    if (!isExemptAdmin && (g_PluginState.showOnJoin || wasAdminForced))
                     {
                         char rawClientName[MAX_NAME_LENGTH];
                         char safeClientName[MAX_NAME_LENGTH];
@@ -1939,7 +1947,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     }
 
                     /* Only kick on automatic join enforcement, never on admin-forced prompts. */
-                    if (!wasAdminForced)
+                    if (!wasAdminForced && !isExemptAdmin)
                     {
                         g_Player[param1].ScheduleKick(0.5, true);
                     }
