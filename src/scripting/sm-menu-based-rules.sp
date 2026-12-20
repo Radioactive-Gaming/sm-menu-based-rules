@@ -2999,9 +2999,30 @@ enum struct RulesController
         int agreedTimestamp = player.agreedTimestamp;
         if (agreedTimestamp > 0)
         {
-            /* Reuse caller-supplied timestamp when iterating over multiple clients,
-             * skipping GetTime() when expiration is disabled (0 = never expires). */
-            int now = (state.expiration <= 0) ? 0 : ((currentTime > 0) ? currentTime : GetTime());
+            /* Encode expiration-disabled (state.expiration <= 0) and caller-supplied
+             * timestamp availability (currentTime > 0) into a 2-bit integer so timestamp
+             * resolution dispatches via a single switch without nested ternaries:
+             *   bit 1 (2..3): expiration disabled -> keep now = 0 without calling GetTime()
+             *   bit 0 (1):    expiration active and caller provided currentTime -> reuse currentTime
+             *   0:            expiration active and no currentTime supplied -> query GetTime() */
+            int now = 0;
+            int timeSourceBits = (view_as<int>(state.expiration <= 0) << 1) |
+                                 view_as<int>(currentTime > 0);
+            switch (timeSourceBits)
+            {
+                case 2, 3:
+                {
+                    now = 0;
+                }
+                case 1:
+                {
+                    now = currentTime;
+                }
+                default:
+                {
+                    now = GetTime();
+                }
+            }
 
             /* Dispatch stored agreement timestamp validity:
              *   0: Expiration disabled (0 = never expires) -> exempt player without GetTime().
