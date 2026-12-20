@@ -3665,7 +3665,7 @@ public void OnPluginEnd()
  */
 public void OnClientPostAdminCheck(int client)
 {
-    /* Guard against out-of-bounds client indices before indexing g_Player. */
+    /* Guard against out-of-bounds client indices before indexing g_Runtime.players. */
     if (client <= 0 || client > MAXPLAYERS || !IsClientConnected(client) || IsFakeClient(client))
     {
         return;
@@ -3686,7 +3686,7 @@ public void OnClientPostAdminCheck(int client)
  */
 public void OnClientCookiesCached(int client)
 {
-    /* Guard against out-of-bounds client indices before indexing g_Player. */
+    /* Guard against out-of-bounds client indices before indexing g_Runtime.players. */
     if (client <= 0 || client > MAXPLAYERS || !IsClientConnected(client) || IsFakeClient(client))
     {
         return;
@@ -3707,7 +3707,7 @@ public void OnClientCookiesCached(int client)
  */
 public void OnClientDisconnect(int client)
 {
-    /* Guard against out-of-bounds client indices before indexing g_Player. */
+    /* Guard against out-of-bounds client indices before indexing g_Runtime.players. */
     if (client <= 0 || client > MAXPLAYERS)
     {
         return;
