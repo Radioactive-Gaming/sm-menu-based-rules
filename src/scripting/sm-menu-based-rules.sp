@@ -334,7 +334,7 @@ public void OnPluginStart()
 
     /* Hook TF2 round/game state events */
     HookEvent("teamplay_round_start", Event_RoundStart, EventHookMode_PostNoCopy);
-    HookEvent("teamplay_round_win", Event_RoundWin, EventHookMode_Post);
+    HookEvent("teamplay_round_win", Event_RoundWin, EventHookMode_PostNoCopy);
     HookEvent("teamplay_game_over", Event_GameOver, EventHookMode_PostNoCopy);
     HookEvent("tf_game_over", Event_GameOver, EventHookMode_PostNoCopy);
     HookEvent("server_changelevel", Event_GameOver, EventHookMode_PostNoCopy);
@@ -620,7 +620,8 @@ public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 
 /**
  * Event callback invoked when a TF2 round is won. Pauses mandatory kicks during
- * full-round bonus/humiliation time (cleared automatically if another round starts).
+ * all round-win bonus/humiliation transitions, including multi-stage sub-rounds
+ * (cleared automatically when the next round starts).
  *
  * @param event         Handle to the teamplay_round_win event.
  * @param name          Event name string.
@@ -628,10 +629,7 @@ public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
  */
 public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
 {
-    if (event.GetBool("full_round"))
-    {
-        g_PluginState.intermissionCalled = true;
-    }
+    g_PluginState.intermissionCalled = true;
 }
 
 /**
