@@ -1440,8 +1440,20 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                         /* Only re-queue automatic prompts while sm_showrules_showonjoin remains enabled. */
                         if (g_PluginState.showOnJoin || g_Player[i].forceOptions)
                         {
-                            /* Preserve accumulated displayCount so toggling options does not forgive prior failures. */
-                            g_Player[i].StartRetryTimer(false);
+                            if (g_Player[i].displayCount >= g_PluginState.displayAttempts)
+                            {
+                                g_Player[i].ClearRetryTimerRef();
+                                g_Player[i].forceOptions = false;
+                                if (g_PluginState.displayFailureKick)
+                                {
+                                    g_Player[i].ScheduleKick(0.5, true);
+                                }
+                            }
+                            else
+                            {
+                                /* Preserve accumulated displayCount so toggling options does not forgive prior failures. */
+                                g_Player[i].StartRetryTimer(false);
+                            }
                         }
                     }
                 }
