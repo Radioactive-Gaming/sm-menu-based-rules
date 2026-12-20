@@ -64,6 +64,7 @@ enum struct Player
     int agreedTimestamp;   /**< Unix timestamp of the client's last valid rules agreement (0 if none). */
     float menuShownTime;   /**< Engine timestamp when the active mandatory rules panel was sent. */
     float readySinceTime;  /**< Engine timestamp when the client first passed team/class readiness checks. */
+    float actedSinceTime;  /**< Engine timestamp when the client first sent confirmed input this map. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
@@ -426,11 +427,13 @@ public void OnPluginStart()
             /* On late plugin load, assume already-alive players have active input
              * so existing connected players are not indefinitely deferred. */
             g_Player[i].hasActed = true;
+            g_Player[i].actedSinceTime = GetEngineTime();
         }
         else if (GetClientButtons(i) != 0)
         {
             /* Mark players already pressing buttons on late-load as active. */
             g_Player[i].hasActed = true;
+            g_Player[i].actedSinceTime = GetEngineTime();
         }
 
         if (AreClientCookiesCached(i))
@@ -450,11 +453,26 @@ public void OnPluginStart()
 
 /**
  * Called when the map starts. Ensures intermission tracking state is cleared
- * even if the previous map ended abruptly via console changelevel.
+ * even if the previous map ended abruptly via console changelevel, and resets
+ * per-map client spawn/input activity flags so players persisting across map
+ * changes are not prematurely kicked while AFK on the new map's MOTD.
  */
 public void OnMapStart()
 {
     g_PluginState.intermissionCalled = false;
+
+    /* Connected clients do not fire OnClientConnected across map changes;
+     * clear per-session spawn, input, and readiness timestamps for the new map. */
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientConnected(i))
+        {
+            g_Player[i].hasSpawned     = false;
+            g_Player[i].hasActed       = false;
+            g_Player[i].actedSinceTime = 0.0;
+            g_Player[i].readySinceTime = 0.0;
+        }
+    }
 }
 
 /**
@@ -616,6 +634,7 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
     if (!g_Player[client].hasActed && (buttons != 0 || impulse != 0) && !IsFakeClient(client))
     {
         g_Player[client].hasActed = true;
+        g_Player[client].actedSinceTime = GetEngineTime();
     }
 
     return Plugin_Continue;
@@ -1140,11 +1159,15 @@ bool ShouldCountDisplayFailure(int client)
     }
 
     /* For Spectators (team 1) who never spawn, require both active client input
-     * (hasActed) and a 15-second VGUI/MOTD settle window before penalizing display
+     * (hasActed) and a 15-second VGUI/MOTD settle window measured from whichever
+     * occurred later (team readiness or first input) before penalizing display
      * failures; active-team players (team > 1) are only penalized once alive in-game. */
+    float settleStart = (g_Player[client].actedSinceTime > g_Player[client].readySinceTime)
+                        ? g_Player[client].actedSinceTime
+                        : g_Player[client].readySinceTime;
     return (GetClientTeam(client) == 1) &&
            g_Player[client].hasActed &&
-           ((GetEngineTime() - g_Player[client].readySinceTime) >= 15.0);
+           ((GetEngineTime() - settleStart) >= 15.0);
 }
 
 /**
@@ -1338,6 +1361,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         {
             /* Player actively selected Agree; mark input as confirmed. */
             g_Player[param1].hasActed = true;
+            g_Player[param1].actedSinceTime = GetEngineTime();
 
             int now = GetTime();
             g_Player[param1].agreedTimestamp = now;
@@ -1360,6 +1384,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     {
         /* Any menu slot selection proves the client is actively at their keyboard. */
         g_Player[param1].hasActed = true;
+        if (g_Player[param1].actedSinceTime <= 0.0)
+        {
+            g_Player[param1].actedSinceTime = GetEngineTime();
+        }
 
         bool hadOptions     = g_Player[param1].optionsActive;
         bool wasAdminForced = g_Player[param1].adminForced;
@@ -1453,10 +1481,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 {
                     int team = GetClientTeam(param1);
 
-                    /* Defer timeout kicks and re-queue if the client has not yet sent any
-                     * control input (covering both AFK Spectators and auto-assigned active-team
-                     * players), or if an active-team player has never spawned alive yet. */
-                    if ((team >= 1 && !g_Player[param1].hasActed) ||
+                    /* Defer timeout kicks and re-queue if the client is currently in an
+                     * unready team/class VGUI screen, has not yet sent any control input
+                     * (covering both AFK Spectators and auto-assigned active-team players),
+                     * or if an active-team player has never spawned alive yet. */
+                    if (!IsClientReadyForMenu(param1) ||
+                        (team >= 1 && !g_Player[param1].hasActed) ||
                         (team > 1 && !g_Player[param1].hasSpawned && !IsPlayerAlive(param1)))
                     {
                         g_Player[param1].StartRetryTimer(false);
@@ -1483,8 +1513,18 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Exit, MenuCancel_ExitBack:
             {
-                /* Pressing 0 (slot10) is an explicit keypress from the player. */
-                g_Player[param1].hasActed = true;
+                /* Only treat pressing 0 (slot10) as confirmed player activity if
+                 * the client is ready in-game and the panel has been displayed for
+                 * at least 1.5s, avoiding stray HUD-dismiss keypress races. */
+                if (IsClientReadyForMenu(param1) &&
+                    (GetEngineTime() - g_Player[param1].menuShownTime) >= 1.5)
+                {
+                    g_Player[param1].hasActed = true;
+                    if (g_Player[param1].actedSinceTime <= 0.0)
+                    {
+                        g_Player[param1].actedSinceTime = GetEngineTime();
+                    }
+                }
 
                 /* Pressing 0 (slot10) dismisses the panel but is not a display failure
                  * or an explicit disagreement; re-queue without incrementing displayCount. */
