@@ -1924,15 +1924,18 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                     continue;
                 }
 
-                if ((b0 == 0xE1 && b1 == 0xA0 && b2 == 0x8E) ||
-                    /* Neutralize zero-width chars (U+200B-U+200F), Unicode line/paragraph
-                     * separators (U+2028-U+2029), and bidi overrides (U+202A-U+202E). */
+                /* Neutralize Hangul fillers (U+115F-U+1160), Mongolian vowel separator (U+180E),
+                 * zero-width/bidi controls (U+200B-U+200F, U+2028-U+202E, U+2060-U+2069),
+                 * Braille blank (U+2800), Hangul filler (U+3164), BOM (U+FEFF), halfwidth Hangul
+                 * filler (U+FFA0), and interlinear/object replacement markers (U+FFF9-U+FFFC). */
+                if ((b0 == 0xE1 && ((b1 == 0x85 && (b2 == 0x9F || b2 == 0xA0)) || (b1 == 0xA0 && b2 == 0x8E))) ||
                     (b0 == 0xE2 && ((b1 == 0x80 && ((b2 >= 0x8B && b2 <= 0x8F) || (b2 >= 0xA8 && b2 <= 0xAE))) ||
                                     (b1 == 0x81 && ((b2 >= 0xA0 && b2 <= 0xA4) || (b2 >= 0xA6 && b2 <= 0xA9))) ||
                                     (b1 == 0xA0 && b2 == 0x80))) ||
                     (b0 == 0xE3 && b1 == 0x85 && b2 == 0xA4) ||
                     (b0 == 0xEF && ((b1 == 0xBB && b2 == 0xBF) ||
-                                    (b1 == 0xBE && b2 == 0xA0))))
+                                    (b1 == 0xBE && b2 == 0xA0) ||
+                                    (b1 == 0xBF && b2 >= 0xB9 && b2 <= 0xBC))))
                 {
                     /* Emit at most a single space so invisible/bidi UTF-8 sequences
                      * cannot be chained to inflate logs or chat output with wide blank gaps. */
@@ -2003,9 +2006,11 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
 
                 /* Enforce RFC 3629 4-byte bounds: reject overlong encodings
                  * (0xF0 0x80..0x8F), code points above U+10FFFF (0xF4 0x90..0xBF),
-                 * and plane-ending Unicode noncharacters (U+nFFFE / U+nFFFF). */
+                 * plane-ending Unicode noncharacters (U+nFFFE / U+nFFFF), and
+                 * invisible Unicode Tag characters (U+E0000-U+E007F = 0xF3 0xA0 0x80..0x81). */
                 bool isNonChar = ((b1 & 0x0F) == 0x0F && b2 == 0xBF && b3 >= 0xBE);
-                if (!((b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 >= 0x90) || isNonChar))
+                bool isTagChar = (b0 == 0xF3 && b1 == 0xA0 && (b2 == 0x80 || b2 == 0x81));
+                if (!((b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 >= 0x90) || isNonChar || isTagChar))
                 {
                     /* Stop cleanly before splitting a 4-byte rune across the output boundary. */
                     if (writeIdx + 4 > maxInput)
