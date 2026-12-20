@@ -1164,7 +1164,9 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 g_Player[i].joinRulesEvaluated = false;
 
                 /* Loop guard above already verified !IsFakeClient(i). */
-                    if (wasActive && IsClientInGame(i))
+                /* Dismiss both mandatory and voluntary panels when disabling so an open
+                 * voluntary (!rules) panel cannot be mistaken for a competing menu on re-enable. */
+                if ((wasActive || wasVoluntaryActive) && IsClientInGame(i))
                 {
                     g_Player[i].activePanelGen++;
                     CancelRulesPanelIfOpen(i);
