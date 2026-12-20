@@ -816,6 +816,78 @@ enum struct PluginState
             }
         }
     }
+
+    /**
+     * @brief Applies live updates for sm_showrules_showtoadmins across connected clients.
+     *
+     * @param[in]     newShowToAdmins  New boolean state of sm_showrules_showtoadmins.
+     * @param[in,out] players          Global per-slot Player state array.
+     * @param[in]     controller       Stateless rules evaluation controller.
+     * @return                         None.
+     */
+    void HandleShowToAdminsChange(bool newShowToAdmins, Player[] players, RulesController controller)
+    {
+        this.showToAdmins = newShowToAdmins;
+        LogMessage("[INFO] Rules to admins %s.", this.showToAdmins ? "enabled" : "disabled");
+
+        if (!this.enabled || !this.showOnJoin || this.lateLoaded)
+        {
+            return;
+        }
+
+        int now = 0;
+        for (int i = 1; i <= MaxClients; i++)
+        {
+            if (!IsClientInGame(i) || IsFakeClient(i) || !players[i].adminChecked || !players[i].cookiesCached)
+            {
+                continue;
+            }
+
+            if (!this.showToAdmins)
+            {
+                if (players[i].forceOptions ||
+                    (!players[i].mandatoryActive && players[i].retryTimer == null &&
+                     !players[i].kickPending && !players[i].joinRulesEvaluated))
+                {
+                    continue;
+                }
+
+                if (CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+                {
+                    players[i].DismissPrompt(false, false);
+                }
+            }
+            else if (players[i].joinRulesEvaluated &&
+                     !players[i].kickPending &&
+                     !players[i].mandatoryActive &&
+                     players[i].retryTimer == null)
+            {
+                int agreedTimestamp = players[i].agreedTimestamp;
+                if (agreedTimestamp > 0)
+                {
+                    if (this.expiration <= 0)
+                    {
+                        continue;
+                    }
+
+                    if (now == 0)
+                    {
+                        now = GetTime();
+                    }
+                    if (agreedTimestamp <= now && (now - agreedTimestamp) < this.expiration)
+                    {
+                        continue;
+                    }
+                }
+
+                if (CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+                {
+                    players[i].joinRulesEvaluated = false;
+                    controller.EvaluateJoinRules(i, players[i], this, now);
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -2404,80 +2476,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     }
     else if (convar == g_PluginState.cvShowToAdmins)
     {
-        g_PluginState.showToAdmins = convar.BoolValue;
-        LogMessage("[INFO] Rules to admins %s.", g_PluginState.showToAdmins ? "enabled" : "disabled");
-
-        if (g_PluginState.enabled && g_PluginState.showOnJoin && !g_PluginState.lateLoaded)
-        {
-            int now = 0;
-            for (int i = 1; i <= MaxClients; i++)
-            {
-                /* Do not skip kickPending here: if sm_showrules_showtoadmins is toggled off
-                 * during the 0.5s delayed kick window of an automatic join prompt, bypass
-                 * admins without an explicit admin-forced override should have the kick aborted. */
-                if (!IsClientInGame(i) || IsFakeClient(i))
-                {
-                    continue;
-                }
-
-                if (!g_Player[i].adminChecked || !g_Player[i].cookiesCached)
-                {
-                    continue;
-                }
-
-                if (!g_PluginState.showToAdmins)
-                {
-                    /* Evaluate cheap Pawn state guards before invoking CheckCommandAccess()
-                     * so unaffected or admin-forced players avoid C++ permission lookups. */
-                    if (g_Player[i].forceOptions ||
-                        (!g_Player[i].mandatoryActive && g_Player[i].retryTimer == null &&
-                         !g_Player[i].kickPending && !g_Player[i].joinRulesEvaluated))
-                    {
-                        continue;
-                    }
-
-                    if (CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
-                    {
-                        g_Player[i].DismissPrompt(false, false);
-                    }
-                }
-                /* Only players previously skipped by EvaluateClientJoinRules (joinRulesEvaluated == true)
-                 * need re-evaluation when sm_showrules_showtoadmins is toggled on. */
-                else if (g_Player[i].joinRulesEvaluated &&
-                         !g_Player[i].kickPending &&
-                         !g_Player[i].mandatoryActive &&
-                         g_Player[i].retryTimer == null)
-                {
-                    /* Skip C++ CheckCommandAccess() lookups for players who already hold a
-                     * valid, unexpired rules agreement timestamp and would not be prompted. */
-                    int agreedTimestamp = g_Player[i].agreedTimestamp;
-                    if (agreedTimestamp > 0)
-                    {
-                        if (g_PluginState.expiration <= 0)
-                        {
-                            continue;
-                        }
-
-                        if (now == 0)
-                        {
-                            now = GetTime();
-                        }
-                        if (agreedTimestamp <= now && (now - agreedTimestamp) < g_PluginState.expiration)
-                        {
-                            continue;
-                        }
-                    }
-
-                    /* Only check admin bypass access when the player is eligible for a fresh
-                     * join-rules evaluation, avoiding redundant C++ native calls. */
-                    if (CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
-                    {
-                        g_Player[i].joinRulesEvaluated = false;
-                        g_RulesController.EvaluateJoinRules(i, g_Player[i], g_PluginState, now);
-                    }
-                }
-            }
-        }
+        g_PluginState.HandleShowToAdminsChange(convar.BoolValue, g_Player, g_RulesController);
     }
     else if (convar == g_PluginState.cvShowMenuOptions)
     {
