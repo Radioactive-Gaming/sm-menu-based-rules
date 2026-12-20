@@ -3787,9 +3787,19 @@ enum struct RulesCommandHandler
             case 0:
             {
                 player.RecordAgreement(state.cookie);
-                if (hadOptions)
+                /* Dispatch optional agreement chat confirmation by panel option mode:
+                 *   case 1: Panel presented Agree/Disagree choices -> send localized chat confirmation.
+                 *   default: Close-only panel -> skip chat confirmation. */
+                switch (view_as<int>(hadOptions))
                 {
-                    notifier.SendAgreeConfirmation(client, cache, sanitizer);
+                    case 1:
+                    {
+                        notifier.SendAgreeConfirmation(client, cache, sanitizer);
+                    }
+                    default:
+                    {
+                        /* Close-only panel dismissal does not emit an agreement chat confirmation. */
+                    }
                 }
             }
             case 1:
