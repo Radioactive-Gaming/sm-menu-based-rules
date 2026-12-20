@@ -2897,16 +2897,23 @@ enum struct RulesController
         player.EnsureUserId();
         player.adminChecked = true;
 
-        /* Fall back immediately when cookie registration failed so join rules still enforce in-memory. */
-        if (!player.cookiesCached && (state.cookie == null || AreClientCookiesCached(client)))
+        /* Dispatch join-rules evaluation by ClientPrefs cookie cache readiness:
+         *   case 0: Cookies not yet cached -> fall back immediately if registration failed or cache just completed.
+         *   default: Cookies already cached -> evaluate join-time rules immediately. */
+        switch (view_as<int>(player.cookiesCached))
         {
-            this.OnClientCookiesReady(client, player, state);
-            return;
-        }
-
-        if (player.cookiesCached)
-        {
-            this.EvaluateJoinRules(client, player, state);
+            case 0:
+            {
+                /* Fall back immediately when cookie registration failed so join rules still enforce in-memory. */
+                if (state.cookie == null || AreClientCookiesCached(client))
+                {
+                    this.OnClientCookiesReady(client, player, state);
+                }
+            }
+            default:
+            {
+                this.EvaluateJoinRules(client, player, state);
+            }
         }
     }
 
