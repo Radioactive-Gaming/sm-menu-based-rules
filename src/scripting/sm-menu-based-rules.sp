@@ -901,7 +901,7 @@ public void OnPluginEnd()
 public void OnClientPostAdminCheck(int client)
 {
     /* Guard against out-of-bounds client indices before indexing g_Player. */
-    if (client <= 0 || client > MAXPLAYERS || IsFakeClient(client))
+    if (client <= 0 || client > MAXPLAYERS || !IsClientConnected(client) || IsFakeClient(client))
     {
         return;
     }
