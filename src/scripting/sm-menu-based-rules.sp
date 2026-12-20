@@ -3088,24 +3088,35 @@ enum struct RulesController
             return Plugin_Continue;
         }
 
-        /* Back off sub-second fast-reprompt timers to 3.0s if the player is on team 0. */
-        if (player.fastRetry && clientTeam == 0)
+        /* Dispatch obstructed/unassigned retry tick handling into three mutually exclusive states:
+         *   0: Fast-reprompt timer while player is on team 0 -> back off to 3.0s without counting an attempt.
+         *   1: Fast-reprompt timer while obstructed on a valid team -> record failed attempt and back off to 3.0s.
+         *   default: Standard 3.0s retry timer -> record failed attempt and continue polling if still armed. */
+        switch (player.fastRetry ? ((clientTeam == 0) ? 0 : 1) : 2)
         {
-            player.StartRetryTimer(false, 3.0);
-            return Plugin_Stop;
+            case 0:
+            {
+                player.StartRetryTimer(false, 3.0);
+                return Plugin_Stop;
+            }
+            case 1:
+            {
+                bool kickOnFail = state.displayFailureKick && (state.showMenuOptions || player.forceOptions);
+                player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, false);
+                if (player.retryTimer == timer)
+                {
+                    player.StartRetryTimer(false, 3.0);
+                    return Plugin_Stop;
+                }
+                return Plugin_Stop;
+            }
+            default:
+            {
+                bool kickOnFail = state.displayFailureKick && (state.showMenuOptions || player.forceOptions);
+                player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, false);
+                return (player.retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
+            }
         }
-
-        bool kickOnFail = state.displayFailureKick && (state.showMenuOptions || player.forceOptions);
-        player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, false);
-
-        /* Reset fast-reprompt interval back to 3.0s when the menu slot remains obstructed. */
-        if (player.retryTimer == timer && player.fastRetry)
-        {
-            player.StartRetryTimer(false, 3.0);
-            return Plugin_Stop;
-        }
-
-        return (player.retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
     }
 
     /**
