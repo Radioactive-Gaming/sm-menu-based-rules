@@ -908,6 +908,16 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
         g_Player[client].hasActed = false;
         g_Player[client].actedSinceTime = 0.0;
         g_Player[client].readySinceTime = (newTeam == 1) ? GetEngineTime() : 0.0;
+
+        /* Cancel any pending delayed kick if an AFK manager or team switch moved
+         * the client into Unassigned or Spectator during the 0.5s kick delay window,
+         * and re-queue the prompt so they are evaluated cleanly on their new team. */
+        if (g_Player[client].kickPending)
+        {
+            g_Player[client].kickPending = false;
+            g_Player[client].kickSerial++;
+            g_Player[client].StartRetryTimer(false);
+        }
     }
 }
 
