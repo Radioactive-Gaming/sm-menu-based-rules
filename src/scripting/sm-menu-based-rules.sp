@@ -2333,7 +2333,7 @@ public Action Command_AdminShowRules(int client, int args)
              * validation internally without a separate IsClientAuthorized() native call. */
             if (!GetClientAuthId(client, AuthId_Steam2, adminAuth, sizeof(adminAuth), true))
             {
-                strcopy(adminAuth, sizeof(adminAuth), "STEAM_ID_PENDING");
+                adminAuth = "STEAM_ID_PENDING";
             }
             adminInfoReady = true;
         }
@@ -2343,7 +2343,7 @@ public Action Command_AdminShowRules(int client, int args)
         /* Require backend Steam authorization (validate = true) directly via GetClientAuthId(). */
         if (!GetClientAuthId(target, AuthId_Steam2, targetAuth, sizeof(targetAuth), true))
         {
-            strcopy(targetAuth, sizeof(targetAuth), "STEAM_ID_PENDING");
+            targetAuth = "STEAM_ID_PENDING";
         }
 
         if (adminUserId > 0)
