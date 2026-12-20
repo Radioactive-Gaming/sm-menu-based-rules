@@ -1546,17 +1546,20 @@ public Action Command_AdminShowRules(int client, int args)
                 delete g_Player[target].retryTimer;
                 g_Player[target].ClearRetryTimerRef();
             }
+            /* If ShowRulesMenu() failed synchronously, HandleDisplayAttemptFailed()
+             * either nulled retryTimer (when displayAttempts == 1) or replaced it
+             * with a new timer handle (when displayAttempts > 1). Close preArmTimer
+             * whenever retryTimer no longer points to it so no Handle ever leaks. */
+            else if (preArmTimer != null && g_Player[target].retryTimer != preArmTimer)
+            {
+                delete preArmTimer;
+            }
 
             /* If panel.Send() failed synchronously and sm_showrules_displayattempts is 1,
-             * HandleDisplayAttemptFailed() already cleared retryTimerRef and queued a kick.
-             * Close preArmTimer directly since retryTimer was nulled by ClearRetryTimerRef(),
-             * and skip audit success logging so the admin is not misled. */
+             * HandleDisplayAttemptFailed() already queued a kick; skip audit success
+             * logging so the admin is not misled. */
             if (g_Player[target].kickPending)
             {
-                if (preArmTimer != null)
-                {
-                    delete preArmTimer;
-                }
                 continue;
             }
         }
