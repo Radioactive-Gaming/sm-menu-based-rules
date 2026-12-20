@@ -959,7 +959,7 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
  */
 bool IsClientReadyForMenu(int client)
 {
-    if (!IsClientInGame(client))
+    if (!IsClientInGame(client) || !IsClientAuthorized(client))
     {
         return false;
     }
@@ -972,7 +972,15 @@ bool IsClientReadyForMenu(int client)
 
     if (team > 1 && HasEntProp(client, Prop_Send, "m_iDesiredPlayerClass"))
     {
-        return GetEntProp(client, Prop_Send, "m_iDesiredPlayerClass") != 0;
+        if (GetEntProp(client, Prop_Send, "m_iDesiredPlayerClass") == 0)
+        {
+            return false;
+        }
+
+        if (HasEntProp(client, Prop_Send, "m_iPlayerClass") && GetEntProp(client, Prop_Send, "m_iPlayerClass") == 0)
+        {
+            return false;
+        }
     }
 
     return true;
@@ -1296,9 +1304,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_NoDisplay:
             {
                 /* Re-queue without incrementing displayCount if the client has not
-                 * finished team/class selection yet, matching Timer_CheckForMenu behavior. */
+                 * finished team/class selection yet or another menu took the slot on
+                 * the same tick, matching Timer_CheckForMenu behavior. */
                 if (!g_PluginState.intermissionCalled && IsServerProcessing() &&
-                    !IsClientReadyForMenu(param1))
+                    (!IsClientReadyForMenu(param1) || GetClientMenu(param1) != MenuSource_None))
                 {
                     g_Player[param1].StartRetryTimer(false);
                     return 0;
