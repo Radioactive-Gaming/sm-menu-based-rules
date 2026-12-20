@@ -428,15 +428,13 @@ public void OnPluginStart()
 
         if (IsPlayerAlive(i))
         {
+            /**
+             * Record baseline button state on late-load without synthesizing
+             * active input so AFK players standing alive in spawn are not
+             * prematurely kicked if the rules menu times out after a reload.
+             */
             g_Player[i].hasSpawned = true;
             g_Player[i].lastButtons = GetClientButtons(i);
-
-            /* On late plugin load, assume already-alive players have active input
-             * so existing connected players are not indefinitely deferred. */
-            float nowEngine = GetEngineTime();
-            g_Player[i].hasActed = true;
-            g_Player[i].actedSinceTime = nowEngine;
-            g_Player[i].lastInputTime = nowEngine;
         }
         else if (IsClientReadyForMenu(i))
         {
