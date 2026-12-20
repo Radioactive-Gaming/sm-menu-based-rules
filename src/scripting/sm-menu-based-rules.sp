@@ -2631,10 +2631,6 @@ void BroadcastDisagreeMessage(int targetClient)
     int requiredFlags = g_PluginState.disagreeFlags;
     char safeClientName[MAX_NAME_LENGTH];
     bool nameReady = false;
-    /* Hoist fallback buffer outside the loop so spcomp64 emits a single VM stack
-     * allocation/zero-fill and formats LANG_SERVER at most once per broadcast. */
-    char fallbackChatMsg[250];
-    bool fallbackReady = false;
 
     /* Cache formatted messages per language ID so FormatEx() and
      * TrimIncompleteUtf8() execute once per distinct active language
@@ -2676,23 +2672,31 @@ void BroadcastDisagreeMessage(int targetClient)
             }
             else
             {
-                /* Format using LANG_SERVER so clients with language IDs >= MAX_CACHED_LANGUAGES never
-                 * receive another player's non-default language string. */
-                if (!fallbackReady)
-                {
-                    FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
-                    int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", LANG_SERVER);
-                    if (msgLen > 0)
-                    {
-                        msgLen = TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
-                        SanitizePanelText(fallbackChatMsg, msgLen);
-                    }
-                    fallbackReady = true;
-                }
-                PrintToChat(i, "%s", fallbackChatMsg);
+                /* Cold-path helper keeps 250-byte fallback buffer off the main stack frame. */
+                FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
+                SendDisagreeFallbackChat(i, safeClientName);
             }
         }
     }
+}
+
+/**
+ * @brief Formats and sends the LANG_SERVER disagree announcement for high language IDs.
+ *
+ * @param[in] recipient       Recipient client index.
+ * @param[in] safeClientName  Pre-sanitized display name of the disagreeing player.
+ * @return                    None.
+ */
+void SendDisagreeFallbackChat(int recipient, const char[] safeClientName)
+{
+    char fallbackChatMsg[250];
+    int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", LANG_SERVER);
+    if (msgLen > 0)
+    {
+        msgLen = TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
+        SanitizePanelText(fallbackChatMsg, msgLen);
+    }
+    PrintToChat(recipient, "%s", fallbackChatMsg);
 }
 
 /**
@@ -3140,7 +3144,8 @@ public Action Timer_KickPlayer(Handle timer, int userid)
         bool nameReady = false;
         FormatSafeClientName(client, safeClientName, sizeof(safeClientName), nameReady);
 
-        char authId[32] = "STEAM_ID_PENDING";
+        /* Leave authId uninitialized on the VM stack; populated by GetClientAuthId or fallback. */
+        char authId[32];
         /* GetClientAuthId(..., validate = true) checks backend Steam validation directly. */
         if (!GetClientAuthId(client, AuthId_Steam2, authId, sizeof(authId), true))
         {
