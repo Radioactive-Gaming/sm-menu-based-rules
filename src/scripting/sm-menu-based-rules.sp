@@ -1250,10 +1250,11 @@ void ShowRulesMenu(int client, bool voluntary = false)
         }
         else
         {
-            /* Clear mandatory and admin-forced flags if send failed during intermission. */
+            /* Clear active mandatory flags if send failed during intermission,
+             * while preserving adminForced and re-queuing for the next round. */
             g_Player[client].mandatoryActive = false;
             g_Player[client].optionsActive   = false;
-            g_Player[client].adminForced     = false;
+            g_Player[client].StartRetryTimer(false);
         }
     }
 }
@@ -1390,11 +1391,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         }
 
         /* Re-display the mandatory panel without penalizing displayCount if an
-         * unexpected menu slot selection arrived (e.g., stale keypress race),
-         * preserving adminForced so sm_showrules prompts remain non-kicking. */
+         * unexpected menu slot selection arrived (e.g., stale keypress race).
+         * Always restore adminForced so sm_showrules prompts never lose their
+         * non-kicking protection even if showmenuoptions or intermission changed live. */
+        g_Player[param1].adminForced = wasAdminForced;
         if (!g_PluginState.intermissionCalled && hadOptions)
         {
-            g_Player[param1].adminForced = wasAdminForced;
             ShowRulesMenu(param1, false);
         }
     }
