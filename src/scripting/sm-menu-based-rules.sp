@@ -1261,27 +1261,30 @@ enum struct ChatNotifier
      * Isolated from MenuHandler_RulesPanel() so common Agree/Cancel callbacks do not
      * zero-initialize 378 bytes of broadcast formatting buffers on the Pawn VM stack.
      *
-     * @param[in] targetClient  Client index of the player who selected Disagree.
-     * @return                  None.
+     * @param[in]     targetClient  Client index of the player who selected Disagree.
+     * @param[in]     state         Global PluginState configuration struct.
+     * @param[in,out] cache         Cached translation phrase metadata and language buffers.
+     * @param[in]     sanitizer     UTF-8 and client/panel text sanitizer helper.
+     * @return                      None.
      */
-    void Broadcast(int targetClient)
+    void Broadcast(int targetClient, PluginState state, TranslationCache cache, TextSanitizer sanitizer)
     {
         /* Skip formatting and SayText2 usermessages when "Player disagreed public"
          * is absent from loaded translation files. */
-        if (!g_TranslationCache.disagreePublicPhraseExists || !IsClientInGame(targetClient))
+        if (!cache.disagreePublicPhraseExists || !IsClientInGame(targetClient))
         {
             return;
         }
 
-        int requiredFlags = g_PluginState.disagreeFlags;
+        int requiredFlags = state.disagreeFlags;
         char safeClientName[MAX_NAME_LENGTH];
         bool nameReady = false;
 
         /* Cache formatted messages per language ID so FormatEx() and
          * TrimIncompleteUtf8() execute once per distinct active language
          * using a global generation-stamped buffer to avoid 8 KB VM stack zero-fills. */
-        int langCount = g_TranslationCache.cachedLangLimit;
-        int broadcastGen = g_TranslationCache.NextBroadcastGen();
+        int langCount = cache.cachedLangLimit;
+        int broadcastGen = cache.NextBroadcastGen();
 
         for (int i = 1; i <= MaxClients; i++)
         {
@@ -1297,9 +1300,9 @@ enum struct ChatNotifier
                 int langId = GetClientLanguage(i);
                 if (langId >= 0 && langId < langCount)
                 {
-                    if (g_TranslationCache.langCache[langId].gen != broadcastGen)
+                    if (cache.langCache[langId].gen != broadcastGen)
                     {
-                        g_Sanitizer.FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
+                        sanitizer.FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
                         /* Format the localized phrase alone first so admins who set
                          * "Player disagreed public" to "" do not broadcast blank "[SM] <name> " chat packets. */
                         char phraseBuf[192];
@@ -1307,31 +1310,31 @@ enum struct ChatNotifier
                         if (phraseLen > 0 && phraseBuf[0] != '\0')
                         {
                             int msgLen = FormatEx(
-                                g_TranslationCache.langCache[langId].msg,
+                                cache.langCache[langId].msg,
                                 sizeof(CachedLangMsg::msg),
                                 "[SM] %s %s",
                                 safeClientName,
                                 phraseBuf
                             );
-                            msgLen = g_Sanitizer.TrimIncompleteUtf8(g_TranslationCache.langCache[langId].msg, 0, msgLen);
-                            g_Sanitizer.SanitizePanelText(g_TranslationCache.langCache[langId].msg, msgLen);
+                            msgLen = sanitizer.TrimIncompleteUtf8(cache.langCache[langId].msg, 0, msgLen);
+                            sanitizer.SanitizePanelText(cache.langCache[langId].msg, msgLen);
                         }
                         else
                         {
-                            g_TranslationCache.langCache[langId].msg[0] = '\0';
+                            cache.langCache[langId].msg[0] = '\0';
                         }
-                        g_TranslationCache.langCache[langId].gen = broadcastGen;
+                        cache.langCache[langId].gen = broadcastGen;
                     }
-                    if (g_TranslationCache.langCache[langId].msg[0] != '\0')
+                    if (cache.langCache[langId].msg[0] != '\0')
                     {
-                        PrintToChat(i, "%s", g_TranslationCache.langCache[langId].msg);
+                        PrintToChat(i, "%s", cache.langCache[langId].msg);
                     }
                 }
                 else
                 {
                     /* Cold-path helper keeps 250-byte fallback buffer off the main stack frame. */
-                    g_Sanitizer.FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
-                    this.SendFallbackChat(i, safeClientName);
+                    sanitizer.FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
+                    this.SendFallbackChat(i, safeClientName, sanitizer);
                 }
             }
         }
@@ -1342,9 +1345,10 @@ enum struct ChatNotifier
      *
      * @param[in] recipient       Recipient client index.
      * @param[in] safeClientName  Pre-sanitized display name of the disagreeing player.
+     * @param[in] sanitizer       UTF-8 and panel text sanitizer helper.
      * @return                    None.
      */
-    void SendFallbackChat(int recipient, const char[] safeClientName)
+    void SendFallbackChat(int recipient, const char[] safeClientName, TextSanitizer sanitizer)
     {
         char phraseBuf[192];
         int phraseLen = FormatEx(phraseBuf, sizeof(phraseBuf), "%T", "Player disagreed public", LANG_SERVER);
@@ -1355,8 +1359,8 @@ enum struct ChatNotifier
 
         char fallbackChatMsg[250];
         int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %s", safeClientName, phraseBuf);
-        msgLen = g_Sanitizer.TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
-        g_Sanitizer.SanitizePanelText(fallbackChatMsg, msgLen);
+        msgLen = sanitizer.TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
+        sanitizer.SanitizePanelText(fallbackChatMsg, msgLen);
         PrintToChat(recipient, "%s", fallbackChatMsg);
     }
 
@@ -1367,12 +1371,14 @@ enum struct ChatNotifier
      * servers without the optional "Player agrees to rules" phrase avoid
      * zero-initializing a 250-byte buffer on the Pawn VM stack.
      *
-     * @param[in] client  Client index of the player who selected Agree.
-     * @return            None.
+     * @param[in] client     Client index of the player who selected Agree.
+     * @param[in] cache      Cached translation phrase metadata.
+     * @param[in] sanitizer  UTF-8 and panel text sanitizer helper.
+     * @return               None.
      */
-    void SendAgreeConfirmation(int client)
+    void SendAgreeConfirmation(int client, TranslationCache cache, TextSanitizer sanitizer)
     {
-        if (!g_TranslationCache.agreePhraseExists || !IsClientInGame(client))
+        if (!cache.agreePhraseExists || !IsClientInGame(client))
         {
             return;
         }
@@ -1386,8 +1392,8 @@ enum struct ChatNotifier
 
         char agreeMsg[250];
         int msgLen = FormatEx(agreeMsg, sizeof(agreeMsg), "[SM] %s", phraseBuf);
-        msgLen = g_Sanitizer.TrimIncompleteUtf8(agreeMsg, 0, msgLen);
-        g_Sanitizer.SanitizePanelText(agreeMsg, msgLen);
+        msgLen = sanitizer.TrimIncompleteUtf8(agreeMsg, 0, msgLen);
+        sanitizer.SanitizePanelText(agreeMsg, msgLen);
         PrintToChat(client, "%s", agreeMsg);
     }
 }
