@@ -2381,6 +2381,14 @@ enum struct RulesController
             }
         }
 
+        /* Respect sm_showrules_showtoadmins (0 = exempt admins/players with sm_showrules_bypass)
+         * after cookie timestamp checks so previously agreed players exit in pure Pawn without
+         * crossing the C++ native boundary for admin flag lookups. */
+        if (!state.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+        {
+            return;
+        }
+
         /* Queue the repeating display timer to present the rules panel once an unobstructed menu slot is ready */
         player.StartRetryTimer();
     }
@@ -2756,8 +2764,13 @@ enum struct RulesCommandHandler
             if (wasPluginPanelOpen)
             {
                 player.mandatoryActive = false;
+                player.voluntaryActive = false;
                 player.panelHasOptions = false;
                 player.activePanelGen++;
+                if (currentMenu == MenuSource_Normal)
+                {
+                    player.CancelPanelIfOpen(false);
+                }
             }
 
             delete player.retryTimer;
