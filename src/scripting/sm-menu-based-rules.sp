@@ -65,6 +65,7 @@ enum struct Player
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
+    bool replacingPanel;   /**< True while panel.Send() is replacing an active rules panel on the same tick. */
     bool optionsActive;    /**< True if the active mandatory panel rendered Agree/Disagree options. */
     bool adminForced;      /**< True when the active/queued prompt was triggered manually via sm_showrules. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
@@ -1005,6 +1006,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
     /* Set mandatory tracking state prior to panel.Send() when sending a mandatory
      * prompt so any synchronous MenuCancel_NoDisplay callback inside panel.Send()
      * is captured accurately instead of being ignored. */
+    bool wasActive = g_Player[client].mandatoryActive;
+    g_Player[client].replacingPanel  = wasActive;
     g_Player[client].mandatoryActive = showOptions;
     g_Player[client].optionsActive   = showOptions;
     g_Player[client].menuShownTime   = GetEngineTime();
@@ -1084,6 +1087,13 @@ void ShowRulesMenu(int client, bool voluntary = false)
 public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int param2)
 {
     if (param1 <= 0 || param1 > MaxClients || !g_PluginState.enabled)
+    {
+        return 0;
+    }
+
+    /* Ignore synchronous MenuCancel_Interrupted callbacks triggered when ShowRulesMenu()
+     * directly replaces an already-open rules panel with a refreshed panel. */
+    if (g_Player[param1].replacingPanel && action == MenuAction_Cancel && param2 == MenuCancel_Interrupted)
     {
         return 0;
     }
