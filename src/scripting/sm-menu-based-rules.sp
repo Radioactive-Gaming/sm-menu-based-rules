@@ -1818,9 +1818,10 @@ void FormatSafeClientName(int client, char[] buffer, int maxlen, bool &ready)
  * control characters (0x01-0x1F, 0x7F), '"' (0x22), '%' (0x25), '\' (0x5C),
  * illegal UTF-8 lead bytes (0xC0-0xC1, 0xF5-0xFF), and orphaned UTF-8
  * continuation bytes (0x80-0xBF), while neutralizing UTF-8 non-breaking spaces
- * (U+00A0), zero-width characters (U+180E, U+200B-U+200F, U+2060-U+2064, U+FEFF),
- * blank fillers (U+2800, U+3164, U+FFA0), and bidirectional formatting overrides
- * (U+202A-U+202E, U+2066-U+2069) with spaces, and stripping combining diacritical
+ * (U+00A0), soft hyphens (U+00AD), variable-width spaces (U+2000-U+200A),
+ * zero-width characters (U+180E, U+200B-U+200F, U+2060-U+2064, U+FEFF), blank
+ * fillers (U+2800, U+3164, U+FFA0), and bidirectional formatting overrides
+ * (U+202A-U+202E, U+2066-U+2069) with coalesced spaces, and stripping combining diacritical
  * marks (U+0300-U+036F) and variation selectors (U+FE00-U+FE0F) to prevent chat
  * color spoofing, invisible name spoofing, Zalgo overflow, text reversal, log
  * delimiter spoofing, escape sequence injection, malformed UTF-8 sequences, and
@@ -1901,10 +1902,11 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
             if (src[i + 1] != '\0' && (src[i + 1] & 0xC0) == 0x80)
             {
                 /* Neutralize UTF-8 C1 control characters (U+0080-U+009F = 0xC2 0x80..0x9F,
-                 * including U+0085 NEL) and Non-Breaking Space (U+00A0 = 0xC2 0xA0) into
-                 * a coalesced ASCII space to prevent control injection and blank name spoofing. */
+                 * including U+0085 NEL), Non-Breaking Space (U+00A0 = 0xC2 0xA0), and Soft
+                 * Hyphen (U+00AD = 0xC2 0xAD) into a coalesced ASCII space to prevent control
+                 * injection and invisible/blank name spoofing. */
                 int b1 = src[i + 1] & 0xFF;
-                if (b0 == 0xC2 && b1 <= 0xA0)
+                if (b0 == 0xC2 && (b1 <= 0xA0 || b1 == 0xAD))
                 {
                     if (seenNonSpace && dest[writeIdx - 1] != ' ')
                     {
@@ -1959,11 +1961,11 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                 }
 
                 /* Neutralize Hangul fillers (U+115F-U+1160), Mongolian vowel separator (U+180E),
-                 * zero-width/bidi controls (U+200B-U+200F, U+2028-U+202E, U+2060-U+2069),
+                 * typographic spaces & zero-width/bidi controls (U+2000-U+200F, U+2028-U+202E, U+2060-U+2069),
                  * Braille blank (U+2800), Hangul filler (U+3164), BOM (U+FEFF), halfwidth Hangul
                  * filler (U+FFA0), and interlinear/object replacement markers (U+FFF9-U+FFFC). */
                 if ((b0 == 0xE1 && ((b1 == 0x85 && (b2 == 0x9F || b2 == 0xA0)) || (b1 == 0xA0 && b2 == 0x8E))) ||
-                    (b0 == 0xE2 && ((b1 == 0x80 && ((b2 >= 0x8B && b2 <= 0x8F) || (b2 >= 0xA8 && b2 <= 0xAE))) ||
+                    (b0 == 0xE2 && ((b1 == 0x80 && (b2 <= 0x8F || (b2 >= 0xA8 && b2 <= 0xAE))) ||
                                     (b1 == 0x81 && ((b2 >= 0xA0 && b2 <= 0xA4) || (b2 >= 0xA6 && b2 <= 0xA9))) ||
                                     (b1 == 0xA0 && b2 == 0x80))) ||
                     (b0 == 0xE3 && b1 == 0x85 && b2 == 0xA4) ||
