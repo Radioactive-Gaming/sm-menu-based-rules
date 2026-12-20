@@ -61,7 +61,7 @@ enum struct Player
     int index;             /**< Client slot index (1 to MaxClients). */
     int userId;            /**< Cached client UserID for fast timer creation without native calls. */
     int agreedTimestamp;   /**< Unix timestamp of the client's last valid rules agreement (0 if none). */
-    int menuShownTime;     /**< Unix timestamp when the active mandatory rules panel was sent. */
+    float menuShownTime;   /**< Engine timestamp when the active mandatory rules panel was sent. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
@@ -970,7 +970,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
      * is captured accurately instead of being ignored. */
     g_Player[client].mandatoryActive = showOptions;
     g_Player[client].optionsActive   = showOptions;
-    g_Player[client].menuShownTime   = GetTime();
+    g_Player[client].menuShownTime   = GetEngineTime();
 
     bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
     delete panel;
@@ -1069,8 +1069,25 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         return 0;
     }
 
+    /* Allow a late Agree selection (slot 4) to cancel a pending timeout kick if
+     * the client pressed Agree on the exact tick MenuCancel_Timeout fired. */
     if (!g_Player[param1].mandatoryActive)
     {
+        if (action == MenuAction_Select && param2 == 4 && g_Player[param1].kickPending)
+        {
+            int now = GetTime();
+            g_Player[param1].agreedTimestamp = now;
+            g_Player[param1].kickPending     = false;
+            g_Player[param1].adminForced     = false;
+
+            if (g_PluginState.cookie != null && AreClientCookiesCached(param1))
+            {
+                g_PluginState.cookie.SetInt(param1, now);
+            }
+
+            PrintToChat(param1, "[SM] %t", "Player agrees to rules");
+        }
+
         return 0;
     }
 
@@ -1104,8 +1121,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         else if (param2 == 5)
         {
             /* Guard against accidental in-flight slot5 weapon-switch keypresses
-             * occurring within 1 second of the mandatory panel appearing. */
-            if ((GetTime() - g_Player[param1].menuShownTime) < 1)
+             * using sub-second engine time instead of truncated integer seconds,
+             * preventing a 0.1s keypress across a second boundary from kicking. */
+            if ((GetEngineTime() - g_Player[param1].menuShownTime) < 1.5)
             {
                 ShowRulesMenu(param1, false);
                 return 0;
