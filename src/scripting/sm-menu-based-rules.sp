@@ -1631,9 +1631,8 @@ public void OnClientConnected(int client)
         return;
     }
 
-    /* Wipe any residual state from a previous occupant while preserving the slot index */
+    /* Wipe any residual state from a previous occupant; Reset() preserves this.index. */
     g_Player[client].Reset();
-    g_Player[client].index = client;
 
     /* Skip GetClientUserId() native calls for bots/Replay/SourceTV slots ignored by this plugin. */
     if (!IsFakeClient(client))
@@ -2425,7 +2424,7 @@ public Action Command_AdminShowRules(int client, int args)
             g_Player[target].kickPending = false;
             g_Player[target].kickFromFailure = false;
 
-            ShowRulesMenu(target, false);
+            ShowRulesMenu(target, false, true);
 
             /* If panel.Send() failed synchronously and sm_showrules_displayattempts is 1,
              * HandleDisplayAttemptFailed() already queued a kick; skip audit success
@@ -2632,7 +2631,7 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         }
 
         /* Open the rules panel in voluntary read-only mode and suppress '/' command echo in chat */
-        ShowRulesMenu(client, true);
+        ShowRulesMenu(client, true, true);
         return isSlash ? Plugin_Handled : Plugin_Continue;
     }
 
@@ -2646,16 +2645,17 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
 /**
  * @brief Builds and sends the translated rules panel to a client.
  *
- * @param[in] client     Target client index.
- * @param[in] voluntary  True if opened voluntarily via chat command (Close button only).
- * @return               None.
- * @note                 Increments `activePanelGen` prior to `Panel.Send()` so any
- *                       synchronous `MenuCancel_Interrupted` callback from a superseded
- *                       panel is ignored rather than clearing the new panel's state.
+ * @param[in] client           Target client index.
+ * @param[in] voluntary        True if opened voluntarily via chat command (Close button only).
+ * @param[in] skipClientCheck  True when caller already verified IsClientInGame / !IsFakeClient / !IsClientInKickQueue.
+ * @return                     None.
+ * @note                       Increments `activePanelGen` prior to `Panel.Send()` so any
+ *                             synchronous `MenuCancel_Interrupted` callback from a superseded
+ *                             panel is ignored rather than clearing the new panel's state.
  */
-void ShowRulesMenu(int client, bool voluntary = false)
+void ShowRulesMenu(int client, bool voluntary = false, bool skipClientCheck = false)
 {
-    if (!IsClientInGame(client) || IsFakeClient(client) || IsClientInKickQueue(client))
+    if (!skipClientCheck && (!IsClientInGame(client) || IsFakeClient(client) || IsClientInKickQueue(client)))
     {
         return;
     }
@@ -2681,15 +2681,14 @@ void ShowRulesMenu(int client, bool voluntary = false)
     /* Construct Panel and allocate textBuffer after early-return guards so
      * obstructed retry ticks never zero-initialize 256 bytes on the Pawn stack. */
     Panel panel = new Panel();
-    char textBuffer[MAX_RULE_LINE_LENGTH];
 
     /* Query SourceMod's initial byte budget before drawing the title (511 bytes
      * for Radio menus, or -1 if unlimited such as Valve/VGUI menus) so an
      * oversized translated title cannot crowd out the selectable footer keys. */
     int initialRemaining = panel.TextRemaining;
     bool hasByteLimit = (initialRemaining >= 0);
-
     bool hasOptions = (!voluntary && (g_PluginState.showMenuOptions || g_Player[client].forceOptions));
+    char textBuffer[MAX_RULE_LINE_LENGTH];
 
     if (hasOptions)
     {
@@ -3256,7 +3255,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
          * Panel.Send() success while preserving voluntaryActive if Panel.Send() fails,
          * preventing subsequent timer ticks from misidentifying our own open panel. */
         g_Player[client].deferredGraceTick = false;
-        ShowRulesMenu(client, false);
+        ShowRulesMenu(client, false, true);
 
         /* If ShowRulesMenu() succeeded, mandatoryActive is now true. Stop the
          * repeating retry timer immediately so subsequent ticks do not mistake
