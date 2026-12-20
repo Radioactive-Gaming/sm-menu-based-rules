@@ -3979,10 +3979,19 @@ enum struct RulesCommandHandler
             return Plugin_Handled;
         }
 
-        if (args < 1)
+        /* Dispatch argument count validation via switch for consistency with
+         * other discrete state checks in RulesCommandHandler. */
+        switch (args)
         {
-            ReplyToCommand(client, "[SM] Usage: sm_showrules <#userid|name>");
-            return Plugin_Handled;
+            case 0:
+            {
+                ReplyToCommand(client, "[SM] Usage: sm_showrules <#userid|name>");
+                return Plugin_Handled;
+            }
+            default:
+            {
+                /* At least one target argument was supplied; proceed to target resolution. */
+            }
         }
 
         char arg[65];
