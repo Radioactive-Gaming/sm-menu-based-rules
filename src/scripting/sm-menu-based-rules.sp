@@ -557,6 +557,17 @@ enum struct PluginState
     }
 
     /**
+     * @brief Updates the active map-end / round-end intermission state flag.
+     *
+     * @param[in] active  True when intermission begins, false when a new round starts.
+     * @return            None.
+     */
+    void SetIntermission(bool active)
+    {
+        this.intermissionCalled = active;
+    }
+
+    /**
      * @brief Prepares global state and arms the late-load fallback timer at map start.
      *
      * @param[in] callback  Timer callback invoked if OnConfigsExecuted does not fire first.
@@ -2771,7 +2782,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
  */
 public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 {
-    g_PluginState.intermissionCalled = false;
+    g_PluginState.SetIntermission(false);
 }
 
 /**
@@ -2786,7 +2797,7 @@ public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
  */
 public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
 {
-    g_PluginState.intermissionCalled = true;
+    g_PluginState.SetIntermission(true);
 }
 
 /**
@@ -3128,7 +3139,6 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     switch (action)
     {
         case MenuAction_Select:
-        {
         /* Snapshot panelHasOptions and clear both active panel flags immediately so
          * panelHasOptions is never left stale after the panel closes. */
         bool hadOptions = g_Player[param1].panelHasOptions;
@@ -3184,8 +3194,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         }
         return 0;
     }
-    case MenuAction_Cancel:
-    {
+
         /* Snapshot panelHasOptions and clear both active panel flags immediately. */
         bool hadOptions = g_Player[param1].panelHasOptions;
         g_Player[param1].mandatoryActive = false;
@@ -3242,7 +3251,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, true, 0.1);
                 }
             }
-            case MenuCancel_Interrupted:
+            case MenuCancel_Interrupted, MenuCancel_ExitBack, MenuCancel_NoDisplay:
             {
                 bool shouldRetry = (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending &&
                                     (g_PluginState.showOnJoin || (hadOptions && g_Player[param1].forceOptions)));
@@ -3251,7 +3260,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     /* Use a 0.5s initial retry when on an active team so transient menu interruptions
                      * reprompt promptly; Timer_CheckForMenu backs off to 3.0s if still obstructed.
                      * Only kick on attempt exhaustion when Agree/Disagree options were required (hadOptions). */
-                    float retryDelay = (IsClientInGame(param1) && GetClientTeam(param1) != 0) ? 0.5 : 3.0;
+                    float retryDelay = (param2 == MenuCancel_Interrupted && IsClientInGame(param1) && GetClientTeam(param1) != 0) ? 0.5 : 3.0;
                     bool kickOnFail = (hadOptions && g_PluginState.displayFailureKick);
                     g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, true, retryDelay);
                 }
@@ -3260,24 +3269,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_Player[param1].StopRetryAndClearForce();
                 }
             }
-            case MenuCancel_ExitBack, MenuCancel_NoDisplay:
-            {
-                bool shouldRetry = (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending &&
-                                    (g_PluginState.showOnJoin || (hadOptions && g_Player[param1].forceOptions)));
-                if (shouldRetry)
-                {
-                    /* Only kick on attempt exhaustion when Agree/Disagree options were required (hadOptions). */
-                    bool kickOnFail = (hadOptions && g_PluginState.displayFailureKick);
-                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail);
-                }
-                else
-                {
-                    g_Player[param1].StopRetryAndClearForce();
-                }
-            }
         }
-        }
-    }
 
     return 0;
 }
