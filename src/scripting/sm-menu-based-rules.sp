@@ -1255,29 +1255,49 @@ bool IsClientReadyForMenu(int client)
         return false;
     }
 
-    if (team > 1 && HasEntProp(client, Prop_Send, "m_iDesiredPlayerClass"))
+    bool hasClassNetProp = false;
+
+    if (team > 1)
     {
-        if (GetEntProp(client, Prop_Send, "m_iDesiredPlayerClass") == 0)
+        if (HasEntProp(client, Prop_Send, "m_iDesiredPlayerClass"))
         {
-            g_Player[client].readySinceTime = 0.0;
-            return false;
+            hasClassNetProp = true;
+            if (GetEntProp(client, Prop_Send, "m_iDesiredPlayerClass") == 0)
+            {
+                g_Player[client].readySinceTime = 0.0;
+                return false;
+            }
         }
 
-        if (HasEntProp(client, Prop_Send, "m_iPlayerClass") && GetEntProp(client, Prop_Send, "m_iPlayerClass") == 0)
+        if (HasEntProp(client, Prop_Send, "m_iPlayerClass"))
         {
-            g_Player[client].readySinceTime = 0.0;
-            return false;
+            hasClassNetProp = true;
+            if (GetEntProp(client, Prop_Send, "m_iPlayerClass") == 0)
+            {
+                g_Player[client].readySinceTime = 0.0;
+                return false;
+            }
         }
+    }
+
+    float nowEngine = GetEngineTime();
+    if (g_Player[client].readySinceTime <= 0.0)
+    {
+        g_Player[client].readySinceTime = nowEngine;
+    }
+
+    /* In Source mods without class-selection netprops (e.g., CS:S, L4D2, HL2DM),
+     * players join an active team while still dismissing the HTML MOTD or model
+     * selection VGUI. Allow a 5.0-second post-join settle window before reporting
+     * readiness so VGUI overlays do not block initial panel delivery. */
+    if (team > 1 && !hasClassNetProp && (nowEngine - g_Player[client].readySinceTime) < 5.0)
+    {
+        return false;
     }
 
     if (IsPlayerAlive(client))
     {
         g_Player[client].hasSpawned = true;
-    }
-
-    if (g_Player[client].readySinceTime <= 0.0)
-    {
-        g_Player[client].readySinceTime = GetEngineTime();
     }
 
     return true;
