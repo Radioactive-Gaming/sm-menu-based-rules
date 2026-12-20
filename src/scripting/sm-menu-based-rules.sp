@@ -2295,15 +2295,26 @@ enum struct RulesPanelRenderer
      */
     int ClassifyPayloadBudget(bool hasByteLimit, int remainingBytes)
     {
-        if (!hasByteLimit || remainingBytes >= 3)
+        /* Dispatch remaining ShowMenu payload capacity into three mutually exclusive states:
+         *   1: Style enforces byte cap and budget overflowed (< 0) -> return 0.
+         *   2: Style is unlimited or >= 3 bytes remain for a rule line -> return 2.
+         *   default: Budget is 0..2 bytes (too small for a line + newline) -> return 1. */
+        int state = (hasByteLimit && remainingBytes < 0) ? 1 : ((!hasByteLimit || remainingBytes >= 3) ? 2 : 0);
+        switch (state)
         {
-            return 2;
+            case 1:
+            {
+                return 0;
+            }
+            case 2:
+            {
+                return 2;
+            }
+            default:
+            {
+                return 1;
+            }
         }
-        if (remainingBytes < 0)
-        {
-            return 0;
-        }
-        return 1;
     }
 
     /**
