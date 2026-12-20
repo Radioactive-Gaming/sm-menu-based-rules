@@ -246,6 +246,38 @@ enum struct Player
     }
 
     /**
+     * @brief Dismisses active or queued rules prompts and cancels any pending plugin kick.
+     *
+     * @param[in] includeVoluntary  True to also dismiss an open read-only (!rules) panel
+     *                              (used when disabling the plugin globally).
+     * @param[in] markEvaluated     Value assigned to joinRulesEvaluated after dismissal.
+     * @return                      None.
+     */
+    void DismissPrompt(bool includeVoluntary = false, bool markEvaluated = false)
+    {
+        bool wasActive = this.mandatoryActive || (includeVoluntary && this.voluntaryActive);
+        delete this.retryTimer;
+        delete this.kickTimer;
+        this.ClearRetryTimerRef();
+        this.mandatoryActive = false;
+        if (includeVoluntary)
+        {
+            this.voluntaryActive = false;
+        }
+        this.panelHasOptions = false;
+        this.forceOptions = false;
+        this.kickPending = false;
+        this.kickFromFailure = false;
+        this.joinRulesEvaluated = markEvaluated;
+
+        if (wasActive && IsClientInGame(this.index))
+        {
+            this.activePanelGen++;
+            this.CancelPanelIfOpen();
+        }
+    }
+
+    /**
      * @brief Schedules a single delayed kick timer for this client.
      *
      * Prevents duplicate timer allocations and log entries if a kick is
