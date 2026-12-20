@@ -2119,6 +2119,76 @@ enum struct RulesPanelRenderer
     }
 
     /**
+     * @brief Renders the mandatory Agree/Disagree panel layout and question footer.
+     *
+     * @param[in]     panel             Target Panel handle.
+     * @param[in]     client            Target client index.
+     * @param[in,out] player            Target client Player state struct.
+     * @param[in]     hasByteLimit      True if the active menu style enforces a payload byte cap.
+     * @param[in]     initialRemaining  Initial Panel.TextRemaining capacity before drawing title.
+     * @param[in]     cache             Cached translation phrase metadata.
+     * @param[in]     sanitizer         UTF-8 and panel text sanitizer helper.
+     * @param[in,out] textBuffer        Scratch buffer for translated line formatting.
+     * @param[in]     textBufferLen     Capacity of textBuffer.
+     * @return                          None.
+     */
+    void DrawOptionsLayout(Panel panel, int client, Player player, bool hasByteLimit, int initialRemaining, TranslationCache cache, TextSanitizer sanitizer, char[] textBuffer, int textBufferLen)
+    {
+        char yesBuffer[64];
+        char noBuffer[64];
+
+        int yLen = this.FormatOptionLabel(yesBuffer, sizeof(yesBuffer), "Yes Option", "Yes", 3, client, sanitizer);
+        int nLen = this.FormatOptionLabel(noBuffer, sizeof(noBuffer), "No Option", "No", 2, client, sanitizer);
+
+        int fixedOptionsBytes = yLen + nLen + 18;
+        int titleCost = this.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, fixedOptionsBytes, sanitizer, textBuffer, textBufferLen);
+        int styleRemaining = hasByteLimit ? (initialRemaining - titleCost) : -1;
+
+        int qLen = 0;
+        if (!hasByteLimit || styleRemaining > fixedOptionsBytes)
+        {
+            qLen = sanitizer.FormatSanitizedPhrase(textBuffer, textBufferLen, "Agree Question", client);
+        }
+
+        int footerBytes = fixedOptionsBytes + qLen;
+        int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
+
+        if (hasByteLimit && remainingBytes < 0)
+        {
+            int maxQuestionBytes = styleRemaining - fixedOptionsBytes;
+            if (maxQuestionBytes < 0)
+            {
+                maxQuestionBytes = 0;
+            }
+            if (qLen > maxQuestionBytes)
+            {
+                textBuffer[maxQuestionBytes] = '\0';
+                qLen = sanitizer.TrimIncompleteUtf8(textBuffer, 0, maxQuestionBytes);
+            }
+            footerBytes = fixedOptionsBytes + qLen;
+            this.LogHeaderOverflow(client, player, footerBytes, styleRemaining, sanitizer);
+            remainingBytes = styleRemaining - footerBytes;
+        }
+
+        if (!hasByteLimit || remainingBytes >= 3)
+        {
+            this.DrawRuleLines(panel, client, player, hasByteLimit, remainingBytes, cache, sanitizer, textBuffer, textBufferLen);
+            if (qLen > 0)
+            {
+                qLen = sanitizer.FormatSanitizedPhrase(textBuffer, qLen + 1, "Agree Question", client);
+            }
+        }
+
+        if (qLen > 0 && textBuffer[0] != '\0')
+        {
+            panel.DrawText(textBuffer);
+        }
+        panel.CurrentKey = 4;
+        panel.DrawItem(yesBuffer);
+        panel.DrawItem(noBuffer);
+    }
+
+    /**
      * @brief Renders the single-button Close-only panel layout.
      *
      * @param[in]     panel             Target Panel handle.
@@ -2208,67 +2278,7 @@ enum struct RulesPanelRenderer
         {
             case 1:
             {
-            char yesBuffer[64];
-            char noBuffer[64];
-
-            int yLen = this.FormatOptionLabel(yesBuffer, sizeof(yesBuffer), "Yes Option", "Yes", 3, client, sanitizer);
-            int nLen = this.FormatOptionLabel(noBuffer, sizeof(noBuffer), "No Option", "No", 2, client, sanitizer);
-
-            int fixedOptionsBytes = yLen + nLen + 18;
-            /* Compute post-title remaining bytes directly from titleCost to avoid a redundant
-             * C++ Panel.TextRemaining native call after SetBoundedTitle(). */
-            int titleCost = this.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, fixedOptionsBytes, sanitizer, textBuffer, sizeof(textBuffer));
-            int styleRemaining = hasByteLimit ? (initialRemaining - titleCost) : -1;
-
-            /* Reuse textBuffer for "Agree Question" instead of allocating a separate 256-byte
-             * questionBuffer on the Pawn VM stack, since textBuffer is free until DrawRuleLines(). */
-            int qLen = 0;
-            if (!hasByteLimit || styleRemaining > fixedOptionsBytes)
-            {
-                qLen = sanitizer.FormatSanitizedPhrase(textBuffer, sizeof(textBuffer), "Agree Question", client);
-            }
-
-            int footerBytes = fixedOptionsBytes + qLen;
-            int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
-
-            if (hasByteLimit && remainingBytes < 0)
-            {
-                int maxQuestionBytes = styleRemaining - fixedOptionsBytes;
-                if (maxQuestionBytes < 0)
-                {
-                    maxQuestionBytes = 0;
-                }
-                if (qLen > maxQuestionBytes)
-                {
-                    textBuffer[maxQuestionBytes] = '\0';
-                    qLen = sanitizer.TrimIncompleteUtf8(textBuffer, 0, maxQuestionBytes);
-                }
-                footerBytes = fixedOptionsBytes + qLen;
-                this.LogHeaderOverflow(client, player, footerBytes, styleRemaining, sanitizer);
-                remainingBytes = styleRemaining - footerBytes;
-            }
-
-            /* Only invoke DrawRuleLines() when enough payload space remains for at least one line (1 byte + newline + terminator)
-             * so an oversized "Agree Question" does not emit a duplicate LogPayloadTruncation() error after LogHeaderOverflow(). */
-            if (!hasByteLimit || remainingBytes >= 3)
-            {
-                /* Re-format "Agree Question" after DrawRuleLines() so SendToClient() avoids zero-initializing
-                 * a second 256-byte scratch buffer on the Pawn VM stack. */
-                this.DrawRuleLines(panel, client, player, hasByteLimit, remainingBytes, cache, sanitizer, textBuffer, sizeof(textBuffer));
-                if (qLen > 0)
-                {
-                    qLen = sanitizer.FormatSanitizedPhrase(textBuffer, qLen + 1, "Agree Question", client);
-                }
-            }
-
-            if (qLen > 0 && textBuffer[0] != '\0')
-            {
-                /* Panel.DrawText() accepts a literal string directly (non-variadic). */
-                panel.DrawText(textBuffer);
-            }
-            panel.CurrentKey = 4;
-            panel.DrawItem(yesBuffer);
-            panel.DrawItem(noBuffer);
+                this.DrawOptionsLayout(panel, client, player, hasByteLimit, initialRemaining, cache, sanitizer, textBuffer, sizeof(textBuffer));
             }
             default:
             {
