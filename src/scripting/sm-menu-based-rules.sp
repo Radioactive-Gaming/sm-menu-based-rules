@@ -415,6 +415,12 @@ int g_CachedDisagreeMsgGen[16];
  */
 int g_DisagreeBroadcastGen;
 
+/**
+ * @brief Cached number of server languages clamped to the 16-slot disagree cache capacity.
+ * @var g_CachedLangLimit Global clamped language count.
+ */
+int g_CachedLangLimit;
+
 /* ============================================================================
  * Plugin Metadata
  * ============================================================================ */
@@ -627,6 +633,12 @@ void RefreshTranslationPhraseCache()
 
     g_LogKickPhraseExists = TranslationPhraseExists("Log kick message");
     g_CmdSuccessPhraseExists = TranslationPhraseExists("Client Command Success");
+
+    g_CachedLangLimit = GetLanguageCount();
+    if (g_CachedLangLimit > sizeof(g_CachedDisagreeMsg))
+    {
+        g_CachedLangLimit = sizeof(g_CachedDisagreeMsg);
+    }
 }
 
 /**
@@ -1042,6 +1054,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
 
                         if (wasActive)
                         {
+                            g_Player[i].activePanelGen++;
                             CancelRulesPanelIfOpen(i);
                         }
                     }
@@ -1089,6 +1102,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 /* Loop guard above already verified !IsFakeClient(i). */
                 if (wasActive && IsClientInGame(i))
                 {
+                    g_Player[i].activePanelGen++;
                     CancelRulesPanelIfOpen(i);
                 }
             }
@@ -1150,6 +1164,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     /* Loop guard above already verified !IsFakeClient(i). */
                     if (wasActive && IsClientInGame(i))
                     {
+                        g_Player[i].activePanelGen++;
                         CancelRulesPanelIfOpen(i);
                     }
                 }
@@ -1227,6 +1242,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
 
                         if (wasActive)
                         {
+                            g_Player[i].activePanelGen++;
                             CancelRulesPanelIfOpen(i);
                         }
                     }
@@ -2428,11 +2444,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     /* Cache formatted messages per language ID so FormatEx() and
                      * TrimIncompleteUtf8() execute once per distinct active language
                      * using a global generation-stamped buffer to avoid 4 KB VM stack zero-fills. */
-                    int langCount = GetLanguageCount();
-                    if (langCount > 16)
-                    {
-                        langCount = 16;
-                    }
+                    int langCount = g_CachedLangLimit;
                     /* Skip 0 on 32-bit wrap-around so broadcastGen never matches initial zeroed entries. */
                     if (++g_DisagreeBroadcastGen == 0)
                     {
