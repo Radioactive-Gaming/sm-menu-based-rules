@@ -2882,10 +2882,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             g_Player[param1].ClearRetryTimerRef();
         }
         return 0;
-        }
-        case MenuAction_Cancel:
-        {
     }
+    case MenuAction_Cancel:
+    {
         /* Snapshot panelHasOptions and clear both active panel flags immediately. */
         bool hadOptions = g_Player[param1].panelHasOptions;
         g_Player[param1].mandatoryActive = false;
@@ -3073,7 +3072,6 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_Player[param1].ClearRetryTimerRef();
                 }
             }
-        }
         }
     }
 
