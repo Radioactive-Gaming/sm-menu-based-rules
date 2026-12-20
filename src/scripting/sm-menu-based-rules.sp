@@ -584,6 +584,26 @@ enum struct TextSanitizer
 
         return len;
     }
+
+    /**
+     * @brief Lazily retrieves and sanitizes a client's display name on first error/log use.
+     *
+     * @param[in]     client    Client index.
+     * @param[out]    buffer    Output sanitized name buffer.
+     * @param[in]     maxlen    Maximum length of output buffer.
+     * @param[in,out] ready     State flag preventing repeated native queries within a call.
+     * @return                  None.
+     */
+    void FormatSafeClientName(int client, char[] buffer, int maxlen, bool &ready)
+    {
+        if (!ready)
+        {
+            char rawName[MAX_NAME_LENGTH];
+            GetClientName(client, rawName, sizeof(rawName));
+            SanitizeClientName(rawName, buffer, maxlen);
+            ready = true;
+        }
+    }
 }
 
 /**
@@ -1791,7 +1811,7 @@ public Action Command_AdminShowRules(int client, int args)
         if (!adminInfoReady && validAdminClient)
         {
             adminUserId = (g_Player[client].userId > 0) ? g_Player[client].userId : GetClientUserId(client);
-            FormatSafeClientName(client, safeAdminName, sizeof(safeAdminName), adminInfoReady);
+            g_Sanitizer.FormatSafeClientName(client, safeAdminName, sizeof(safeAdminName), adminInfoReady);
             /* GetClientAuthId(..., validate = true) enforces backend Steam ticket
              * validation internally without a separate IsClientAuthorized() native call. */
             if (!GetClientAuthId(client, AuthId_Steam2, adminAuth, sizeof(adminAuth), true))
@@ -1802,7 +1822,7 @@ public Action Command_AdminShowRules(int client, int args)
         }
 
         bool targetNameReady = false;
-        FormatSafeClientName(target, safeTargetName, sizeof(safeTargetName), targetNameReady);
+        g_Sanitizer.FormatSafeClientName(target, safeTargetName, sizeof(safeTargetName), targetNameReady);
         /* Require backend Steam authorization (validate = true) directly via GetClientAuthId(). */
         if (!GetClientAuthId(target, AuthId_Steam2, targetAuth, sizeof(targetAuth), true))
         {
@@ -1970,26 +1990,6 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
 /* ============================================================================
  * Sanitization Helpers
  * ============================================================================ */
-
-/**
- * @brief Lazily retrieves and sanitizes a client's display name on first error/log use.
- *
- * @param[in]     client    Client index.
- * @param[out]    buffer    Output sanitized name buffer.
- * @param[in]     maxlen    Maximum length of output buffer.
- * @param[in,out] ready     State flag preventing repeated native queries within a call.
- * @return                  None.
- */
-void FormatSafeClientName(int client, char[] buffer, int maxlen, bool &ready)
-{
-    if (!ready)
-    {
-        char rawName[MAX_NAME_LENGTH];
-        GetClientName(client, rawName, sizeof(rawName));
-        SanitizeClientName(rawName, buffer, maxlen);
-        ready = true;
-    }
-}
 
 /**
  * @brief Copies and sanitizes an untrusted client display name in a single pass.
@@ -2578,7 +2578,7 @@ void LogPanelHeaderOverflow(int client, int footerBytes, int styleRemaining)
 {
     char safeClientName[MAX_NAME_LENGTH];
     bool clientNameReady = false;
-    FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
+    g_Sanitizer.FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
     LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", footerBytes, styleRemaining, safeClientName);
 }
 
@@ -2593,7 +2593,7 @@ void LogPanelPayloadTruncation(int client, int ruleLine)
 {
     char safeClientName[MAX_NAME_LENGTH];
     bool clientNameReady = false;
-    FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
+    g_Sanitizer.FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
     LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", ruleLine, safeClientName);
 }
 
@@ -2697,7 +2697,7 @@ void BroadcastDisagreeMessage(int targetClient)
             {
                 if (g_TranslationCache.langCache[langId].gen != broadcastGen)
                 {
-                    FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
+                    g_Sanitizer.FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
                     int msgLen = FormatEx(g_TranslationCache.langCache[langId].msg, sizeof(CachedLangMsg::msg), "[SM] %s %T", safeClientName, "Player disagreed public", i);
                     if (msgLen > 0)
                     {
@@ -2711,7 +2711,7 @@ void BroadcastDisagreeMessage(int targetClient)
             else
             {
                 /* Cold-path helper keeps 250-byte fallback buffer off the main stack frame. */
-                FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
+                g_Sanitizer.FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
                 SendDisagreeFallbackChat(i, safeClientName);
             }
         }
@@ -3193,7 +3193,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
         /* Sanitize player name, resolve validated Steam2 ID, and record admin audit log entry */
         char safeClientName[MAX_NAME_LENGTH];
         bool nameReady = false;
-        FormatSafeClientName(client, safeClientName, sizeof(safeClientName), nameReady);
+        g_Sanitizer.FormatSafeClientName(client, safeClientName, sizeof(safeClientName), nameReady);
 
         /* Leave authId uninitialized on the VM stack; populated by GetClientAuthId or fallback. */
         char authId[32];
