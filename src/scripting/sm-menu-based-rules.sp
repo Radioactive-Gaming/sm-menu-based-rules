@@ -269,6 +269,15 @@ enum struct PluginState
     int expiration;          /**< Cached agreement expiration window in seconds. */
     int disagreeFlags;       /**< Cached admin flag bitmask for sm_showrules_disagreeflag (0 = broadcast to all). */
 
+    ConVar cvEnabled;            /**< ConVar handle for sm_showrules_enabled. */
+    ConVar cvMenuTime;           /**< ConVar handle for sm_showrules_menutime. */
+    ConVar cvShowOnJoin;         /**< ConVar handle for sm_showrules_showonjoin. */
+    ConVar cvShowToAdmins;       /**< ConVar handle for sm_showrules_showtoadmins. */
+    ConVar cvDisplayAttempts;    /**< ConVar handle for sm_showrules_displayattempts. */
+    ConVar cvDisplayFailureKick; /**< ConVar handle for sm_showrules_displayfailurekick. */
+    ConVar cvShowMenuOptions;    /**< ConVar handle for sm_showrules_showmenuoptions. */
+    ConVar cvExpiration;         /**< ConVar handle for sm_showrules_expiration. */
+    ConVar cvDisagreeFlag;       /**< ConVar handle for sm_showrules_disagreeflag. */
     Cookie cookie;           /**< ClientPrefs cookie handle storing agreement Unix timestamps. */
     Handle lateLoadTimer;    /**< One-shot fallback timer handle for late-load evaluation. */
 
@@ -281,6 +290,7 @@ enum struct PluginState
     {
         delete this.cookie;
         delete this.lateLoadTimer;
+        /* ConVar handles are engine-managed and non-closeable; zeroing via default struct is safe. */
 
         PluginState def;
         this = def;
@@ -552,7 +562,7 @@ public void OnPluginStart()
     );
     cvVersion.SetString(PLUGIN_VERSION);
 
-    g_cvEnabled = CreateConVar(
+    g_PluginState.cvEnabled = g_cvEnabled = CreateConVar(
         "sm_showrules_enabled",
         "1",
         "Enable this plugin. (1 = Enabled, 0 = Disabled)",
@@ -563,7 +573,7 @@ public void OnPluginStart()
         1.0
     );
 
-    g_cvMenuTime = CreateConVar(
+    g_PluginState.cvMenuTime = g_cvMenuTime = CreateConVar(
         "sm_showrules_menutime",
         "120",
         "Time in seconds to display rules menu to client before dissolving (and kicking them).",
@@ -574,7 +584,7 @@ public void OnPluginStart()
         3600.0
     );
 
-    g_cvShowOnJoin = CreateConVar(
+    g_PluginState.cvShowOnJoin = g_cvShowOnJoin = CreateConVar(
         "sm_showrules_showonjoin",
         "1",
         "Display Rules menu to clients automatically upon joining the server. (1 = Yes, 0 = No)",
@@ -585,7 +595,7 @@ public void OnPluginStart()
         1.0
     );
 
-    g_cvShowToAdmins = CreateConVar(
+    g_PluginState.cvShowToAdmins = g_cvShowToAdmins = CreateConVar(
         "sm_showrules_showtoadmins",
         "0",
         "On join, display menu to admins. (1 = Yes, 0 = No)",
@@ -596,7 +606,7 @@ public void OnPluginStart()
         1.0
     );
 
-    g_cvDisplayAttempts = CreateConVar(
+    g_PluginState.cvDisplayAttempts = g_cvDisplayAttempts = CreateConVar(
         "sm_showrules_displayattempts",
         "20",
         "Number of times to attempt to display the rules menu. (3 second intervals)",
@@ -607,7 +617,7 @@ public void OnPluginStart()
         200.0
     );
 
-    g_cvDisplayFailureKick = CreateConVar(
+    g_PluginState.cvDisplayFailureKick = g_cvDisplayFailureKick = CreateConVar(
         "sm_showrules_displayfailurekick",
         "1",
         "Kick the client if the rules cannot be displayed after defined display attempts. (1 = Yes, 0 = No)",
@@ -618,7 +628,7 @@ public void OnPluginStart()
         1.0
     );
 
-    g_cvShowMenuOptions = CreateConVar(
+    g_PluginState.cvShowMenuOptions = g_cvShowMenuOptions = CreateConVar(
         "sm_showrules_showmenuoptions",
         "1",
         "Shows agree/disagree options instead of a single option to close the rules menu. (1 = Agree/Disagree, 0 = Close only)",
@@ -629,7 +639,7 @@ public void OnPluginStart()
         1.0
     );
 
-    g_cvExpiration = CreateConVar(
+    g_PluginState.cvExpiration = g_cvExpiration = CreateConVar(
         "sm_showrules_expiration",
         "24",
         "Number of hours before the previous terms agreement expires. (0 = Never expires)",
@@ -640,7 +650,7 @@ public void OnPluginStart()
         87600.0
     );
 
-    g_cvDisagreeFlag = CreateConVar(
+    g_PluginState.cvDisagreeFlag = g_cvDisagreeFlag = CreateConVar(
         "sm_showrules_disagreeflag",
         "",
         "Admin flag(s) required to see disagree chat announcements. (Empty = broadcast to all players)",
@@ -648,31 +658,31 @@ public void OnPluginStart()
     );
 
     /* Initialize cached ConVar values immediately */
-    g_PluginState.enabled            = g_cvEnabled.BoolValue;
-    int initMenuTime                 = g_cvMenuTime.IntValue;
+    g_PluginState.enabled            = g_PluginState.cvEnabled.BoolValue;
+    int initMenuTime                 = g_PluginState.cvMenuTime.IntValue;
     g_PluginState.menuTime           = (initMenuTime > 0) ? initMenuTime : 1;
-    g_PluginState.showOnJoin         = g_cvShowOnJoin.BoolValue;
-    g_PluginState.showToAdmins       = g_cvShowToAdmins.BoolValue;
-    int initAttempts                 = g_cvDisplayAttempts.IntValue;
+    g_PluginState.showOnJoin         = g_PluginState.cvShowOnJoin.BoolValue;
+    g_PluginState.showToAdmins       = g_PluginState.cvShowToAdmins.BoolValue;
+    int initAttempts                 = g_PluginState.cvDisplayAttempts.IntValue;
     g_PluginState.displayAttempts    = (initAttempts > 0) ? initAttempts : 1;
-    g_PluginState.displayFailureKick = g_cvDisplayFailureKick.BoolValue;
-    g_PluginState.showMenuOptions    = g_cvShowMenuOptions.BoolValue;
-    g_PluginState.SetExpirationHours(g_cvExpiration.IntValue);
+    g_PluginState.displayFailureKick = g_PluginState.cvDisplayFailureKick.BoolValue;
+    g_PluginState.showMenuOptions    = g_PluginState.cvShowMenuOptions.BoolValue;
+    g_PluginState.SetExpirationHours(g_PluginState.cvExpiration.IntValue);
 
     char flagBuf[32];
-    g_cvDisagreeFlag.GetString(flagBuf, sizeof(flagBuf));
+    g_PluginState.cvDisagreeFlag.GetString(flagBuf, sizeof(flagBuf));
     g_PluginState.SetDisagreeFlags(flagBuf);
 
     /* Hook live ConVar changes */
-    g_cvEnabled.AddChangeHook(OnConVarChanged);
-    g_cvMenuTime.AddChangeHook(OnConVarChanged);
-    g_cvShowOnJoin.AddChangeHook(OnConVarChanged);
-    g_cvShowToAdmins.AddChangeHook(OnConVarChanged);
-    g_cvDisplayAttempts.AddChangeHook(OnConVarChanged);
-    g_cvDisplayFailureKick.AddChangeHook(OnConVarChanged);
-    g_cvShowMenuOptions.AddChangeHook(OnConVarChanged);
-    g_cvExpiration.AddChangeHook(OnConVarChanged);
-    g_cvDisagreeFlag.AddChangeHook(OnConVarChanged);
+    g_PluginState.cvEnabled.AddChangeHook(OnConVarChanged);
+    g_PluginState.cvMenuTime.AddChangeHook(OnConVarChanged);
+    g_PluginState.cvShowOnJoin.AddChangeHook(OnConVarChanged);
+    g_PluginState.cvShowToAdmins.AddChangeHook(OnConVarChanged);
+    g_PluginState.cvDisplayAttempts.AddChangeHook(OnConVarChanged);
+    g_PluginState.cvDisplayFailureKick.AddChangeHook(OnConVarChanged);
+    g_PluginState.cvShowMenuOptions.AddChangeHook(OnConVarChanged);
+    g_PluginState.cvExpiration.AddChangeHook(OnConVarChanged);
+    g_PluginState.cvDisagreeFlag.AddChangeHook(OnConVarChanged);
 
     /* Register admin commands and chat command listeners */
     RegAdminCmd("sm_showrules", Command_AdminShowRules, ADMFLAG_KICK, "sm_showrules <#userid|name>");
