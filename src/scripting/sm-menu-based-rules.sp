@@ -334,7 +334,7 @@ public void OnPluginStart()
 
     /* Hook TF2 round/game state events */
     HookEvent("teamplay_round_start", Event_RoundStart, EventHookMode_PostNoCopy);
-    HookEvent("teamplay_round_win", Event_RoundWin, EventHookMode_Post);
+    HookEvent("teamplay_round_win", Event_RoundWin, EventHookMode_PostNoCopy);
     HookEvent("teamplay_game_over", Event_GameOver, EventHookMode_PostNoCopy);
     HookEvent("tf_game_over", Event_GameOver, EventHookMode_PostNoCopy);
     HookEvent("server_changelevel", Event_GameOver, EventHookMode_PostNoCopy);
@@ -590,6 +590,19 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     {
         g_PluginState.showMenuOptions = convar.BoolValue;
         LogMessage("[INFO] Menu options %s.", g_PluginState.showMenuOptions ? "enabled" : "disabled");
+
+        /* Clear mandatory enforcement and pending kicks immediately if Agree/Disagree
+         * options are disabled live so active/queued prompts become informational. */
+        if (!g_PluginState.showMenuOptions)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                g_Player[i].mandatoryActive = false;
+                g_Player[i].optionsActive   = false;
+                g_Player[i].kickPending     = false;
+                g_Player[i].displayCount    = 0;
+            }
+        }
     }
 }
 
@@ -607,7 +620,8 @@ public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 
 /**
  * Event callback invoked when a TF2 round is won. Pauses mandatory kicks during
- * full-round bonus/humiliation time (cleared automatically if another round starts).
+ * all round-win bonus/humiliation transitions, including multi-stage sub-rounds
+ * (cleared automatically when the next round starts).
  *
  * @param event         Handle to the teamplay_round_win event.
  * @param name          Event name string.
@@ -615,10 +629,7 @@ public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
  */
 public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
 {
-    if (event.GetBool("full_round"))
-    {
-        g_PluginState.intermissionCalled = true;
-    }
+    g_PluginState.intermissionCalled = true;
 }
 
 /**
@@ -932,6 +943,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
         {
             /* Only enforce mandatory agreement tracking when Agree/Disagree options
              * are actually enabled; Close-only mode (showmenuoptions 0) is informational. */
+            /* Reset cumulative retry attempts once the panel has successfully rendered
+             * so prior display delays do not carry over into future menu interruptions. */
+            g_Player[client].displayCount    = 0;
             g_Player[client].mandatoryActive = showOptions;
             g_Player[client].optionsActive   = showOptions;
             g_Player[client].menuShownTime = GetTime();
@@ -1061,6 +1075,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         {
             case MenuCancel_Disconnected:
             {
+                g_Player[param1].adminForced = false;
                 return 0;
             }
             case MenuCancel_Timeout:
@@ -1071,6 +1086,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
                 }
+                g_Player[param1].adminForced = false;
             }
             case MenuCancel_Interrupted:
             {
@@ -1083,37 +1099,11 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Exit, MenuCancel_ExitBack:
             {
-                /* Re-queue without penalizing displayCount if the panel was exited within
-                 * 1 second of appearing or while the player is unassigned (team 0, e.g.,
-                 * opening team selection), matching Timer_CheckForMenu behavior. */
-                if (!g_PluginState.intermissionCalled &&
-                    (!IsClientInGame(param1) ||
-                     GetClientTeam(param1) == 0 ||
-                     (GetTime() - g_Player[param1].menuShownTime) < 1))
-                {
-                    g_Player[param1].StartRetryTimer(false);
-                    return 0;
-                }
-
-                /* Fall through to standard retry accounting for deliberate exits. */
+                /* Pressing 0 (slot10) dismisses the panel but is not a display failure
+                 * or an explicit disagreement; re-queue without incrementing displayCount. */
                 if (!g_PluginState.intermissionCalled)
                 {
-                    g_Player[param1].displayCount++;
-
-                    if (g_Player[param1].displayCount >= g_PluginState.displayAttempts)
-                    {
-                        g_Player[param1].ClearRetryTimerRef();
-
-                        /* Never kick for display interruptions on admin-forced sm_showrules prompts. */
-                        if (g_PluginState.displayFailureKick && !g_Player[param1].adminForced)
-                        {
-                            g_Player[param1].ScheduleKick();
-                        }
-                    }
-                    else
-                    {
-                        g_Player[param1].StartRetryTimer(false);
-                    }
+                    g_Player[param1].StartRetryTimer(false);
                 }
             }
             case MenuCancel_NoDisplay:
@@ -1135,8 +1125,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     {
                         g_Player[param1].ClearRetryTimerRef();
 
-                        /* Never kick for display failures on admin-forced sm_showrules prompts. */
-                        if (g_PluginState.displayFailureKick && !g_Player[param1].adminForced)
+                        /* Never kick for display failures on admin-forced sm_showrules prompts
+                         * or when Agree/Disagree enforcement is disabled. */
+                        if (g_PluginState.displayFailureKick && hadOptions && g_PluginState.showMenuOptions && !g_Player[param1].adminForced)
                         {
                             g_Player[param1].ScheduleKick();
                         }
@@ -1279,9 +1270,10 @@ void EvaluateClientJoinRules(int client)
         return;
     }
 
-    /* Do not overwrite an active or queued admin-forced sm_showrules prompt if
+    /* Do not overwrite an active, queued, or pending-kick admin-forced prompt if
      * ClientPrefs cookies finish loading after the admin issued the command. */
-    if (g_Player[client].adminForced && (g_Player[client].mandatoryActive || g_Player[client].retryTimer != null))
+    if (g_Player[client].adminForced &&
+        (g_Player[client].mandatoryActive || g_Player[client].retryTimer != null || g_Player[client].kickPending))
     {
         return;
     }
