@@ -1147,6 +1147,34 @@ enum struct RulesPanelRenderer
     int dummy; /**< Required placeholder field for SourcePawn 1.12 enum struct compliance. */
 
     /**
+     * @brief Formats and sanitizes a translated selectable option label with fallback.
+     *
+     * @param[out] buffer       Output sanitized option label buffer.
+     * @param[in]  maxlen       Capacity of buffer.
+     * @param[in]  phrase       Translation phrase key ("Yes Option", "No Option", "Close Option").
+     * @param[in]  fallback     English fallback string used when translation resolves empty.
+     * @param[in]  fallbackLen  Byte length of fallback.
+     * @param[in]  client       Target client index for translation formatting.
+     * @param[in]  sanitizer    UTF-8 and panel text sanitizer helper.
+     * @return                  Byte length of formatted option label.
+     */
+    int FormatOptionLabel(char[] buffer, int maxlen, const char[] phrase, const char[] fallback, int fallbackLen, int client, TextSanitizer sanitizer)
+    {
+        int len = FormatEx(buffer, maxlen, "%T", phrase, client);
+        if (len > 0)
+        {
+            len = sanitizer.TrimIncompleteUtf8(buffer, 0, len);
+            len = sanitizer.SanitizePanelText(buffer, len);
+        }
+        if (len == 0 || buffer[0] == '\0')
+        {
+            strcopy(buffer, maxlen, fallback);
+            return fallbackLen;
+        }
+        return len;
+    }
+
+    /**
      * @brief Formats and applies a UTF-8 safe panel title bounded to preserve footer buttons.
      *
      * @param[in]     panel             Target Panel handle.
@@ -1347,29 +1375,8 @@ enum struct RulesPanelRenderer
             char yesBuffer[64];
             char noBuffer[64];
 
-            int yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
-            if (yLen > 0)
-            {
-                yLen = sanitizer.TrimIncompleteUtf8(yesBuffer, 0, yLen);
-                yLen = sanitizer.SanitizePanelText(yesBuffer, yLen);
-            }
-            if (yLen == 0)
-            {
-                strcopy(yesBuffer, sizeof(yesBuffer), "Yes");
-                yLen = 3;
-            }
-
-            int nLen = FormatEx(noBuffer, sizeof(noBuffer), "%T", "No Option", client);
-            if (nLen > 0)
-            {
-                nLen = sanitizer.TrimIncompleteUtf8(noBuffer, 0, nLen);
-                nLen = sanitizer.SanitizePanelText(noBuffer, nLen);
-            }
-            if (nLen == 0)
-            {
-                strcopy(noBuffer, sizeof(noBuffer), "No");
-                nLen = 2;
-            }
+            int yLen = this.FormatOptionLabel(yesBuffer, sizeof(yesBuffer), "Yes Option", "Yes", 3, client, sanitizer);
+            int nLen = this.FormatOptionLabel(noBuffer, sizeof(noBuffer), "No Option", "No", 2, client, sanitizer);
 
             int fixedOptionsBytes = yLen + nLen + 18;
             /* Compute post-title remaining bytes directly from titleCost to avoid a redundant
@@ -1431,17 +1438,7 @@ enum struct RulesPanelRenderer
         else
         {
             char closeBuffer[64];
-            int cLen = FormatEx(closeBuffer, sizeof(closeBuffer), "%T", "Close Option", client);
-            if (cLen > 0)
-            {
-                cLen = sanitizer.TrimIncompleteUtf8(closeBuffer, 0, cLen);
-                cLen = sanitizer.SanitizePanelText(closeBuffer, cLen);
-            }
-            if (cLen == 0)
-            {
-                strcopy(closeBuffer, sizeof(closeBuffer), "Close");
-                cLen = 5;
-            }
+            int cLen = this.FormatOptionLabel(closeBuffer, sizeof(closeBuffer), "Close Option", "Close", 5, client, sanitizer);
 
             int footerBytes = cLen + 10;
             /* Compute post-title remaining bytes directly from titleCost to avoid a redundant C++ native call. */
@@ -1676,7 +1673,7 @@ enum struct ChatNotifier
         }
 
         /* Keep confirmation message within 240 bytes so SayText2 usermessage framing never truncates UTF-8 output. */
-        char agreeMsg[250];
+        char agreeMsg[240];
         int msgLen = FormatEx(agreeMsg, sizeof(agreeMsg), "[SM] %s", phraseBuf);
         msgLen = sanitizer.TrimIncompleteUtf8(agreeMsg, 0, msgLen);
         sanitizer.SanitizePanelText(agreeMsg, msgLen);
