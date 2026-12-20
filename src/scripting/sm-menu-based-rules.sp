@@ -1046,6 +1046,12 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             /* Cancel all active panels, retry timers, and pending kicks immediately when disabled */
             for (int i = 1; i <= MaxClients; i++)
             {
+                /* Skip empty slots and bots immediately; disconnected slots are already reset in OnClientDisconnect(). */
+                if (!IsClientConnected(i) || IsFakeClient(i))
+                {
+                    continue;
+                }
+
                 bool wasActive = g_Player[i].mandatoryActive;
                 delete g_Player[i].retryTimer;
                 delete g_Player[i].kickTimer;
@@ -1094,6 +1100,12 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             /* Cancel automatic join prompts and pending kicks while preserving explicit admin-forced prompts */
             for (int i = 1; i <= MaxClients; i++)
             {
+                /* Skip empty slots and bots before touching per-client Pawn state. */
+                if (!IsClientConnected(i) || IsFakeClient(i))
+                {
+                    continue;
+                }
+
                 if (!g_Player[i].forceOptions)
                 {
                     bool wasActive = g_Player[i].mandatoryActive;
@@ -1220,6 +1232,11 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             /* Cancel any queued kicks that were triggered solely by display-attempt exhaustion */
             for (int i = 1; i <= MaxClients; i++)
             {
+                if (!IsClientConnected(i) || IsFakeClient(i))
+                {
+                    continue;
+                }
+
                 if (g_Player[i].kickPending && g_Player[i].kickFromFailure)
                 {
                     delete g_Player[i].kickTimer;
