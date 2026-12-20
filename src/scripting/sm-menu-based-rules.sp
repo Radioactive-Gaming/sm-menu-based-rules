@@ -1020,6 +1020,98 @@ enum struct RulesPanelRenderer
 }
 
 /**
+ * @brief Stateless helper encapsulating localized rules-disagreement chat announcements.
+ */
+enum struct DisagreeBroadcaster
+{
+    int dummy; /**< Required placeholder field for SourcePawn 1.12 enum struct compliance. */
+
+    /**
+     * @brief Broadcasts a translated rules-disagreement notice to eligible connected players.
+     *
+     * Isolated from MenuHandler_RulesPanel() so common Agree/Cancel callbacks do not
+     * zero-initialize 378 bytes of broadcast formatting buffers on the Pawn VM stack.
+     *
+     * @param[in] targetClient  Client index of the player who selected Disagree.
+     * @return                  None.
+     */
+    void Broadcast(int targetClient)
+    {
+        /* Skip formatting and SayText2 usermessages when "Player disagreed public"
+         * is absent from loaded translation files. */
+        if (!g_TranslationCache.disagreePublicPhraseExists || !IsClientInGame(targetClient))
+        {
+            return;
+        }
+
+        int requiredFlags = g_PluginState.disagreeFlags;
+        char safeClientName[MAX_NAME_LENGTH];
+        bool nameReady = false;
+
+        /* Cache formatted messages per language ID so FormatEx() and
+         * TrimIncompleteUtf8() execute once per distinct active language
+         * using a global generation-stamped buffer to avoid 8 KB VM stack zero-fills. */
+        int langCount = g_TranslationCache.cachedLangLimit;
+        int broadcastGen = g_TranslationCache.NextBroadcastGen();
+
+        for (int i = 1; i <= MaxClients; i++)
+        {
+            if (IsClientInGame(i) && !IsFakeClient(i))
+            {
+                /* When sm_showrules_disagreeflag is configured, restrict disagree
+                 * notices to clients holding the required flag(s) or command override. */
+                if (requiredFlags != 0 && !CheckCommandAccess(i, "sm_showrules_disagree_notify", requiredFlags, true))
+                {
+                    continue;
+                }
+
+                int langId = GetClientLanguage(i);
+                if (langId >= 0 && langId < langCount)
+                {
+                    if (g_TranslationCache.langCache[langId].gen != broadcastGen)
+                    {
+                        g_Sanitizer.FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
+                        int msgLen = FormatEx(g_TranslationCache.langCache[langId].msg, sizeof(CachedLangMsg::msg), "[SM] %s %T", safeClientName, "Player disagreed public", i);
+                        if (msgLen > 0)
+                        {
+                            msgLen = g_Sanitizer.TrimIncompleteUtf8(g_TranslationCache.langCache[langId].msg, 0, msgLen);
+                            g_Sanitizer.SanitizePanelText(g_TranslationCache.langCache[langId].msg, msgLen);
+                        }
+                        g_TranslationCache.langCache[langId].gen = broadcastGen;
+                    }
+                    PrintToChat(i, "%s", g_TranslationCache.langCache[langId].msg);
+                }
+                else
+                {
+                    /* Cold-path helper keeps 250-byte fallback buffer off the main stack frame. */
+                    g_Sanitizer.FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
+                    this.SendFallbackChat(i, safeClientName);
+                }
+            }
+        }
+    }
+
+    /**
+     * @brief Formats and sends the LANG_SERVER disagree announcement for high language IDs.
+     *
+     * @param[in] recipient       Recipient client index.
+     * @param[in] safeClientName  Pre-sanitized display name of the disagreeing player.
+     * @return                    None.
+     */
+    void SendFallbackChat(int recipient, const char[] safeClientName)
+    {
+        char fallbackChatMsg[250];
+        int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", LANG_SERVER);
+        if (msgLen > 0)
+        {
+            msgLen = g_Sanitizer.TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
+            g_Sanitizer.SanitizePanelText(fallbackChatMsg, msgLen);
+        }
+        PrintToChat(recipient, "%s", fallbackChatMsg);
+    }
+}
+
+/**
  * @brief Per-client rules state and retry timer tracking indexed by client slot (1..MAXPLAYERS).
  * @var g_Player Global per-slot Player state array.
  */
@@ -1048,6 +1140,12 @@ TextSanitizer g_Sanitizer;
  * @var g_PanelRenderer Global RulesPanelRenderer singleton struct.
  */
 RulesPanelRenderer g_PanelRenderer;
+
+/**
+ * @brief Global stateless rules-disagreement broadcast helper instance.
+ * @var g_DisagreeBroadcaster Global DisagreeBroadcaster singleton struct.
+ */
+DisagreeBroadcaster g_DisagreeBroadcaster;
 
 /* ============================================================================
  * Plugin Metadata
@@ -2816,7 +2914,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     /* Reset retryTimer metadata (fastRetry, deferredGraceTick, displayCount) cleanly. */
                     g_Player[param1].ClearRetryTimerRef();
 
-                    BroadcastDisagreeMessage(param1);
+                    /* Delegate localized disagree chat announcement to g_DisagreeBroadcaster. */
+                    g_DisagreeBroadcaster.Broadcast(param1);
                     g_Player[param1].ScheduleKick();
                     return 0;
                 }
