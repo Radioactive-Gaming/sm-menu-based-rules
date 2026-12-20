@@ -249,6 +249,23 @@ enum struct Player
             this.StartRetryTimer(false, retryInterval);
         }
     }
+
+    /**
+     * @brief Cancels this client's active menu only when a standard panel/menu is open.
+     *
+     * Guards CancelClientMenu() with GetClientMenu() == MenuSource_Normal so
+     * stale mandatoryActive flags cannot dismiss unrelated non-panel HUD states
+     * or no-op across the native boundary when no menu is displayed.
+     *
+     * @return          None.
+     */
+    void CancelPanelIfOpen()
+    {
+        if (GetClientMenu(this.index) == MenuSource_Normal)
+        {
+            CancelClientMenu(this.index, true);
+        }
+    }
 }
 
 /**
@@ -1112,7 +1129,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                         if (wasActive)
                         {
                             g_Player[i].activePanelGen++;
-                            CancelRulesPanelIfOpen(i);
+                            g_Player[i].CancelPanelIfOpen();
                         }
                     }
                 }
@@ -1163,7 +1180,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 if ((wasActive || wasVoluntaryActive) && IsClientInGame(i))
                 {
                     g_Player[i].activePanelGen++;
-                    CancelRulesPanelIfOpen(i);
+                    g_Player[i].CancelPanelIfOpen();
                 }
             }
         }
@@ -1225,7 +1242,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     if (wasActive && IsClientInGame(i))
                     {
                         g_Player[i].activePanelGen++;
-                        CancelRulesPanelIfOpen(i);
+                        g_Player[i].CancelPanelIfOpen();
                     }
                 }
             }
@@ -1304,7 +1321,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                         if (wasActive)
                         {
                             g_Player[i].activePanelGen++;
-                            CancelRulesPanelIfOpen(i);
+                            g_Player[i].CancelPanelIfOpen();
                         }
                     }
                 }
@@ -1396,7 +1413,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                          * the synthetic MenuCancel_Interrupted callback and never triggers a
                          * premature kick when sm_showrules_displayattempts is set to 1. */
                         g_Player[i].activePanelGen++;
-                        CancelRulesPanelIfOpen(i);
+                        g_Player[i].CancelPanelIfOpen();
                         /* Only re-queue automatic prompts while sm_showrules_showonjoin remains enabled. */
                         if (g_PluginState.showOnJoin || g_Player[i].forceOptions)
                         {
@@ -1425,7 +1442,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     /* Bump activePanelGen before cancelling so MenuHandler_RulesPanel ignores
                      * the synthetic MenuCancel_Interrupted callback cleanly. */
                     g_Player[i].activePanelGen++;
-                    CancelRulesPanelIfOpen(i);
+                        g_Player[i].CancelPanelIfOpen();
                     /* Only re-queue automatic prompts while sm_showrules_showonjoin remains enabled. */
                     if (g_PluginState.showOnJoin)
                     {
@@ -2207,24 +2224,6 @@ int SanitizePanelText(char[] buffer, int len)
 /* ============================================================================
  * Menu Display & Timers
  * ============================================================================ */
-
-/**
- * @brief Cancels the client's active menu only when a standard panel/menu is open.
- *
- * Guards CancelClientMenu() with GetClientMenu() == MenuSource_Normal so
- * stale mandatoryActive flags cannot dismiss unrelated non-panel HUD states
- * or no-op across the native boundary when no menu is displayed.
- *
- * @param[in] client    Target client index.
- * @return              None.
- */
-void CancelRulesPanelIfOpen(int client)
-{
-    if (GetClientMenu(client) == MenuSource_Normal)
-    {
-        CancelClientMenu(client, true);
-    }
-}
 
 /**
  * @brief Builds and sends the translated rules panel to a client.
