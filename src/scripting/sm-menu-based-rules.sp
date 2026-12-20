@@ -800,10 +800,14 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     {
         g_PluginState.SetExpirationHours(convar.IntValue);
 
-        /* Re-evaluate connected clients whose prior agreement timestamp may now fall
-         * outside a newly shortened expiration window without disturbing active prompts. */
+        /* Re-evaluate connected clients when the expiration window changes:
+         * 1. Dismiss active or queued automatic join prompts if a newly lengthened
+         *    expiration window (or 0 = never expires) makes a prior agreement valid again.
+         * 2. Trigger join-rules evaluation for idle players whose prior agreement now
+         *    falls outside a newly shortened expiration window. */
         if (g_PluginState.enabled && g_PluginState.showOnJoin && !g_PluginState.lateLoaded)
         {
+            int now = GetTime();
             for (int i = 1; i <= MaxClients; i++)
             {
                 if (!IsClientInGame(i) || IsFakeClient(i) || g_Player[i].kickPending)
@@ -811,8 +815,33 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     continue;
                 }
 
-                if (g_Player[i].adminChecked && g_Player[i].cookiesCached &&
-                    !g_Player[i].mandatoryActive && g_Player[i].retryTimer == null)
+                if (!g_Player[i].adminChecked || !g_Player[i].cookiesCached)
+                {
+                    continue;
+                }
+
+                if (g_Player[i].mandatoryActive || g_Player[i].retryTimer != null)
+                {
+                    int agreedTimestamp = g_Player[i].agreedTimestamp;
+                    if (!g_Player[i].forceOptions &&
+                        agreedTimestamp > 0 &&
+                        agreedTimestamp <= now &&
+                        (g_PluginState.expiration <= 0 || (now - agreedTimestamp) < g_PluginState.expiration))
+                    {
+                        bool wasActive = g_Player[i].mandatoryActive;
+                        delete g_Player[i].retryTimer;
+                        g_Player[i].ClearRetryTimerRef();
+                        g_Player[i].mandatoryActive = false;
+                        g_Player[i].panelHasOptions = false;
+                        g_Player[i].joinRulesEvaluated = true;
+
+                        if (wasActive)
+                        {
+                            CancelRulesPanelIfOpen(i);
+                        }
+                    }
+                }
+                else
                 {
                     g_Player[i].joinRulesEvaluated = false;
                     EvaluateClientJoinRules(i);
