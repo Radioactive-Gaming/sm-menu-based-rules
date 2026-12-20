@@ -3526,52 +3526,10 @@ public Plugin myinfo =
  * ============================================================================ */
 
 /**
- * @brief Per-client rules state and retry timer tracking indexed by client slot (1..MAXPLAYERS).
- * @var g_Player Global per-slot Player state array.
+ * @brief Single root runtime instance encapsulating all plugin state, player slots, and helpers.
+ * @var g_Runtime Global RulesPluginRuntime singleton struct.
  */
-Player g_Player[MAXPLAYERS + 1];
-
-/**
- * @brief Global cached ConVar settings and runtime plugin state.
- * @var g_PluginState Global PluginState singleton struct.
- */
-PluginState g_PluginState;
-
-/**
- * @brief Global cached translation phrase metadata and per-language broadcast buffers.
- * @var g_TranslationCache Global TranslationCache singleton struct.
- */
-TranslationCache g_TranslationCache;
-
-/**
- * @brief Global stateless UTF-8 and control-character sanitization helper instance.
- * @var g_Sanitizer Global TextSanitizer singleton struct.
- */
-TextSanitizer g_Sanitizer;
-
-/**
- * @brief Global stateless bounded panel rendering helper instance.
- * @var g_PanelRenderer Global RulesPanelRenderer singleton struct.
- */
-RulesPanelRenderer g_PanelRenderer;
-
-/**
- * @brief Global stateless localized chat notification helper instance.
- * @var g_ChatNotifier Global ChatNotifier singleton struct.
- */
-ChatNotifier g_ChatNotifier;
-
-/**
- * @brief Global stateless rules evaluation controller instance.
- * @var g_RulesController Global RulesController singleton struct.
- */
-RulesController g_RulesController;
-
-/**
- * @brief Global stateless command and menu callback handler instance.
- * @var g_CommandHandler Global RulesCommandHandler singleton struct.
- */
-RulesCommandHandler g_CommandHandler;
+RulesPluginRuntime g_Runtime;
 
 /* ============================================================================
  * Global Forwards
@@ -3587,9 +3545,6 @@ RulesCommandHandler g_CommandHandler;
  */
 public void OnPluginStart()
 {
-    /* Register ConVars, cache initial values, and attach live change hooks. */
-    g_PluginState.InitConVars(OnConVarChanged);
-
     /* Register admin commands and chat command listeners */
     RegAdminCmd("sm_showrules", Command_AdminShowRules, ADMFLAG_KICK, "sm_showrules <#userid|name>");
     AddCommandListener(Command_PlayerShowRules, "say");
@@ -3606,20 +3561,11 @@ public void OnPluginStart()
     LoadTranslations("showrules.phrases");
     LoadTranslations("showrulesdata.phrases");
 
-    /* Pre-format rule line keys once and populate cached phrase availability flags */
-    g_TranslationCache.Init();
-
-    /* Register ClientPrefs cookie for rule acceptance timestamps */
-    g_PluginState.RegisterCookies();
-
-    /* Initialize client slot indices; defer late-load evaluation until OnConfigsExecuted */
-    g_RulesController.InitPlayerSlots(g_Player);
-
     AutoExecConfig(true, "plugin.sm-menu-based-rules");
 
-    /* Gate join-time checks and arm the fallback timer until OnConfigsExecuted()
-     * applies AutoExecConfig and per-map overrides. */
-    g_PluginState.ArmLateLoad(Timer_FinalizeLateLoad);
+    /* Initialize ConVars, translation cache, ClientPrefs cookie, client slots,
+     * and late-load fallback timer inside the root runtime struct. */
+    g_Runtime.OnPluginStart(OnConVarChanged, Timer_FinalizeLateLoad);
     LogMessage("[INFO] Plugin loaded.");
 }
 
@@ -3633,7 +3579,7 @@ public void OnPluginStart()
  */
 public void OnMapStart()
 {
-    g_RulesController.OnMapStart(g_Player, g_PluginState, g_TranslationCache, Timer_FinalizeLateLoad);
+    g_Runtime.OnMapStart(Timer_FinalizeLateLoad);
 }
 
 /**
@@ -3648,7 +3594,7 @@ public void OnMapStart()
  */
 public void OnConfigsExecuted()
 {
-    g_RulesController.FinalizeLateLoad(g_Player, g_PluginState);
+    g_Runtime.OnConfigsExecuted();
 }
 
 /**
@@ -3659,7 +3605,7 @@ public void OnConfigsExecuted()
  */
 public Action Timer_FinalizeLateLoad(Handle timer)
 {
-    return g_RulesController.OnLateLoadTimer(timer, g_Player, g_PluginState);
+    return g_Runtime.OnLateLoadTimer(timer);
 }
 
 /**
@@ -3679,7 +3625,7 @@ public void OnClientConnected(int client)
         return;
     }
 
-    g_RulesController.OnClientConnected(client, g_Player[client]);
+    g_Runtime.OnClientConnected(client);
 }
 
 /**
@@ -3692,7 +3638,7 @@ public void OnClientConnected(int client)
  */
 public void OnMapEnd()
 {
-    g_RulesController.OnMapEnd(g_Player, g_PluginState);
+    g_Runtime.OnMapEnd();
 }
 
 /**
@@ -3704,9 +3650,7 @@ public void OnMapEnd()
  */
 public void OnPluginEnd()
 {
-    g_RulesController.ResetAllPlayers(g_Player);
-
-    g_PluginState.Reset();
+    g_Runtime.OnPluginEnd();
 }
 
 /**
@@ -3727,7 +3671,7 @@ public void OnClientPostAdminCheck(int client)
         return;
     }
 
-    g_RulesController.OnClientAdminChecked(client, g_Player[client], g_PluginState);
+    g_Runtime.OnClientPostAdminCheck(client);
 }
 
 /**
@@ -3748,7 +3692,7 @@ public void OnClientCookiesCached(int client)
         return;
     }
 
-    g_RulesController.OnClientCookiesReady(client, g_Player[client], g_PluginState);
+    g_Runtime.OnClientCookiesCached(client);
 }
 
 /**
@@ -3769,7 +3713,7 @@ public void OnClientDisconnect(int client)
         return;
     }
 
-    g_Player[client].Reset();
+    g_Runtime.OnClientDisconnect(client);
 }
 
 /* ============================================================================
@@ -3786,7 +3730,7 @@ public void OnClientDisconnect(int client)
  */
 public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] newValue)
 {
-    g_PluginState.OnConVarChanged(convar, newValue, g_Player, g_RulesController);
+    g_Runtime.OnConVarChanged(convar, newValue);
 }
 
 /**
@@ -3799,7 +3743,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
  */
 public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 {
-    g_PluginState.SetIntermission(false);
+    g_Runtime.SetIntermission(false);
 }
 
 /**
@@ -3814,7 +3758,7 @@ public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
  */
 public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
 {
-    g_PluginState.SetIntermission(true);
+    g_Runtime.SetIntermission(true);
 }
 
 /**
@@ -3830,7 +3774,7 @@ public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
  */
 public void Event_PlayerChangeName(Event event, const char[] name, bool dontBroadcast)
 {
-    g_RulesController.OnPlayerChangeName(event.GetInt("userid"), g_Player);
+    g_Runtime.OnPlayerChangeName(event.GetInt("userid"));
 }
 
 /* ============================================================================
@@ -3846,7 +3790,7 @@ public void Event_PlayerChangeName(Event event, const char[] name, bool dontBroa
  */
 public Action Command_AdminShowRules(int client, int args)
 {
-    return g_CommandHandler.HandleAdminCommand(client, args, g_Player, g_PluginState, g_PanelRenderer, g_TranslationCache, g_Sanitizer);
+    return g_Runtime.HandleAdminCommand(client, args);
 }
 
 /**
@@ -3862,7 +3806,7 @@ public Action Command_AdminShowRules(int client, int args)
  */
 public Action Command_PlayerShowRules(int client, const char[] command, int argc)
 {
-    return g_CommandHandler.HandleChatCommand(client, argc, g_Player, g_PluginState, g_PanelRenderer, g_TranslationCache, g_Sanitizer);
+    return g_Runtime.HandleChatCommand(client, argc);
 }
 
 /* ============================================================================
@@ -3879,11 +3823,11 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
  * @return              0.
  * @warning             For `Panel.Send()`, `MenuAction_End` passes a `MenuEnd` reason
  *                      in `param1` rather than a client slot index; this callback must
- *                      return immediately on `MenuAction_End` before indexing `g_Player`.
+ *                      return immediately on `MenuAction_End` before indexing `players`.
  */
 public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int param2)
 {
-    return g_CommandHandler.DispatchPanelCallback(action, param1, param2, g_Player, g_PluginState, g_TranslationCache, g_Sanitizer, g_ChatNotifier);
+    return g_Runtime.DispatchPanelCallback(action, param1, param2);
 }
 
 /**
@@ -3900,7 +3844,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
  */
 public Action Timer_CheckForMenu(Handle timer, int userid)
 {
-    return g_RulesController.OnMenuRetryTimer(timer, userid, g_Player, g_PluginState, g_PanelRenderer, g_TranslationCache, g_Sanitizer);
+    return g_Runtime.OnMenuRetryTimer(timer, userid);
 }
 
 /**
@@ -3912,5 +3856,5 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
  */
 public Action Timer_KickPlayer(Handle timer, int userid)
 {
-    return g_RulesController.OnKickTimer(timer, userid, g_Player, g_PluginState, g_TranslationCache, g_Sanitizer);
+    return g_Runtime.OnKickTimer(timer, userid);
 }
