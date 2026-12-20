@@ -607,7 +607,8 @@ enum struct RuleLineEntry
  */
 enum struct CachedLangMsg
 {
-    char msg[250]; /**< Formatted and sanitized chat announcement for this language ID. */
+    /**< Formatted and sanitized chat announcement (240 bytes leaves room for SayText2 framing within 255-byte usermessages). */
+    char msg[240];
     int gen;       /**< Broadcast generation ID when msg was last populated. */
 }
 
@@ -1312,7 +1313,7 @@ enum struct RulesPanelRenderer
      */
     void SendToClient(int client, Player player, PluginState state, TranslationCache cache, TextSanitizer sanitizer, bool voluntary = false, bool skipClientCheck = false)
     {
-        if (!skipClientCheck && (!IsClientInGame(client) || IsFakeClient(client) || IsClientInKickQueue(client)))
+        if (!skipClientCheck && (client <= 0 || client > MaxClients || !IsClientInGame(client) || IsFakeClient(client) || IsClientInKickQueue(client)))
         {
             /* Clear any pending admin-forced option flag when aborting early on an invalid/disconnecting client. */
             player.forceOptions = false;
@@ -1409,9 +1410,14 @@ enum struct RulesPanelRenderer
                 remainingBytes = styleRemaining - footerBytes;
             }
 
-            /* Format rule lines into a dedicated scratch buffer so textBuffer preserves "Agree Question" intact. */
-            char ruleLineBuffer[MAX_RULE_LINE_LENGTH];
-            this.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, cache, sanitizer, ruleLineBuffer, sizeof(ruleLineBuffer));
+            /* Only invoke DrawRuleLines() when enough payload space remains for at least one line (1 byte + newline + terminator)
+             * so an oversized "Agree Question" does not emit a duplicate LogPayloadTruncation() error after LogHeaderOverflow(). */
+            if (!hasByteLimit || remainingBytes >= 3)
+            {
+                /* Format rule lines into a dedicated scratch buffer so textBuffer preserves "Agree Question" intact. */
+                char ruleLineBuffer[MAX_RULE_LINE_LENGTH];
+                this.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, cache, sanitizer, ruleLineBuffer, sizeof(ruleLineBuffer));
+            }
 
             if (qLen > 0 && textBuffer[0] != '\0')
             {
@@ -1448,7 +1454,11 @@ enum struct RulesPanelRenderer
                 this.LogHeaderOverflow(client, footerBytes, styleRemaining, sanitizer);
             }
 
-            this.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, cache, sanitizer, textBuffer, sizeof(textBuffer));
+            /* Skip DrawRuleLines() if header/footer already exhausted the ShowMenu payload budget. */
+            if (!hasByteLimit || remainingBytes >= 3)
+            {
+                this.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, cache, sanitizer, textBuffer, sizeof(textBuffer));
+            }
 
             panel.CurrentKey = 4;
             panel.DrawItem("%s", _, closeBuffer);
@@ -1631,7 +1641,8 @@ enum struct ChatNotifier
             return;
         }
 
-        char fallbackChatMsg[250];
+        /* Keep fallback message within 240 bytes so SayText2 usermessage framing never truncates UTF-8 output. */
+        char fallbackChatMsg[240];
         int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %s", safeClientName, phraseBuf);
         msgLen = sanitizer.TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
         sanitizer.SanitizePanelText(fallbackChatMsg, msgLen);
@@ -1664,6 +1675,7 @@ enum struct ChatNotifier
             return;
         }
 
+        /* Keep confirmation message within 240 bytes so SayText2 usermessage framing never truncates UTF-8 output. */
         char agreeMsg[250];
         int msgLen = FormatEx(agreeMsg, sizeof(agreeMsg), "[SM] %s", phraseBuf);
         msgLen = sanitizer.TrimIncompleteUtf8(agreeMsg, 0, msgLen);
