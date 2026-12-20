@@ -1454,8 +1454,11 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 g_Player[client].ClearRetryTimerRef();
 
                 /* Do not kick if the queued menu was triggered manually by an admin
-                 * or if Agree/Disagree enforcement is disabled (showmenuoptions 0). */
-                if (g_PluginState.displayFailureKick && showOptions && !g_Player[client].adminForced)
+                 * if Agree/Disagree enforcement is disabled (showmenuoptions 0), or
+                 * if the client gained dynamic admin bypass flags after join. */
+                bool isExemptAdmin = (!g_PluginState.showToAdmins &&
+                                      CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
+                if (g_PluginState.displayFailureKick && showOptions && !g_Player[client].adminForced && !isExemptAdmin)
                 {
                     g_Player[client].ScheduleKick();
                 }
