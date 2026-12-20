@@ -2487,7 +2487,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
          * (18 bytes of SourceMod radio-menu markup/numbering + NUL safety margin). */
         int footerBytes = qLen + yLen + nLen + 18;
         int minButtonsBytes = yLen + nLen + 18;
-        SetBoundedPanelTitle(panel, client, hasByteLimit, initialRemaining, minButtonsBytes, textBuffer, sizeof(textBuffer));
+        /* Delegate bounded UTF-8 title rendering to g_PanelRenderer. */
+        g_PanelRenderer.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, minButtonsBytes, textBuffer, sizeof(textBuffer));
 
         /* Skip querying TextRemaining a second time when the menu style has no byte cap. */
         int styleRemaining = hasByteLimit ? panel.TextRemaining : -1;
@@ -2508,12 +2509,12 @@ void ShowRulesMenu(int client, bool voluntary = false)
             }
             footerBytes = fixedOptionsBytes + qLen;
 
-            LogPanelHeaderOverflow(client, footerBytes, styleRemaining);
+            g_PanelRenderer.LogHeaderOverflow(client, footerBytes, styleRemaining);
             remainingBytes = (styleRemaining > footerBytes) ? (styleRemaining - footerBytes) : 0;
         }
 
         /* Append translated rule lines, prompt question, and slot 4/5 Agree/Disagree keys */
-        DrawRuleLinesToPanel(panel, client, hasByteLimit, footerBytes, remainingBytes, textBuffer, sizeof(textBuffer));
+        g_PanelRenderer.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, textBuffer, sizeof(textBuffer));
 
         /* Skip drawing an empty question line so an extra newline byte cannot erode the Radio menu button budget. */
         if (qLen > 0 && questionBuffer[0] != '\0')
@@ -2541,7 +2542,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
         /* Reserve exact byte overhead for "\n->4. " + closeBuffer + "\n" (10 bytes). */
         int footerBytes = cLen + 10;
-        SetBoundedPanelTitle(panel, client, hasByteLimit, initialRemaining, footerBytes, textBuffer, sizeof(textBuffer));
+        g_PanelRenderer.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, footerBytes, textBuffer, sizeof(textBuffer));
 
         /* Skip querying TextRemaining a second time when the menu style has no byte cap. */
         int styleRemaining = hasByteLimit ? panel.TextRemaining : -1;
@@ -2549,12 +2550,12 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
         if (hasByteLimit && remainingBytes < 0)
         {
-            LogPanelHeaderOverflow(client, footerBytes, styleRemaining);
+            g_PanelRenderer.LogHeaderOverflow(client, footerBytes, styleRemaining);
             remainingBytes = 0;
         }
 
         /* Append translated rule lines and slot 4 Close key for informational panels */
-        DrawRuleLinesToPanel(panel, client, hasByteLimit, footerBytes, remainingBytes, textBuffer, sizeof(textBuffer));
+        g_PanelRenderer.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, textBuffer, sizeof(textBuffer));
 
         panel.CurrentKey = 4;
         panel.DrawItem(closeBuffer);
