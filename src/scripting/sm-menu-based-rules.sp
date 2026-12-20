@@ -877,7 +877,6 @@ enum struct TextSanitizer
 
         if (!seenNonSpace)
         {
-            dest[0] = '\0';
             strcopy(dest, maxlen, "Unnamed");
             return;
         }
