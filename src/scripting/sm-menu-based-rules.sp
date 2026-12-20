@@ -1411,39 +1411,41 @@ enum struct RulesController
      * Runs once both admin checks and ClientPrefs cookies are ready for a
      * newly connected or late-loaded client.
      *
-     * @param[in] client      Client index.
-     * @param[in] currentTime Optional pre-fetched Unix timestamp (0 to query GetTime() on demand).
-     * @return                None.
+     * @param[in]     client       Client index.
+     * @param[in,out] player       Target client Player state struct.
+     * @param[in]     state        Global PluginState configuration struct.
+     * @param[in]     currentTime  Optional pre-fetched Unix timestamp (0 to query GetTime() on demand).
+     * @return                     None.
      */
-    void EvaluateJoinRules(int client, int currentTime = 0)
+    void EvaluateJoinRules(int client, Player player, PluginState state, int currentTime = 0)
     {
         /* All callers already guarantee IsClientConnected(client) / IsClientInGame(client). */
-        if (g_PluginState.lateLoaded ||
-            g_Player[client].joinRulesEvaluated ||
-            !g_PluginState.enabled ||
-            !g_PluginState.showOnJoin ||
-            g_PluginState.intermissionCalled ||
+        if (state.lateLoaded ||
+            player.joinRulesEvaluated ||
+            !state.enabled ||
+            !state.showOnJoin ||
+            state.intermissionCalled ||
             IsFakeClient(client))
         {
             return;
         }
 
         /* Mark join evaluation complete so duplicate triggers do not reset active retry timers */
-        g_Player[client].joinRulesEvaluated = true;
+        player.joinRulesEvaluated = true;
 
         /* Skip automatic join prompt and timestamp checks for admins when sm_showrules_showtoadmins is disabled */
-        if (!g_PluginState.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+        if (!state.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
         {
             return;
         }
 
         /* Check whether the player holds a valid, unexpired rules agreement timestamp */
-        int agreedTimestamp = g_Player[client].agreedTimestamp;
+        int agreedTimestamp = player.agreedTimestamp;
         if (agreedTimestamp > 0)
         {
             /* When expiration is disabled (0 = never expires), skip GetTime() native calls
              * because OnClientCookiesCached() already rejected future timestamps on load. */
-            if (g_PluginState.expiration <= 0)
+            if (state.expiration <= 0)
             {
                 return;
             }
@@ -1452,20 +1454,20 @@ enum struct RulesController
             int now = (currentTime > 0) ? currentTime : GetTime();
             if (agreedTimestamp > now)
             {
-                g_Player[client].agreedTimestamp = 0;
-                if (g_PluginState.cookie != null && g_Player[client].cookiesCached)
+                player.agreedTimestamp = 0;
+                if (state.cookie != null && player.cookiesCached)
                 {
-                    g_PluginState.cookie.SetInt(client, 0);
+                    state.cookie.SetInt(client, 0);
                 }
             }
-            else if ((now - agreedTimestamp) < g_PluginState.expiration)
+            else if ((now - agreedTimestamp) < state.expiration)
             {
                 return;
             }
         }
 
         /* Queue the repeating display timer to present the rules panel once an unobstructed menu slot is ready */
-        g_Player[client].StartRetryTimer();
+        player.StartRetryTimer();
     }
 
     /**
@@ -1474,15 +1476,17 @@ enum struct RulesController
      * Encapsulated inside RulesController so late-load and map-start client sweeps
      * share the same controller scope as EvaluateJoinRules().
      *
-     * @return          None.
+     * @param[in,out] players  Global per-slot Player state array.
+     * @param[in,out] state    Global PluginState configuration struct.
+     * @return                 None.
      */
-    void FinalizeLateLoad()
+    void FinalizeLateLoad(Player[] players, PluginState state)
     {
         /* Close any pending fallback timer if OnConfigsExecuted() ran first. */
-        delete g_PluginState.lateLoadTimer;
+        delete state.lateLoadTimer;
 
         /* Lift the late-load gate so normal connection callbacks and loops can evaluate clients */
-        g_PluginState.lateLoaded = false;
+        state.lateLoaded = false;
 
         for (int i = 1; i <= MaxClients; i++)
         {
@@ -1493,13 +1497,13 @@ enum struct RulesController
             }
 
             /* Cache the client's UserID if not yet populated during connection */
-            if (g_Player[i].userId <= 0)
+            if (players[i].userId <= 0)
             {
-                g_Player[i].userId = GetClientUserId(i);
+                players[i].userId = GetClientUserId(i);
             }
 
             /* Fall back immediately when cookie registration failed so late-loaded clients are still evaluated. */
-            if (!g_Player[i].cookiesCached && (g_PluginState.cookie == null || AreClientCookiesCached(i)))
+            if (!players[i].cookiesCached && (state.cookie == null || AreClientCookiesCached(i)))
             {
                 OnClientCookiesCached(i);
             }
@@ -1507,13 +1511,13 @@ enum struct RulesController
             /* Only synthesize OnClientPostAdminCheck on late-load if the client is
              * already fully in-game and authorized, ensuring SourceMod's admin cache
              * pass has completed rather than firing prematurely during connection. */
-            if (!g_Player[i].adminChecked && IsClientInGame(i) && IsClientAuthorized(i))
+            if (!players[i].adminChecked && IsClientInGame(i) && IsClientAuthorized(i))
             {
                 OnClientPostAdminCheck(i);
             }
-            else if (g_Player[i].adminChecked && g_Player[i].cookiesCached && !g_Player[i].joinRulesEvaluated)
+            else if (players[i].adminChecked && players[i].cookiesCached && !players[i].joinRulesEvaluated)
             {
-                this.EvaluateJoinRules(i);
+                this.EvaluateJoinRules(i, players[i], state);
             }
         }
     }
