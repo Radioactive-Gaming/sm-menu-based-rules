@@ -825,11 +825,6 @@ enum struct PluginState
                 continue;
             }
 
-            if (now == 0)
-            {
-                now = GetTime();
-            }
-
             if (players[i].mandatoryActive || players[i].retryTimer != null)
             {
                 int agreedTimestamp = players[i].agreedTimestamp;
@@ -843,6 +838,10 @@ enum struct PluginState
             }
             else
             {
+                if (now == 0 && players[i].agreedTimestamp > 0 && this.expiration > 0)
+                {
+                    now = GetTime();
+                }
                 players[i].joinRulesEvaluated = false;
                 controller.EvaluateJoinRules(i, players[i], this, now);
             }
@@ -1958,7 +1957,9 @@ enum struct RulesPanelRenderer
                 panel.DrawText(textBuffer);
                 if (hasByteLimit)
                 {
-                    remainingBytes = panel.TextRemaining - footerBytes;
+                    /* Subtract exact written footprint (lineLen + trailing newline) directly
+                     * in Pawn instead of crossing the C++ Panel.TextRemaining native boundary. */
+                    remainingBytes -= lineCost;
                 }
             }
         }
