@@ -1232,6 +1232,37 @@ enum struct TextSanitizer
     }
 
     /**
+     * @brief Formats, UTF-8 boundary-trims, and control-sanitizes a translation phrase.
+     *
+     * Consolidates FormatEx("%T", ...), TrimIncompleteUtf8(), and SanitizePanelText()
+     * so panel labels, titles, and rule lines share identical UTF-8 safety guarantees.
+     *
+     * @param[out] buffer    Output sanitized string buffer.
+     * @param[in]  maxlen    Capacity of buffer in bytes.
+     * @param[in]  phrase    Translation phrase key to format.
+     * @param[in]  client    Target client index (or LANG_SERVER) for translation lookup.
+     * @return               Resulting byte length of buffer after sanitization (0 if empty).
+     */
+    int FormatSanitizedPhrase(char[] buffer, int maxlen, const char[] phrase, int client)
+    {
+        if (maxlen <= 0)
+        {
+            return 0;
+        }
+
+        int len = FormatEx(buffer, maxlen, "%T", phrase, client);
+        if (len > 0 && buffer[0] != '\0')
+        {
+            len = this.TrimIncompleteUtf8(buffer, 0, len);
+            len = this.SanitizePanelText(buffer, len);
+            return len;
+        }
+
+        buffer[0] = '\0';
+        return 0;
+    }
+
+    /**
      * @brief Lazily retrieves and sanitizes a client's display name on first error/log use.
      *
      * @param[in]     client    Client index.
@@ -1531,12 +1562,7 @@ enum struct RulesPanelRenderer
      */
     int FormatOptionLabel(char[] buffer, int maxlen, const char[] phrase, const char[] fallback, int fallbackLen, int client, TextSanitizer sanitizer)
     {
-        int len = FormatEx(buffer, maxlen, "%T", phrase, client);
-        if (len > 0)
-        {
-            len = sanitizer.TrimIncompleteUtf8(buffer, 0, len);
-            len = sanitizer.SanitizePanelText(buffer, len);
-        }
+        int len = sanitizer.FormatSanitizedPhrase(buffer, maxlen, phrase, client);
         if (len == 0 || buffer[0] == '\0')
         {
             strcopy(buffer, maxlen, fallback);
@@ -1560,12 +1586,7 @@ enum struct RulesPanelRenderer
      */
     int SetBoundedTitle(Panel panel, int client, bool hasByteLimit, int initialRemaining, int reservedBytes, TextSanitizer sanitizer, char[] textBuffer, int textBufferLen)
     {
-        int titleLen = FormatEx(textBuffer, textBufferLen, "%T", "Rules menu title", client);
-        if (titleLen > 0)
-        {
-            titleLen = sanitizer.TrimIncompleteUtf8(textBuffer, 0, titleLen);
-            titleLen = sanitizer.SanitizePanelText(textBuffer, titleLen);
-        }
+        int titleLen = sanitizer.FormatSanitizedPhrase(textBuffer, textBufferLen, "Rules menu title", client);
 
         if (hasByteLimit)
         {
@@ -1669,13 +1690,7 @@ enum struct RulesPanelRenderer
                 break;
             }
 
-            int lineLen = FormatEx(textBuffer, textBufferLen, "%T", cache.ruleLines[i].phrase, client);
-            /* Short-circuit empty translation strings ("") immediately without UTF-8 or control-byte scans. */
-            if (lineLen > 0 && textBuffer[0] != '\0')
-            {
-                lineLen = sanitizer.TrimIncompleteUtf8(textBuffer, 0, lineLen);
-                lineLen = sanitizer.SanitizePanelText(textBuffer, lineLen);
-            }
+            int lineLen = sanitizer.FormatSanitizedPhrase(textBuffer, textBufferLen, cache.ruleLines[i].phrase, client);
 
             if (lineLen > 0 && textBuffer[0] != '\0')
             {
@@ -1759,12 +1774,7 @@ enum struct RulesPanelRenderer
             int qLen = 0;
             if (!hasByteLimit || styleRemaining > fixedOptionsBytes)
             {
-                qLen = FormatEx(textBuffer, sizeof(textBuffer), "%T", "Agree Question", client);
-                if (qLen > 0)
-                {
-                    qLen = sanitizer.TrimIncompleteUtf8(textBuffer, 0, qLen);
-                    qLen = sanitizer.SanitizePanelText(textBuffer, qLen);
-                }
+                qLen = sanitizer.FormatSanitizedPhrase(textBuffer, sizeof(textBuffer), "Agree Question", client);
             }
 
             int footerBytes = fixedOptionsBytes + qLen;
