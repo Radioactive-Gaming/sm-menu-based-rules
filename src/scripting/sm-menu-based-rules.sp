@@ -2396,7 +2396,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                             {
                                 if (!fallbackReady)
                                 {
-                                    int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", i);
+                                    /* Format using LANG_SERVER so clients with language IDs >= 16 never
+                                     * receive another player's non-default language string. */
+                                    int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", LANG_SERVER);
                                     if (msgLen > 0)
                                     {
                                         TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
