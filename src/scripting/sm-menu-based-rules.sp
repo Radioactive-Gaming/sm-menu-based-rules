@@ -1895,21 +1895,25 @@ enum struct TextSanitizer
                          * marks (U+0610..U+061A: 0xD8 0x90..0x9A) that spoof direction or stack. */
                         case 0xD8:
                         {
-                            /* U+061C (0xD8 0x9C): Arabic Letter Mark (invisible directional control). */
-                            if (b1 == 0x9C)
+                            /* Dispatch 0xD8 trailing byte handling via switch table:
+                             *   0x9C: U+061C Arabic Letter Mark -> normalize invisible control to space.
+                             *   0x90..0x9A: U+0610..U+061A Arabic combining signs -> strip completely. */
+                            switch (b1)
                             {
-                                if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                                case 0x9C:
                                 {
-                                    dest[writeIdx++] = ' ';
+                                    if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                                    {
+                                        dest[writeIdx++] = ' ';
+                                    }
+                                    i += 1;
+                                    continue;
                                 }
-                                i += 1;
-                                continue;
-                            }
-                            /* U+0610..U+061A (0xD8 0x90..0x9A): Arabic honorifics and combining signs. */
-                            if (b1 >= 0x90 && b1 <= 0x9A)
-                            {
-                                i += 1;
-                                continue;
+                                case 0x90, 0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9A:
+                                {
+                                    i += 1;
+                                    continue;
+                                }
                             }
                         }
                         /* Strip Arabic combining harakat/marks (U+064B..U+065F, U+0670, U+06D6..U+06ED)
