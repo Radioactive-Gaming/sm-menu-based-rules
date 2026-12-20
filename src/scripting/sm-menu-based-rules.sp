@@ -430,11 +430,20 @@ public void OnPluginStart()
             g_Player[i].hasActed = true;
             g_Player[i].actedSinceTime = GetEngineTime();
         }
-        else if (GetClientButtons(i) != 0)
+        else if (GetClientButtons(i) != 0 && IsClientReadyForMenu(i))
         {
-            /* Mark players already pressing buttons on late-load as active. */
-            g_Player[i].hasActed = true;
-            g_Player[i].actedSinceTime = GetEngineTime();
+            /**
+             * Only mark non-alive clients holding buttons on late-load as active
+             * if they are ready in Spectator (team 1). Dead active-team players
+             * (team > 1) or players still in MOTD/team/class VGUI screens must
+             * wait until OnPlayerRunCmd() confirms post-readiness gameplay input.
+             */
+            int team = GetClientTeam(i);
+            if (team == 1)
+            {
+                g_Player[i].hasActed = true;
+                g_Player[i].actedSinceTime = GetEngineTime();
+            }
         }
 
         if (AreClientCookiesCached(i))
