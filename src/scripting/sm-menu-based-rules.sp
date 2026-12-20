@@ -77,6 +77,7 @@ enum struct Player
     bool hasSpawned;       /**< True once the client has spawned alive at least once this session. */
     bool hasActed;         /**< True once the client has sent any button/impulse input or menu response. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
+    int lastButtons;       /**< Previous tick's IN_* button bitmask to detect actual state changes vs stuck/Alt-Tab keys. */
     int kickSerial;        /**< Monotonic generation counter invalidating cancelled kick timers. */
     Handle retryTimer;     /**< Active repeating timer handle awaiting an unobstructed menu slot. */
 
@@ -436,22 +437,14 @@ public void OnPluginStart()
             g_Player[i].actedSinceTime = nowEngine;
             g_Player[i].lastInputTime = nowEngine;
         }
-        else if (GetClientButtons(i) != 0 && IsClientReadyForMenu(i))
+        else if (IsClientReadyForMenu(i))
         {
             /**
-             * Only mark non-alive clients holding buttons on late-load as active
-             * if they are ready in Spectator (team 1). Dead active-team players
-             * (team > 1) or players still in MOTD/team/class VGUI screens must
-             * wait until OnPlayerRunCmd() confirms post-readiness gameplay input.
+             * Record baseline button state on late-load without assuming a held
+             * button is live input, as Alt-Tabbed or toggle-bound clients can
+             * transmit static non-zero button masks indefinitely while AFK.
              */
-            int team = GetClientTeam(i);
-            if (team == 1)
-            {
-                float nowEngine = GetEngineTime();
-                g_Player[i].hasActed = true;
-                g_Player[i].actedSinceTime = nowEngine;
-                g_Player[i].lastInputTime = nowEngine;
-            }
+            g_Player[i].lastButtons = GetClientButtons(i);
         }
 
         if (AreClientCookiesCached(i))
@@ -490,6 +483,7 @@ public void OnMapStart()
             g_Player[i].actedSinceTime = 0.0;
             g_Player[i].lastInputTime  = 0.0;
             g_Player[i].readySinceTime = 0.0;
+            g_Player[i].lastButtons    = 0;
         }
     }
 }
@@ -658,7 +652,15 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
      * Active-team players (team > 1) must also be alive so clicking to dismiss
      * VGUI screens while dead mid-round does not count as active gameplay input. */
     int team = GetClientTeam(client);
-    if ((buttons != 0 || impulse != 0) &&
+    int prevButtons = g_Player[client].lastButtons;
+    g_Player[client].lastButtons = buttons;
+
+    /* Require an actual input change (button press/release transition, non-zero
+     * impulse command, or mouse movement) so stuck keys from Alt-Tabbing or
+     * toggle binds (+voicerecord/+duck) do not continuously refresh lastInputTime. */
+    bool hasFreshInput = (buttons != prevButtons) || (impulse != 0) || (mouse[0] != 0) || (mouse[1] != 0);
+
+    if (hasFreshInput &&
         !IsFakeClient(client) &&
         (team == 1 || (team > 1 && IsPlayerAlive(client))) &&
         IsClientReadyForMenu(client))
@@ -943,6 +945,7 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
         g_Player[client].hasActed = false;
         g_Player[client].actedSinceTime = 0.0;
         g_Player[client].lastInputTime = 0.0;
+        g_Player[client].lastButtons = GetClientButtons(client);
         g_Player[client].readySinceTime = (newTeam == 1) ? GetEngineTime() : 0.0;
 
         /* Cancel any pending delayed kick if an AFK manager or team switch moved
