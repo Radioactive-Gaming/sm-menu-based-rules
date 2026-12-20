@@ -985,15 +985,23 @@ public void OnClientCookiesCached(int client)
             /* Parse the entire trimmed string as a positive base-10 integer timestamp */
             int parsed = 0;
             int bytesConsumed = StringToIntEx(cookieValue, parsed);
-            int now = GetTime();
 
             if (bytesConsumed == trimmedLen && parsed > 0)
             {
-                /* Accept timestamps not in the future; if the server clock stepped backward
-                 * (parsed > now), treat in-memory state as expired without wiping storage. */
-                if (parsed <= now)
+                /* When expiration is disabled (0 = never expires), accept any positive
+                 * timestamp without invoking GetTime(); otherwise guard against future
+                 * timestamps caused by server clock skew. */
+                if (g_PluginState.expiration <= 0)
                 {
                     cookieTimestamp = parsed;
+                }
+                else
+                {
+                    int now = GetTime();
+                    if (parsed <= now)
+                    {
+                        cookieTimestamp = parsed;
+                    }
                 }
             }
             else
