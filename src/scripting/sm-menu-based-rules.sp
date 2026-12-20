@@ -3073,6 +3073,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
             }
         }
+        }
     }
 
     return 0;
