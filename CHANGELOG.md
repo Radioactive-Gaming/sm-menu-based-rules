@@ -168,8 +168,8 @@ A major rewrite of the original plugin updating it to modern SourceMod standards
 Automatically generates a configuration file in `cfg/sourcemod/`. Remove any `sm_showrules_*` settings from other config files when upgrading.
 
 ### Added
-- **Cookie-Based Agreement Expiration (`sm_showrules_expiration`):** Saves a ClientPrefs timestamp when players agree to the rules so they are only prompted again after the configured number of hours has elapsed.
-- **Join Sound Option (`sm_showrules_joinsound`):** Added support for playing an optional sound when clients connect to the server.
+- **Cookie-Based Agreement Expiration:** Saves a ClientPrefs timestamp when players agree to the rules so they are only prompted again after the configured number of hours has elapsed.
+- **Join Sound Option:** Added support for playing an optional sound when clients connect to the server.
 
 ### Fixed
 - **Translation Fixes:** Corrected formatting and phrase issues in the translation files.
@@ -187,7 +187,7 @@ Automatically generates a configuration file in `cfg/sourcemod/`. Remove any `sm
 
 ### Added
 - **Kick Audit Logging:** Logs a message whenever a player is kicked for declining the rules.
-- **Informational Close-Only Mode (`sm_showrules_showmenuoptions`):** Allows displaying the rules with a single `Close` button instead of `Agree`/`Disagree` kick options.
+- **Informational Close-Only Mode:** Allows displaying the rules with a single `Close` button instead of `Agree`/`Disagree` kick options.
 - **Expanded Translations:** Added updated translation phrases to support informational mode and kick logging.
 
 ### Changed
@@ -197,14 +197,14 @@ Automatically generates a configuration file in `cfg/sourcemod/`. Remove any `sm
 
 ### Added
 - **Menu Conflict Detection & Re-Queueing:** Waits for competing menus from other plugins or mods to close before showing the rules panel, and automatically re-queues the prompt if interrupted.
-- **Configurable Retry Attempts (`sm_showrules_displayattempts`):** Added a 3-second polling limit (default `20` attempts / 60 seconds) for displaying the rules menu.
-- **Blocked Menu Enforcement (`sm_showrules_displayfailurekick`):** Added an option to kick players if the rules menu still cannot be displayed after reaching `sm_showrules_displayattempts`.
+- **Configurable Retry Attempts:** Added a 3-second polling limit (default `20` attempts / 60 seconds) for displaying the rules menu.
+- **Blocked Menu Enforcement:** Added an option to kick players if the rules menu still cannot be displayed after reaching `sm_showrules_displayattempts`.
 
 
 ## v1.1.0 — 2008-07-18
 
 ### Added
-- **Map-Change Grace Option (`sm_showrules_showonmapchange`):** Added an option to remember connected players across map changes so they are not re-prompted after a map transition.
+- **Map-Change Grace Option:** Added an option to remember connected players across map changes so they are not re-prompted after a map transition.
 - **End-of-Map SteamID Tracking:** Tracks players on the server at map end to skip re-prompting returning players when `sm_showrules_showonmapchange` is disabled.
 
 ### Fixed
