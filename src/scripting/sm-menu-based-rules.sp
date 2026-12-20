@@ -394,6 +394,22 @@ bool g_LogKickPhraseExists;
  */
 bool g_CmdSuccessPhraseExists;
 
+/**
+ * @brief Reusable per-language formatted chat buffer for public disagree announcements.
+ *
+ * Stored globally to avoid 4 KB Pawn VM stack zero-initialization on every Disagree selection.
+ *
+ * @var g_CachedDisagreeMsg Global per-language message cache.
+ */
+char g_CachedDisagreeMsg[16][250];
+
+/**
+ * @brief Generation tracking array for g_CachedDisagreeMsg to invalidate entries per broadcast.
+ * @var g_CachedDisagreeMsgGen Global per-language cache generation array.
+ */
+int g_CachedDisagreeMsgGen[16];
+int g_DisagreeBroadcastGen;
+
 /* ============================================================================
  * Plugin Metadata
  * ============================================================================ */
@@ -1065,7 +1081,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 g_Player[i].kickFromFailure = false;
                 g_Player[i].joinRulesEvaluated = false;
 
-                if (wasActive && IsClientInGame(i) && !IsFakeClient(i))
+                /* Loop guard above already verified !IsFakeClient(i). */
+                if (wasActive && IsClientInGame(i))
                 {
                     CancelRulesPanelIfOpen(i);
                 }
@@ -1125,7 +1142,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     g_Player[i].panelHasOptions = false;
                     g_Player[i].joinRulesEvaluated = false;
 
-                    if (wasActive && IsClientInGame(i) && !IsFakeClient(i))
+                    /* Loop guard above already verified !IsFakeClient(i). */
+                    if (wasActive && IsClientInGame(i))
                     {
                         CancelRulesPanelIfOpen(i);
                     }
@@ -2404,14 +2422,13 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                     /* Cache formatted messages per language ID so FormatEx() and
                      * TrimIncompleteUtf8() execute once per distinct active language
-                     * while keeping Pawn VM stack zero-initialization compact (4 KB vs 16 KB). */
+                     * using a global generation-stamped buffer to avoid 4 KB VM stack zero-fills. */
                     int langCount = GetLanguageCount();
                     if (langCount > 16)
                     {
                         langCount = 16;
                     }
-                    bool langFormatted[16];
-                    char cachedChatMsg[16][250];
+                    int broadcastGen = ++g_DisagreeBroadcastGen;
                     char fallbackChatMsg[250];
                     bool fallbackReady = false;
 
@@ -2422,16 +2439,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                             int langId = GetClientLanguage(i);
                             if (langId >= 0 && langId < langCount)
                             {
-                                if (!langFormatted[langId])
+                                if (g_CachedDisagreeMsgGen[langId] != broadcastGen)
                                 {
-                                    int msgLen = FormatEx(cachedChatMsg[langId], sizeof(cachedChatMsg[]), "[SM] %s %T", safeClientName, "Player disagreed public", i);
+                                    int msgLen = FormatEx(g_CachedDisagreeMsg[langId], sizeof(g_CachedDisagreeMsg[]), "[SM] %s %T", safeClientName, "Player disagreed public", i);
                                     if (msgLen > 0)
                                     {
-                                        TrimIncompleteUtf8(cachedChatMsg[langId], 0, msgLen);
+                                        TrimIncompleteUtf8(g_CachedDisagreeMsg[langId], 0, msgLen);
                                     }
-                                    langFormatted[langId] = true;
+                                    g_CachedDisagreeMsgGen[langId] = broadcastGen;
                                 }
-                                PrintToChat(i, "%s", cachedChatMsg[langId]);
+                                PrintToChat(i, "%s", g_CachedDisagreeMsg[langId]);
                             }
                             else
                             {
