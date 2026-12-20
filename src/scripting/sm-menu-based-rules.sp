@@ -1154,13 +1154,24 @@ enum struct PluginState
      */
     int ClassifyMenuOptionsCancelState(Player player)
     {
-        if (!this.showOnJoin && !player.forceOptions)
+        /* Encode abort condition (!showOnJoin && !forceOptions) and attempt-limit
+         * condition (displayCount >= displayAttempts) into a 2-bit integer so
+         * post-cancellation state classification dispatches via a single switch:
+         *   bit 1 (2): neither showOnJoin nor forceOptions active -> return 2 (abort)
+         *   bit 0 (1): prompt active and attempts reached limit -> return 0 (limit reached)
+         *   0:         prompt active and attempts remain -> return 1 (restart retry) */
+        int stateBits = (view_as<int>(!this.showOnJoin && !player.forceOptions) << 1) |
+                        view_as<int>(player.displayCount >= this.displayAttempts);
+        switch (stateBits)
         {
-            return 2;
-        }
-        if (player.displayCount >= this.displayAttempts)
-        {
-            return 0;
+            case 2, 3:
+            {
+                return 2;
+            }
+            case 1:
+            {
+                return 0;
+            }
         }
         return 1;
     }
