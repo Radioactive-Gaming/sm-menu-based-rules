@@ -140,8 +140,9 @@ enum struct Player
         }
 
         this.kickPending = true;
-        this.kickSerial++;
-        CreateTimer(delay, Timer_KickPlayer, this.userId, TIMER_FLAG_NO_MAPCHANGE);
+        this.kickSerial = (this.kickSerial + 1) & 0x7FFF;
+        int timerPayload = (this.userId & 0xFFFF) | (this.kickSerial << 16);
+        CreateTimer(delay, Timer_KickPlayer, timerPayload, TIMER_FLAG_NO_MAPCHANGE);
     }
 
     /**
@@ -1448,19 +1449,22 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
  * Delayed timer callback that kicks a client who declined, timed out on, or
  * blocked the mandatory rules menu.
  *
- * @param timer     One-shot timer handle.
- * @param userid    Target client UserID.
- * @return          Plugin_Stop.
+ * @param timer         One-shot timer handle.
+ * @param timerPayload  Packed payload containing client UserID (bits 0..15)
+ *                      and kickSerial generation counter (bits 16..30).
+ * @return              Plugin_Stop.
  */
-public Action Timer_KickPlayer(Handle timer, int userid)
+public Action Timer_KickPlayer(Handle timer, int timerPayload)
 {
+    int userid = timerPayload & 0xFFFF;
+    int expectedSerial = (timerPayload >> 16) & 0x7FFF;
     int client = GetClientOfUserId(userid);
 
     if (client > 0)
     {
-        /* Ignore stale kick timers whose pending flag was already cleared by a
-         * live ConVar toggle, admin override, or late Agree selection. */
-        if (!g_Player[client].kickPending)
+        /* Ignore stale kick timers whose pending flag or generation serial was
+         * invalidated by a live ConVar toggle, admin override, or late Agree. */
+        if (!g_Player[client].kickPending || (g_Player[client].kickSerial & 0x7FFF) != expectedSerial)
         {
             return Plugin_Stop;
         }
