@@ -3349,10 +3349,19 @@ enum struct RulesController
             {
                 bool kickOnFail = state.displayFailureKick && (state.showMenuOptions || player.forceOptions);
                 player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, false);
-                if (player.retryTimer == timer)
+                /* Dispatch fast-retry backoff by whether this timer handle is still active:
+                 *   case 1: Timer still armed -> back off interval to 3.0s and stop old timer.
+                 *   default: Attempt limit reached and timer cleared -> stop immediately. */
+                switch (view_as<int>(player.retryTimer == timer))
                 {
-                    player.StartRetryTimer(false, 3.0);
-                    return Plugin_Stop;
+                    case 1:
+                    {
+                        player.StartRetryTimer(false, 3.0);
+                    }
+                    default:
+                    {
+                        /* Retry timer was already cleared upon reaching displayAttempts. */
+                    }
                 }
                 return Plugin_Stop;
             }
