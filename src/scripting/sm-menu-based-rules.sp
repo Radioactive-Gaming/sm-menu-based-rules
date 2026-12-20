@@ -3443,9 +3443,21 @@ enum struct RulesController
                 }
                 default:
                 {
-                    if (players[i].cookiesCached && !players[i].joinRulesEvaluated)
+                    /* Encode cookiesCached and !joinRulesEvaluated into a 2-bit state
+                     * so late-load eligibility dispatches via switch without nesting if:
+                     *   3 (11b): cookiesCached and !joinRulesEvaluated -> evaluate join rules.
+                     *   default: cookies still pending or join rules already evaluated -> skip. */
+                    int evalBits = (view_as<int>(players[i].cookiesCached) << 1) |
+                                   view_as<int>(!players[i].joinRulesEvaluated);
+                    switch (evalBits)
                     {
-                        this.EvaluateJoinRules(i, players[i], state);
+                        case 3:
+                        {
+                            this.EvaluateJoinRules(i, players[i], state);
+                        }
+                        default:
+                        {
+                        }
                     }
                 }
             }
