@@ -1020,7 +1020,8 @@ enum struct PluginState
         this.showMenuOptions = newShowOptions;
         LogMessage("[INFO] Menu options %s.", this.showMenuOptions ? "enabled" : "disabled");
 
-        if (!this.enabled)
+        /* Defer client panel rebuilds until OnConfigsExecuted() lifts the lateLoaded gate. */
+        if (!this.enabled || this.lateLoaded)
         {
             return;
         }
