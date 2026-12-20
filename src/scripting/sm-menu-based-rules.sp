@@ -1248,16 +1248,16 @@ enum struct RulesPanelRenderer
             int titleCost = this.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, fixedOptionsBytes, sanitizer, textBuffer, sizeof(textBuffer));
             int styleRemaining = hasByteLimit ? (initialRemaining - titleCost) : -1;
 
-            /* Format "Agree Question" only when positive byte budget remains beyond the mandatory Yes/No items. */
-            char questionBuffer[MAX_RULE_LINE_LENGTH];
+            /* Reuse textBuffer for "Agree Question" instead of allocating a separate 256-byte
+             * questionBuffer on the Pawn VM stack, since textBuffer is free until DrawRuleLines(). */
             int qLen = 0;
             if (!hasByteLimit || styleRemaining > fixedOptionsBytes)
             {
-                qLen = FormatEx(questionBuffer, sizeof(questionBuffer), "%T", "Agree Question", client);
+                qLen = FormatEx(textBuffer, sizeof(textBuffer), "%T", "Agree Question", client);
                 if (qLen > 0)
                 {
-                    qLen = sanitizer.TrimIncompleteUtf8(questionBuffer, 0, qLen);
-                    qLen = sanitizer.SanitizePanelText(questionBuffer, qLen);
+                    qLen = sanitizer.TrimIncompleteUtf8(textBuffer, 0, qLen);
+                    qLen = sanitizer.SanitizePanelText(textBuffer, qLen);
                 }
             }
 
@@ -1273,20 +1273,22 @@ enum struct RulesPanelRenderer
                 }
                 if (qLen > maxQuestionBytes)
                 {
-                    questionBuffer[maxQuestionBytes] = '\0';
-                    qLen = sanitizer.TrimIncompleteUtf8(questionBuffer, 0, maxQuestionBytes);
+                    textBuffer[maxQuestionBytes] = '\0';
+                    qLen = sanitizer.TrimIncompleteUtf8(textBuffer, 0, maxQuestionBytes);
                 }
                 footerBytes = fixedOptionsBytes + qLen;
                 this.LogHeaderOverflow(client, footerBytes, styleRemaining, sanitizer);
                 remainingBytes = styleRemaining - footerBytes;
             }
 
-            this.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, cache, sanitizer, textBuffer, sizeof(textBuffer));
+            /* Format rule lines into a dedicated scratch buffer so textBuffer preserves "Agree Question" intact. */
+            char ruleLineBuffer[MAX_RULE_LINE_LENGTH];
+            this.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, cache, sanitizer, ruleLineBuffer, sizeof(ruleLineBuffer));
 
-            if (qLen > 0 && questionBuffer[0] != '\0')
+            if (qLen > 0 && textBuffer[0] != '\0')
             {
                 /* Pass "%s" explicitly to prevent format specifier evaluation on translated question strings. */
-                panel.DrawText("%s", questionBuffer);
+                panel.DrawText("%s", textBuffer);
             }
             panel.CurrentKey = 4;
             panel.DrawItem("%s", _, yesBuffer);
@@ -2571,12 +2573,13 @@ public Action Command_AdminShowRules(int client, int args)
 
         if (slotUnobstructed)
         {
-            /* Clear mandatory state before dispatching; preserve voluntaryActive until
-             * SendToClient() confirms Panel.Send() succeeded so a failed send never
-             * strands an open voluntary (!rules) panel as an unrecognized menu. */
-            if (g_Player[target].mandatoryActive)
+            /* Clear both mandatoryActive and voluntaryActive before dispatching an admin force-prompt:
+             * if Panel.Send() fails synchronously, voluntaryActive must not remain true while
+             * HandleDisplayAttemptFailed() queues a mandatory retry timer or failure kick. */
+            if (wasPluginPanelOpen)
             {
                 g_Player[target].mandatoryActive = false;
+                g_Player[target].voluntaryActive = false;
                 g_Player[target].panelHasOptions = false;
                 g_Player[target].activePanelGen++;
             }
