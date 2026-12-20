@@ -315,6 +315,10 @@ enum struct PluginState
     /**
      * @brief Parses and caches admin flag characters from sm_showrules_disagreeflag.
      *
+     * Empty strings set disagreeFlags to 0 (broadcast to all players). Non-empty
+     * strings with no valid SourceMod flag characters fail closed to ADMFLAG_GENERIC
+     * so configuration typos never leak restricted notices to public chat.
+     *
      * @param[in] flagStr  Admin flag string (empty string broadcasts to all clients).
      * @return         None.
      */
@@ -331,7 +335,10 @@ enum struct PluginState
         int flags = ReadFlagString(trimmed);
         if (flags == 0)
         {
-            LogError("Invalid admin flag string \"%s\" in sm_showrules_disagreeflag; defaulting to broadcasting to all players.", trimmed);
+            /* Fail closed to ADMFLAG_GENERIC ('b') rather than 0 (public broadcast)
+             * so an admin flag typo cannot inadvertently expose disagree notices publicly. */
+            flags = ADMFLAG_GENERIC;
+            LogError("Invalid admin flag string \"%s\" in sm_showrules_disagreeflag; defaulting to generic admin flag ('b').", trimmed);
         }
         this.disagreeFlags = flags;
     }
