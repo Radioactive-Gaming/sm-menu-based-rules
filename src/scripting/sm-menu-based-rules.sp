@@ -1179,6 +1179,77 @@ enum struct ChatNotifier
 }
 
 /**
+ * @brief Stateless controller encapsulating join-time rules eligibility evaluation.
+ */
+enum struct RulesController
+{
+    int dummy; /**< Required placeholder field for SourcePawn 1.12 enum struct compliance. */
+
+    /**
+     * @brief Evaluates join-time rules prompt eligibility for a client.
+     *
+     * Runs once both admin checks and ClientPrefs cookies are ready for a
+     * newly connected or late-loaded client.
+     *
+     * @param[in] client      Client index.
+     * @param[in] currentTime Optional pre-fetched Unix timestamp (0 to query GetTime() on demand).
+     * @return                None.
+     */
+    void EvaluateJoinRules(int client, int currentTime = 0)
+    {
+        /* All callers already guarantee IsClientConnected(client) / IsClientInGame(client). */
+        if (g_PluginState.lateLoaded ||
+            g_Player[client].joinRulesEvaluated ||
+            !g_PluginState.enabled ||
+            !g_PluginState.showOnJoin ||
+            g_PluginState.intermissionCalled ||
+            IsFakeClient(client))
+        {
+            return;
+        }
+
+        /* Mark join evaluation complete so duplicate triggers do not reset active retry timers */
+        g_Player[client].joinRulesEvaluated = true;
+
+        /* Skip automatic join prompt and timestamp checks for admins when sm_showrules_showtoadmins is disabled */
+        if (!g_PluginState.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+        {
+            return;
+        }
+
+        /* Check whether the player holds a valid, unexpired rules agreement timestamp */
+        int agreedTimestamp = g_Player[client].agreedTimestamp;
+        if (agreedTimestamp > 0)
+        {
+            /* When expiration is disabled (0 = never expires), skip GetTime() native calls
+             * because OnClientCookiesCached() already rejected future timestamps on load. */
+            if (g_PluginState.expiration <= 0)
+            {
+                return;
+            }
+
+            /* Reuse caller-supplied timestamp when iterating over multiple clients. */
+            int now = (currentTime > 0) ? currentTime : GetTime();
+            if (agreedTimestamp > now)
+            {
+                g_Player[client].agreedTimestamp = 0;
+                if (g_PluginState.cookie != null && g_Player[client].cookiesCached)
+                {
+                    g_PluginState.cookie.SetInt(client, 0);
+                }
+            }
+            else if ((now - agreedTimestamp) < g_PluginState.expiration)
+            {
+                return;
+            }
+        }
+
+        /* Queue the repeating display timer to present the rules panel once an unobstructed menu slot is ready */
+        g_Player[client].StartRetryTimer();
+    }
+}
+
+/**
  * @brief Global stateless bounded panel rendering helper instance.
  * @var g_PanelRenderer Global RulesPanelRenderer singleton struct.
  */
@@ -1189,6 +1260,12 @@ RulesPanelRenderer g_PanelRenderer;
  * @var g_ChatNotifier Global ChatNotifier singleton struct.
  */
 ChatNotifier g_ChatNotifier;
+
+/**
+ * @brief Global stateless rules evaluation controller instance.
+ * @var g_RulesController Global RulesController singleton struct.
+ */
+RulesController g_RulesController;
 
 /* ============================================================================
  * Plugin Metadata
@@ -1504,7 +1581,7 @@ void FinalizeLateLoadEvaluation()
         }
         else if (g_Player[i].adminChecked && g_Player[i].cookiesCached && !g_Player[i].joinRulesEvaluated)
         {
-            EvaluateClientJoinRules(i);
+            g_RulesController.EvaluateJoinRules(i);
         }
     }
 }
@@ -1614,7 +1691,7 @@ public void OnClientPostAdminCheck(int client)
     /* Proceed to join-rules evaluation once both admin checks and cookies are ready */
     if (g_Player[client].cookiesCached)
     {
-        EvaluateClientJoinRules(client);
+        g_RulesController.EvaluateJoinRules(client);
     }
 }
 
@@ -1692,7 +1769,7 @@ public void OnClientCookiesCached(int client)
     /* Trigger join-rules evaluation if OnClientPostAdminCheck() already completed */
     if (g_Player[client].adminChecked)
     {
-        EvaluateClientJoinRules(client);
+        g_RulesController.EvaluateJoinRules(client);
     }
 }
 
@@ -1836,7 +1913,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     /* Re-evaluate idle players in case a shortened expiration window invalidated their prior agreement */
                     g_Player[i].joinRulesEvaluated = false;
                     /* Pass cached timestamp to avoid redundant GetTime() native calls per player. */
-                    EvaluateClientJoinRules(i, now);
+                    g_RulesController.EvaluateJoinRules(i, now);
                 }
             }
         }
@@ -1896,7 +1973,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     /* Reset joinRulesEvaluated so re-enabling the plugin mid-map always performs
                      * a fresh eligibility and cookie expiration check for every connected player. */
                     g_Player[i].joinRulesEvaluated = false;
-                    EvaluateClientJoinRules(i);
+                    g_RulesController.EvaluateJoinRules(i);
                 }
             }
         }
@@ -1960,7 +2037,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     /* Reset joinRulesEvaluated so players previously marked evaluated
                      * (e.g., via admin prompt while showonjoin was 0) are re-checked. */
                     g_Player[i].joinRulesEvaluated = false;
-                    EvaluateClientJoinRules(i);
+                    g_RulesController.EvaluateJoinRules(i);
                 }
             }
         }
@@ -2055,7 +2132,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     if (CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
                     {
                         g_Player[i].joinRulesEvaluated = false;
-                        EvaluateClientJoinRules(i, now);
+                        g_RulesController.EvaluateJoinRules(i, now);
                     }
                 }
             }
@@ -3266,93 +3343,4 @@ public Action Timer_KickPlayer(Handle timer, int userid)
     }
 
     return Plugin_Stop;
-}
-
-/**
- * @brief Stateless controller encapsulating join-time rules eligibility evaluation.
- */
-enum struct RulesController
-{
-    int dummy; /**< Required placeholder field for SourcePawn 1.12 enum struct compliance. */
-
-    /**
-     * @brief Evaluates join-time rules prompt eligibility for a client.
-     *
-     * Runs once both admin checks and ClientPrefs cookies are ready for a
-     * newly connected or late-loaded client.
-     *
-     * @param[in] client    Client index.
-     * @param[in] currentTime Optional pre-fetched Unix timestamp (0 to query GetTime() on demand).
-     * @return                  None.
-     */
-    void EvaluateJoinRules(int client, int currentTime = 0)
-    {
-    /* All callers already guarantee IsClientConnected(client) / IsClientInGame(client). */
-    if (g_PluginState.lateLoaded ||
-        g_Player[client].joinRulesEvaluated ||
-        !g_PluginState.enabled ||
-        !g_PluginState.showOnJoin ||
-        g_PluginState.intermissionCalled ||
-        IsFakeClient(client))
-    {
-        return;
-    }
-
-    /* Mark join evaluation complete so duplicate triggers do not reset active retry timers */
-    g_Player[client].joinRulesEvaluated = true;
-
-    /* Skip automatic join prompt and timestamp checks for admins when sm_showrules_showtoadmins is disabled */
-    if (!g_PluginState.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
-    {
-        return;
-    }
-
-    /* Check whether the player holds a valid, unexpired rules agreement timestamp */
-    int agreedTimestamp = g_Player[client].agreedTimestamp;
-    if (agreedTimestamp > 0)
-    {
-        /* When expiration is disabled (0 = never expires), skip GetTime() native calls
-         * because OnClientCookiesCached() already rejected future timestamps on load. */
-        if (g_PluginState.expiration <= 0)
-        {
-            return;
-        }
-
-        /* Reuse caller-supplied timestamp when iterating over multiple clients. */
-        int now = (currentTime > 0) ? currentTime : GetTime();
-        if (agreedTimestamp > now)
-        {
-            g_Player[client].agreedTimestamp = 0;
-            if (g_PluginState.cookie != null && g_Player[client].cookiesCached)
-            {
-                g_PluginState.cookie.SetInt(client, 0);
-            }
-        }
-        else if ((now - agreedTimestamp) < g_PluginState.expiration)
-        {
-            return;
-        }
-    }
-
-    /* Queue the repeating display timer to present the rules panel once an unobstructed menu slot is ready */
-    g_Player[client].StartRetryTimer();
-    }
-}
-
-/**
- * @brief Global stateless rules evaluation controller instance.
- * @var g_RulesController Global RulesController singleton struct.
- */
-RulesController g_RulesController;
-
-/**
- * @brief Forwards join-time rules prompt evaluation to g_RulesController.
- *
- * @param[in] client      Client index.
- * @param[in] currentTime Optional pre-fetched Unix timestamp (0 to query GetTime() on demand).
- * @return                None.
- */
-void EvaluateClientJoinRules(int client, int currentTime = 0)
-{
-    g_RulesController.EvaluateJoinRules(client, currentTime);
 }
