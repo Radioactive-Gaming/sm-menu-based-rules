@@ -628,6 +628,8 @@ public void OnMapStart()
  * Evaluates already-connected clients on plugin late-load and after every map
  * transition once server and per-map ConVar overrides are active.
  *
+ * @note            Lifts the `lateLoaded` evaluation gate so subsequent join-time
+ *                  and ConVar-change checks can evaluate connected clients.
  * @return          None.
  */
 public void OnConfigsExecuted()
@@ -1904,6 +1906,9 @@ void CancelRulesPanelIfOpen(int client)
  * @param[in] client     Target client index.
  * @param[in] voluntary  True if opened voluntarily via chat command (Close button only).
  * @return               None.
+ * @note                 Increments `activePanelGen` prior to `Panel.Send()` so any
+ *                       synchronous `MenuCancel_Interrupted` callback from a superseded
+ *                       panel is ignored rather than clearing the new panel's state.
  */
 void ShowRulesMenu(int client, bool voluntary = false)
 {
@@ -2225,6 +2230,9 @@ void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footer
  * @param[in] param1    Client index (for MenuAction_Select/Cancel) or MenuEnd reason (for MenuAction_End).
  * @param[in] param2    Selected item position or MenuCancel reason.
  * @return              0.
+ * @warning             For `Panel.Send()`, `MenuAction_End` passes a `MenuEnd` reason
+ *                      in `param1` rather than a client slot index; this callback must
+ *                      return immediately on `MenuAction_End` before indexing `g_Player`.
  */
 public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int param2)
 {
@@ -2540,6 +2548,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
  * @param[in] timer     Repeating timer handle.
  * @param[in] userid    Target client UserID.
  * @return              Plugin_Continue to keep polling, or Plugin_Stop when finished.
+ * @note                Created with `TIMER_FLAG_NO_MAPCHANGE`; map transitions
+ *                      automatically close the underlying timer handle.
  */
 public Action Timer_CheckForMenu(Handle timer, int userid)
 {
