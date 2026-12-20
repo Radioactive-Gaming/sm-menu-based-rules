@@ -1597,7 +1597,10 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
             g_Player[client].displayCount++;
 
-            if (g_Player[client].displayCount >= g_PluginState.displayAttempts)
+            int requiredAttempts = (g_Player[client].hudWarningSent && g_PluginState.displayAttempts < 3)
+                                   ? 3
+                                   : g_PluginState.displayAttempts;
+            if (g_Player[client].displayCount >= requiredAttempts)
             {
                 if (!g_Player[client].hudWarningSent)
                 {
@@ -1756,11 +1759,13 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         }
         else if (param2 == 9)
         {
-            /* Guard against accidental in-flight slot9 keypresses
-             * using sub-second engine time instead of truncated integer seconds,
-             * preventing a 0.1s keypress across a second boundary from kicking. */
-            if ((GetEngineTime() - g_Player[param1].menuShownTime) < 1.5)
+            /* Guard against accidental slot9 keypresses within 1.5s of display
+             * or while actively engaged in combat by re-showing the panel once. */
+            float nowSlot9 = GetEngineTime();
+            if ((nowSlot9 - g_Player[param1].menuShownTime) < 1.5 ||
+                (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9))
             {
+                g_Player[param1].adminForced = wasAdminForced;
                 ShowRulesMenu(param1, false);
                 return 0;
             }
@@ -1918,9 +1923,11 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     hadOptions &&
                     g_PluginState.showMenuOptions)
                 {
-                    /* Guard against accidental in-flight slot10 keypresses within 1.5s
-                     * of the panel rendering by re-showing the panel once. */
-                    if ((GetEngineTime() - g_Player[param1].menuShownTime) < 1.5)
+                    /* Guard against accidental slot10 keypresses within 1.5s of display
+                     * or while actively engaged in combat by re-showing the panel once. */
+                    float nowExit = GetEngineTime();
+                    if ((nowExit - g_Player[param1].menuShownTime) < 1.5 ||
+                        (!wasAdminForced && g_Player[param1].combatUntilTime > nowExit))
                     {
                         g_Player[param1].adminForced = wasAdminForced;
                         ShowRulesMenu(param1, false);
@@ -2009,7 +2016,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 {
                     g_Player[param1].displayCount++;
 
-                    if (g_Player[param1].displayCount >= g_PluginState.displayAttempts)
+                    int requiredAttempts = (g_Player[param1].hudWarningSent && g_PluginState.displayAttempts < 3)
+                                           ? 3
+                                           : g_PluginState.displayAttempts;
+                    if (g_Player[param1].displayCount >= requiredAttempts)
                     {
                         if (!g_Player[param1].hudWarningSent)
                         {
