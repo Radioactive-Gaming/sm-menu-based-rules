@@ -55,8 +55,8 @@
 
 /**
  * @def MAX_PANEL_PAYLOAD
- * Safe text budget inside Source engine's ~512-byte ShowMenu usermessage limit,
- * leaving extra headroom for SourceMod's internal item numbering and newlines.
+ * Fallback text byte budget used when the active menu style reports no byte cap
+ * (`Panel.TextRemaining < 0`), keeping payloads safely within ~512-byte limits.
  */
 #define MAX_PANEL_PAYLOAD     448
 
@@ -821,6 +821,7 @@ void FinalizeLateLoadEvaluation()
  *
  * @param[in] client    Client index.
  * @return              None.
+ * @note                Safely ignores out-of-bounds indices and skips UserID queries for bots.
  */
 public void OnClientConnected(int client)
 {
@@ -896,6 +897,7 @@ public void OnPluginEnd()
  *
  * @param[in] client    Client index.
  * @return              None.
+ * @note                Safely ignores out-of-bounds indices and non-human clients.
  */
 public void OnClientPostAdminCheck(int client)
 {
@@ -935,6 +937,7 @@ public void OnClientPostAdminCheck(int client)
  *
  * @param[in] client    Client index.
  * @return              None.
+ * @note                Normalizes corrupted/non-numeric cookie strings to `0`.
  */
 public void OnClientCookiesCached(int client)
 {
@@ -998,6 +1001,7 @@ public void OnClientCookiesCached(int client)
  *
  * @param[in] client    Client index.
  * @return              None.
+ * @note                Safely ignores out-of-bounds client indices.
  */
 public void OnClientDisconnect(int client)
 {
