@@ -2636,11 +2636,22 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 else
                 {
                     /* Informational panels (sm_showrules_showmenuoptions 0) have no Agree/Disagree
-                     * requirement; once displayed, a timeout completes the prompt rather than
-                     * counting as a failed display attempt that triggers retries or a kick. */
+                     * requirement; once displayed, a timeout completes the prompt and records
+                     * the acknowledgment timestamp so sm_showrules_expiration is respected. */
                     g_Player[param1].forceOptions = false;
                     delete g_Player[param1].retryTimer;
                     g_Player[param1].ClearRetryTimerRef();
+
+                    int now = GetTime();
+                    if (now > 0)
+                    {
+                        g_Player[param1].agreedTimestamp = now;
+
+                        if (g_PluginState.cookie != null && g_Player[param1].cookiesCached)
+                        {
+                            g_PluginState.cookie.SetInt(param1, now);
+                        }
+                    }
                 }
             }
             case MenuCancel_Exit:
