@@ -1664,6 +1664,23 @@ enum struct RulesController
 }
 
 /* ============================================================================
+ * Plugin Metadata
+ * ============================================================================ */
+
+/**
+ * @brief SourceMod plugin registration metadata.
+ * @var myinfo Global Plugin struct consumed by SourceMod core on load.
+ */
+public Plugin myinfo =
+{
+    name        = PLUGIN_NAME,
+    author      = PLUGIN_AUTHORS,
+    description = PLUGIN_DESCRIPTION,
+    version     = PLUGIN_VERSION,
+    url         = PLUGIN_URL
+};
+
+/* ============================================================================
  * Globals
  * ============================================================================ */
 
@@ -1708,23 +1725,6 @@ ChatNotifier g_ChatNotifier;
  * @var g_RulesController Global RulesController singleton struct.
  */
 RulesController g_RulesController;
-
-/* ============================================================================
- * Plugin Metadata
- * ============================================================================ */
-
-/**
- * @brief SourceMod plugin registration metadata.
- * @var myinfo Global Plugin struct consumed by SourceMod core on load.
- */
-public Plugin myinfo =
-{
-    name        = PLUGIN_NAME,
-    author      = PLUGIN_AUTHORS,
-    description = PLUGIN_DESCRIPTION,
-    version     = PLUGIN_VERSION,
-    url         = PLUGIN_URL
-};
 
 /* ============================================================================
  * Global Forwards
