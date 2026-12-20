@@ -408,6 +408,11 @@ char g_CachedDisagreeMsg[16][250];
  * @var g_CachedDisagreeMsgGen Global per-language cache generation array.
  */
 int g_CachedDisagreeMsgGen[16];
+
+/**
+ * @brief Monotonic generation counter incremented for each disagree chat broadcast.
+ * @var g_DisagreeBroadcastGen Global broadcast generation ID.
+ */
 int g_DisagreeBroadcastGen;
 
 /* ============================================================================
@@ -2428,7 +2433,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     {
                         langCount = 16;
                     }
-                    int broadcastGen = ++g_DisagreeBroadcastGen;
+                    /* Skip 0 on 32-bit wrap-around so broadcastGen never matches initial zeroed entries. */
+                    if (++g_DisagreeBroadcastGen == 0)
+                    {
+                        g_DisagreeBroadcastGen = 1;
+                    }
+                    int broadcastGen = g_DisagreeBroadcastGen;
                     char fallbackChatMsg[250];
                     bool fallbackReady = false;
 
