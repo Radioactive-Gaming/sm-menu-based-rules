@@ -2056,6 +2056,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             {
                 g_Player[param1].forceOptions = false;
                 delete g_Player[param1].retryTimer;
+                delete g_Player[param1].kickTimer;
+                g_Player[param1].kickPending = false;
                 g_Player[param1].displayCount = 0;
                 return 0;
             }
@@ -2166,6 +2168,13 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
             }
         }
+    }
+    else if (action == MenuAction_End)
+    {
+        /* Ensure panel active flags are never left stale if MenuAction_End fires
+         * without a preceding MenuAction_Select or MenuAction_Cancel. */
+        g_Player[param1].mandatoryActive = false;
+        g_Player[param1].panelHasOptions = false;
     }
 
     return 0;
