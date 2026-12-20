@@ -525,6 +525,21 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     {
         g_PluginState.showOnJoin = convar.BoolValue;
         LogMessage("[INFO] Rules on join %s.", g_PluginState.showOnJoin ? "enabled" : "disabled");
+
+        /* Clear pending non-admin join prompts immediately if showOnJoin is disabled live
+         * so players in the retry queue are not unexpectedly kicked after the ConVar change. */
+        if (!g_PluginState.showOnJoin)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!g_Player[i].adminForced)
+                {
+                    delete g_Player[i].retryTimer;
+                    g_Player[i].displayCount = 0;
+                    g_Player[i].mandatoryActive = false;
+                }
+            }
+        }
     }
     else if (convar == g_cvShowToAdmins)
     {
@@ -1080,6 +1095,14 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
+    /* Stop polling if automatic join prompts were disabled live and this prompt
+     * was not manually triggered by an admin via sm_showrules. */
+    if (!g_PluginState.showOnJoin && !g_Player[client].adminForced)
+    {
+        g_Player[client].ClearRetryTimerRef();
+        return Plugin_Stop;
+    }
+
     /* Stop polling and do not kick if the client is an exempt admin (handles
      * late SQL admin loading or live changes to sm_showrules_showtoadmins). */
     if (!g_PluginState.showToAdmins &&
@@ -1154,6 +1177,13 @@ void EvaluateClientJoinRules(int client)
     }
 
     if (!g_PluginState.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+    {
+        return;
+    }
+
+    /* Do not overwrite an active or queued admin-forced sm_showrules prompt if
+     * ClientPrefs cookies finish loading after the admin issued the command. */
+    if (g_Player[client].adminForced && (g_Player[client].mandatoryActive || g_Player[client].retryTimer != null))
     {
         return;
     }
