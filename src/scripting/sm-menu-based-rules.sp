@@ -2217,12 +2217,20 @@ void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footer
  *
  * @param[in] menu      Menu/Panel handle.
  * @param[in] action    MenuAction type.
- * @param[in] param1    Client index.
+ * @param[in] param1    Client index (for MenuAction_Select/Cancel) or MenuEnd reason (for MenuAction_End).
  * @param[in] param2    Selected item position or MenuCancel reason.
  * @return              0.
  */
 public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int param2)
 {
+    /* For Panel.Send(), MenuAction_End passes the MenuEnd reason in param1 rather
+     * than a client index; return immediately so MenuEnd integer values never
+     * collide with valid client slot indices in g_Player[1..MaxClients]. */
+    if (action == MenuAction_End)
+    {
+        return 0;
+    }
+
     if (param1 <= 0 || param1 > MaxClients || !g_PluginState.enabled)
     {
         return 0;
@@ -2238,7 +2246,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
      * voluntary state cannot suppress genuine competing menus later. */
     if (g_Player[param1].voluntaryActive)
     {
-        if (action == MenuAction_Select || action == MenuAction_Cancel || action == MenuAction_End)
+        if (action == MenuAction_Select || action == MenuAction_Cancel)
         {
             g_Player[param1].voluntaryActive = false;
         }
@@ -2513,13 +2521,6 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
             }
         }
-    }
-    else if (action == MenuAction_End)
-    {
-        /* Ensure panel active flags are never left stale if MenuAction_End fires
-         * without a preceding MenuAction_Select or MenuAction_Cancel. */
-        g_Player[param1].mandatoryActive = false;
-        g_Player[param1].panelHasOptions = false;
     }
 
     return 0;
