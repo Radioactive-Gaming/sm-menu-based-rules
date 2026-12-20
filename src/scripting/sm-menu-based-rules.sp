@@ -635,10 +635,14 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
     /* Require IsClientReadyForMenu() plus a 1.0s post-readiness settle window before
      * recording player input so clicks or keypresses used to dismiss initial MOTD
      * or team-select VGUI screens (including in non-class games like CS:S/HL2DM/L4D2)
-     * do not prematurely flag an idle or Alt-Tabbed player as active in-game. */
+     * do not prematurely flag an idle or Alt-Tabbed player as active in-game.
+     * Active-team players (team > 1) must also be alive so clicking to dismiss
+     * VGUI screens while dead mid-round does not count as active gameplay input. */
+    int team = GetClientTeam(client);
     if (!g_Player[client].hasActed &&
         (buttons != 0 || impulse != 0) &&
         !IsFakeClient(client) &&
+        (team == 1 || (team > 1 && IsPlayerAlive(client))) &&
         IsClientReadyForMenu(client) &&
         (GetEngineTime() - g_Player[client].readySinceTime) >= 1.0)
     {
