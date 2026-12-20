@@ -2571,21 +2571,30 @@ enum struct RulesPanelRenderer
      */
     int ValidatePanelPreflight(int client, Player player, PluginState state, bool voluntary, bool skipClientCheck)
     {
-        if (!skipClientCheck &&
-            (client <= 0 || client > MaxClients || !IsClientInGame(client) || IsFakeClient(client) || IsClientInKickQueue(client)))
-        {
-            return 0;
-        }
+        bool invalidClient = (!skipClientCheck &&
+            (client <= 0 || client > MaxClients || !IsClientInGame(client) || IsFakeClient(client) || IsClientInKickQueue(client)));
+        bool mandatoryBlocked = (!voluntary && (state.intermissionCalled || player.kickPending));
+        /* Short-circuit GetClientTeam/GetClientMenu native calls when client is invalid,
+         * prompt is voluntary, or caller already verified slot readiness. */
+        bool slotObstructed = (!invalidClient && !skipClientCheck && !voluntary &&
+            (GetClientTeam(client) == 0 || GetClientMenu(client) != MenuSource_None));
 
-        if (!voluntary && (state.intermissionCalled || player.kickPending))
+        /* Encode invalidClient, mandatoryBlocked, and slotObstructed into a 3-bit integer
+         * so pre-flight panel validation dispatches via a single switch table:
+         *   bit 2 (4..7): invalid or disconnecting client -> return 0 (abort)
+         *   bit 1 (2..3): mandatory prompt blocked by intermission/kick -> return 0 (abort)
+         *   bit 0 (1):    unassigned team or competing menu active -> return 1 (failed attempt)
+         *   0:            client and menu slot ready -> return 2 (proceed) */
+        int stateBits = (view_as<int>(invalidClient) << 2) |
+                        (view_as<int>(mandatoryBlocked) << 1) |
+                        view_as<int>(slotObstructed);
+        switch (stateBits)
         {
-            return 0;
-        }
-
-        if (!skipClientCheck && !voluntary)
-        {
-            /* Skip redundant GetClientTeam/GetClientMenu native calls when caller already verified slot readiness. */
-            if (GetClientTeam(client) == 0 || GetClientMenu(client) != MenuSource_None)
+            case 2, 3, 4, 5, 6, 7:
+            {
+                return 0;
+            }
+            case 1:
             {
                 return 1;
             }
