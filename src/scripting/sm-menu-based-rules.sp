@@ -1963,11 +1963,18 @@ enum struct TextSanitizer
                          * to prevent vertical stacking exploits in Source VGUI chat. */
                         case 0xD9:
                         {
-                            /* U+064B..U+065F (0xD9 0x8B..0x9F) and U+0670 Superscript Alef (0xD9 0xB0). */
-                            if ((b1 >= 0x8B && b1 <= 0x9F) || b1 == 0xB0)
+                            /* Dispatch Arabic harakat/mark byte handling via switch table:
+                             *   0x8B..0x9F (U+064B..U+065F) and 0xB0 (U+0670 Superscript Alef)
+                             *   -> strip combining mark to prevent vertical VGUI chat stacking. */
+                            switch (b1)
                             {
-                                i += 1;
-                                continue;
+                                case 0x8B, 0x8C, 0x8D, 0x8E, 0x8F, 0x90, 0x91, 0x92, 0x93, 0x94,
+                                     0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0x9B, 0x9C, 0x9D, 0x9E,
+                                     0x9F, 0xB0:
+                                {
+                                    i += 1;
+                                    continue;
+                                }
                             }
                         }
                         case 0xDB:
