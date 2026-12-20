@@ -951,10 +951,11 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
 }
 
 /**
- * Event callback invoked when a player changes teams. Resets prior input
- * activity flags when transitioning to Unassigned (0) or Spectator (1) so
- * players moved to Spectator by an AFK manager or manually switching teams
- * are not kicked on timeout due to stale gameplay inputs from earlier in the map.
+ * Event callback invoked when a player changes teams. Resets prior-team
+ * input activity flags and readiness timestamps on any team transition so
+ * players swapped or auto-balanced between active teams, or moved to
+ * Spectator by an AFK manager, are not kicked on timeout or display failure
+ * due to stale inputs while selecting a class or respawning.
  *
  * @param event         Handle to the player_team event.
  * @param name          Event name string.
@@ -970,20 +971,21 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
     int client = GetClientOfUserId(event.GetInt("userid"));
     int newTeam = event.GetInt("team");
 
-    if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client) && newTeam <= 1)
+    if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client))
     {
-        /* Clear stale gameplay input flags so the client must actively interact
-         * while in Spectator before timeout or display-failure kicks can trigger. */
+        /* Clear stale prior-team input flags so the client must actively interact
+         * on their new team before timeout or display-failure kicks can trigger. */
         g_Player[client].hasActed = false;
         g_Player[client].actedSinceTime = 0.0;
         g_Player[client].lastInputTime = 0.0;
         g_Player[client].lastButtons = GetClientButtons(client);
-        g_Player[client].readySinceTime = (newTeam == 1) ? GetEngineTime() : 0.0;
+        g_Player[client].readySinceTime = (newTeam >= 1) ? GetEngineTime() : 0.0;
 
-        /* Cancel any pending delayed kick if an AFK manager or team switch moved
-         * the client into Unassigned or Spectator during the 0.5s kick delay window,
-         * and re-queue the prompt so they are evaluated cleanly on their new team. */
-        if (g_Player[client].kickPending)
+        /* Cancel any pending implicit kick (timeout or display failure) if an AFK
+         * manager, auto-balance, or manual team switch moved the client during the
+         * 0.5s kick delay window, and re-queue the prompt on their new team.
+         * Preserve explicit Disagree (slot 9) kicks so players cannot dodge them. */
+        if (g_Player[client].kickPending && !g_Player[client].explicitDisagree)
         {
             g_Player[client].kickPending = false;
             g_Player[client].explicitDisagree = false;
@@ -1329,14 +1331,14 @@ bool ShouldCountDisplayFailure(int client)
     }
 
     /**
-     * Do not count display failures if the client currently has zero buttons held
-     * and has not sent fresh input within the last 3.0 seconds (one retry interval).
-     * When a player opens chat (messagemode/messagemode2), the Steam Overlay, or an
-     * external VGUI window (e.g., plugin MOTD), client movement inputs cease while
-     * VGUI suppresses radio panels; requiring active input within the current retry
-     * window prevents kicking players who are typing in chat or reading a VGUI page.
+     * Require fresh input within the last 3.0 seconds (one retry interval).
+     * When a player opens chat (messagemode/messagemode2), the Steam Overlay, an
+     * external VGUI window (e.g., plugin MOTD), or Alt-Tabs with a stuck/toggle-bound
+     * button held, fresh input transitions cease while VGUI suppresses radio panels;
+     * unconditionally requiring fresh input within the current retry window prevents
+     * kicking players in VGUI overlays or with held keys.
      */
-    if (GetClientButtons(client) == 0 && (nowEngine - g_Player[client].lastInputTime) > 3.0)
+    if ((nowEngine - g_Player[client].lastInputTime) > 3.0)
     {
         return false;
     }
