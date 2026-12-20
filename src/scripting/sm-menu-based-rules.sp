@@ -1354,6 +1354,9 @@ public Action Command_AdminShowRules(int client, int args)
             g_Player[target].mandatoryActive = false;
             g_Player[target].voluntaryActive = false;
             g_Player[target].panelHasOptions = false;
+            /* Bump activePanelGen before cancelling so MenuHandler_RulesPanel ignores
+             * the synthetic MenuCancel_Interrupted callback cleanly. */
+            g_Player[target].activePanelGen++;
             CancelRulesPanelIfOpen(target);
         }
 
