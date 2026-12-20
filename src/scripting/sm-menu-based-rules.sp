@@ -2145,6 +2145,12 @@ int TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
         return (endIdx > 0) ? endIdx : 0;
     }
 
+    /* Fast-path pure ASCII trailing byte: a single-byte 0x00..0x7F code point cannot be truncated. */
+    if ((buffer[endIdx - 1] & 0x80) == 0)
+    {
+        return endIdx;
+    }
+
     int i = endIdx - 1;
     while (i > startIdx && (buffer[i] & 0xC0) == 0x80)
     {
@@ -2204,18 +2210,17 @@ int SanitizePanelText(char[] buffer, int len)
         return 0;
     }
 
-    int i = 0;
-    while (i < len && buffer[i] != '\0')
+    /* Callers supply exact byte length from FormatEx/TrimIncompleteUtf8; iterate directly to len. */
+    for (int i = 0; i < len; i++)
     {
         int b = buffer[i] & 0xFF;
         if ((b > 0x00 && b < 0x20) || b == 0x7F)
         {
             buffer[i] = ' ';
         }
-        i++;
     }
 
-    return i;
+    return len;
 }
 
 /* ============================================================================
