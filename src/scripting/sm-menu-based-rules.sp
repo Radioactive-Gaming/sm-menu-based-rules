@@ -495,7 +495,7 @@ public void OnMapStart()
             g_Player[i].readySinceTime   = 0.0;
             g_Player[i].lastButtons      = 0;
 
-            if (g_Player[i].adminChecked && g_Player[i].cookiesCached)
+            if (IsClientInGame(i) && g_Player[i].adminChecked && g_Player[i].cookiesCached)
             {
                 EvaluateClientJoinRules(i);
             }
