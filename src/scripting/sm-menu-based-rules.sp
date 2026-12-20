@@ -425,13 +425,22 @@ enum struct Player
      */
     int ClassifyDisplayAttemptFailure(int maxAttempts, bool restartTimer)
     {
-        if (this.displayCount >= maxAttempts)
+        /* Encode (displayCount >= maxAttempts) and restartTimer into a 2-bit state
+         * so discrete retry/kick classification dispatches via a single switch table:
+         *   bit 1 (2): attempt limit reached -> return 0 (regardless of restartTimer)
+         *   bit 0 (1): attempts remain and restartTimer is true -> return 1
+         *   0:         attempts remain and restartTimer is false -> return 2 */
+        int stateBits = (view_as<int>(this.displayCount >= maxAttempts) << 1) | view_as<int>(restartTimer);
+        switch (stateBits)
         {
-            return 0;
-        }
-        if (restartTimer)
-        {
-            return 1;
+            case 2, 3:
+            {
+                return 0;
+            }
+            case 1:
+            {
+                return 1;
+            }
         }
         return 2;
     }
