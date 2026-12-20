@@ -2379,43 +2379,49 @@ enum struct ChatNotifier
                 }
 
                 int langId = GetClientLanguage(i);
-                if (langId >= 0 && langId < langCount)
+                /* Dispatch per-language formatting path:
+                 *   case 1: Language ID fits inside the generation-stamped cache array.
+                 *   default: High/uncached language ID -> format via cold fallback helper. */
+                switch (view_as<int>(langId >= 0 && langId < langCount))
                 {
-                    if (cache.langCache[langId].gen != broadcastGen)
+                    case 1:
                     {
+                        if (cache.langCache[langId].gen != broadcastGen)
+                        {
+                            sanitizer.FormatSafeClientName(targetClient, targetPlayer, safeClientName, sizeof(safeClientName), nameReady);
+                            /* Format the localized phrase alone first so admins who set
+                             * "Player disagreed public" to "" do not broadcast blank "[SM] <name> " chat packets. */
+                            char phraseBuf[192];
+                            int phraseLen = FormatEx(phraseBuf, sizeof(phraseBuf), "%T", "Player disagreed public", i);
+                            if (phraseLen > 0 && phraseBuf[0] != '\0')
+                            {
+                                int msgLen = FormatEx(
+                                    cache.langCache[langId].msg,
+                                    sizeof(CachedLangMsg::msg),
+                                    "[SM] %s %s",
+                                    safeClientName,
+                                    phraseBuf
+                                );
+                                msgLen = sanitizer.TrimIncompleteUtf8(cache.langCache[langId].msg, 0, msgLen);
+                                sanitizer.SanitizePanelText(cache.langCache[langId].msg, msgLen);
+                            }
+                            else
+                            {
+                                cache.langCache[langId].msg[0] = '\0';
+                            }
+                            cache.langCache[langId].gen = broadcastGen;
+                        }
+                        if (cache.langCache[langId].msg[0] != '\0')
+                        {
+                            PrintToChat(i, "%s", cache.langCache[langId].msg);
+                        }
+                    }
+                    default:
+                    {
+                        /* Cold-path helper keeps 250-byte fallback buffer off the main stack frame. */
                         sanitizer.FormatSafeClientName(targetClient, targetPlayer, safeClientName, sizeof(safeClientName), nameReady);
-                        /* Format the localized phrase alone first so admins who set
-                         * "Player disagreed public" to "" do not broadcast blank "[SM] <name> " chat packets. */
-                        char phraseBuf[192];
-                        int phraseLen = FormatEx(phraseBuf, sizeof(phraseBuf), "%T", "Player disagreed public", i);
-                        if (phraseLen > 0 && phraseBuf[0] != '\0')
-                        {
-                            int msgLen = FormatEx(
-                                cache.langCache[langId].msg,
-                                sizeof(CachedLangMsg::msg),
-                                "[SM] %s %s",
-                                safeClientName,
-                                phraseBuf
-                            );
-                            msgLen = sanitizer.TrimIncompleteUtf8(cache.langCache[langId].msg, 0, msgLen);
-                            sanitizer.SanitizePanelText(cache.langCache[langId].msg, msgLen);
-                        }
-                        else
-                        {
-                            cache.langCache[langId].msg[0] = '\0';
-                        }
-                        cache.langCache[langId].gen = broadcastGen;
+                        this.SendFallbackChat(i, safeClientName, sanitizer);
                     }
-                    if (cache.langCache[langId].msg[0] != '\0')
-                    {
-                        PrintToChat(i, "%s", cache.langCache[langId].msg);
-                    }
-                }
-                else
-                {
-                    /* Cold-path helper keeps 250-byte fallback buffer off the main stack frame. */
-                    sanitizer.FormatSafeClientName(targetClient, targetPlayer, safeClientName, sizeof(safeClientName), nameReady);
-                    this.SendFallbackChat(i, safeClientName, sanitizer);
                 }
             }
         }
