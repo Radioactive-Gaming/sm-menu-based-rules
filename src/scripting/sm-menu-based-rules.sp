@@ -3162,16 +3162,23 @@ enum struct RulesCommandHandler
             }
             case MenuCancel_Interrupted, MenuCancel_ExitBack, MenuCancel_NoDisplay:
             {
-                if (state.intermissionCalled || player.kickPending ||
-                    (!state.showOnJoin && (!hadOptions || !player.forceOptions)))
+                /* Dispatch interruption/no-display cancellation into mutually exclusive outcomes:
+                 *   case 1: Intermission active, kick already queued, or unforced prompt while showOnJoin is off -> stop retries.
+                 *   default: Prompt remains active -> count failed attempt and re-arm retry timer. */
+                switch (view_as<int>(state.intermissionCalled || player.kickPending ||
+                    (!state.showOnJoin && (!hadOptions || !player.forceOptions))))
                 {
-                    player.StopRetryAndClearForce();
-                    return;
+                    case 1:
+                    {
+                        player.StopRetryAndClearForce();
+                    }
+                    default:
+                    {
+                        float retryDelay = (reason == MenuCancel_Interrupted && IsClientInGame(client) && GetClientTeam(client) != 0) ? 0.5 : 3.0;
+                        bool kickOnFail = (hadOptions && state.displayFailureKick);
+                        player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, true, retryDelay);
+                    }
                 }
-
-                float retryDelay = (reason == MenuCancel_Interrupted && IsClientInGame(client) && GetClientTeam(client) != 0) ? 0.5 : 3.0;
-                bool kickOnFail = (hadOptions && state.displayFailureKick);
-                player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, true, retryDelay);
             }
         }
     }
