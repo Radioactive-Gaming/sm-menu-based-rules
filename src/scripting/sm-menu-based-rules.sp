@@ -1749,28 +1749,31 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
         {
             for (int i = 1; i <= MaxClients; i++)
             {
-                /* Check IsClientConnected() rather than IsClientInGame() so clients
-                 * still loading into the map after admin/cookie checks also respect
-                 * a lowered attempt limit immediately. */
-                if (!IsClientConnected(i) || IsFakeClient(i) || g_Player[i].kickPending)
+                /* Evaluate cheap Pawn state guards first to skip C++ native calls
+                 * for idle players, bots, and empty slots. Preserve the one-time
+                 * grace tick for deferred admin prompts (deferredGraceTick == true). */
+                if (g_Player[i].retryTimer == null ||
+                    g_Player[i].deferredGraceTick ||
+                    g_Player[i].kickPending ||
+                    g_Player[i].displayCount < g_PluginState.displayAttempts)
                 {
                     continue;
                 }
 
-                /* Preserve the one-time grace tick for deferred admin prompts
-                 * (deferredGraceTick == true) before enforcing a lowered attempt limit. */
-                if (g_Player[i].retryTimer != null && !g_Player[i].deferredGraceTick && g_Player[i].displayCount >= g_PluginState.displayAttempts)
+                if (!IsClientConnected(i) || IsFakeClient(i))
                 {
-                    bool hadForceOptions = g_Player[i].forceOptions;
-                    delete g_Player[i].retryTimer;
-                    g_Player[i].ClearRetryTimerRef();
-                    g_Player[i].forceOptions = false;
+                    continue;
+                }
 
-                    /* Only kick on display-attempt exhaustion when Agree/Disagree options are required. */
-                    if (g_PluginState.displayFailureKick && (g_PluginState.showMenuOptions || hadForceOptions))
-                    {
-                        g_Player[i].ScheduleKick(0.5, true);
-                    }
+                bool hadForceOptions = g_Player[i].forceOptions;
+                delete g_Player[i].retryTimer;
+                g_Player[i].ClearRetryTimerRef();
+                g_Player[i].forceOptions = false;
+
+                /* Only kick on display-attempt exhaustion when Agree/Disagree options are required. */
+                if (g_PluginState.displayFailureKick && (g_PluginState.showMenuOptions || hadForceOptions))
+                {
+                    g_Player[i].ScheduleKick(0.5, true);
                 }
             }
         }
@@ -2069,12 +2072,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             /* Cancel any queued kicks that were triggered solely by display-attempt exhaustion */
             for (int i = 1; i <= MaxClients; i++)
             {
-                if (!IsClientConnected(i) || IsFakeClient(i))
-                {
-                    continue;
-                }
-
-                if (g_Player[i].kickPending && g_Player[i].kickFromFailure)
+                /* Check Pawn flags first so slots without a pending failure kick avoid C++ native calls. */
+                if (g_Player[i].kickPending && g_Player[i].kickFromFailure && IsClientConnected(i) && !IsFakeClient(i))
                 {
                     delete g_Player[i].kickTimer;
                     g_Player[i].kickPending = false;
@@ -2092,7 +2091,9 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
         {
             for (int i = 1; i <= MaxClients; i++)
             {
-                if (!IsClientInGame(i) || IsFakeClient(i) || g_Player[i].kickPending)
+                /* Short-circuit in Pawn when no mandatory panel is open or a kick is already queued,
+                 * avoiding IsClientInGame() / IsFakeClient() C++ native calls for idle slots. */
+                if (!g_Player[i].mandatoryActive || g_Player[i].kickPending || !IsClientInGame(i) || IsFakeClient(i))
                 {
                     continue;
                 }
@@ -2100,7 +2101,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 if (g_PluginState.showMenuOptions)
                 {
                     /* Upgrade active Close-only mandatory panels to Agree/Disagree panels */
-                    if (g_Player[i].mandatoryActive && !g_Player[i].panelHasOptions)
+                    if (!g_Player[i].panelHasOptions)
                     {
                         g_Player[i].mandatoryActive = false;
                         g_Player[i].panelHasOptions = false;
@@ -2131,10 +2132,11 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                         {
                             /* Clear any accumulated retry counter when not re-queuing the prompt. */
                             g_Player[i].ClearRetryTimerRef();
+                            g_Player[i].joinRulesEvaluated = false;
                         }
                     }
                 }
-                else if (g_Player[i].mandatoryActive && g_Player[i].panelHasOptions && !g_Player[i].forceOptions)
+                else if (g_Player[i].panelHasOptions && !g_Player[i].forceOptions)
                 {
                     /* Downgrade automatic Agree/Disagree panels to Close-only panels unless admin-forced */
                     g_Player[i].mandatoryActive = false;
@@ -2151,8 +2153,9 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     }
                     else
                     {
-                        /* Clear any accumulated retry counter when not re-queuing the prompt. */
+                        /* Clear any accumulated retry counter and reset joinRulesEvaluated when not re-queuing. */
                         g_Player[i].ClearRetryTimerRef();
+                        g_Player[i].joinRulesEvaluated = false;
                     }
                 }
             }
