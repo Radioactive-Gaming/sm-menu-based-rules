@@ -437,6 +437,57 @@ enum struct PluginState
         }
         this.disagreeFlags = flags;
     }
+
+    /**
+     * @brief Registers all plugin ConVars, caches their initial values, and hooks live updates.
+     *
+     * @param[in] callback  ConVarChanged callback invoked when any monitored ConVar updates.
+     * @return              None.
+     */
+    void InitConVars(ConVarChanged callback)
+    {
+        CreateConVar(
+            "sm_showrules_version",
+            PLUGIN_VERSION,
+            "Menu Rules Version",
+            FCVAR_SPONLY | FCVAR_REPLICATED | FCVAR_NOTIFY | FCVAR_DONTRECORD
+        ).SetString(PLUGIN_VERSION);
+
+        this.cvEnabled = CreateConVar("sm_showrules_enabled", "1", "Enable this plugin. (1 = Enabled, 0 = Disabled)", FCVAR_NONE, true, 0.0, true, 1.0);
+        this.cvMenuTime = CreateConVar("sm_showrules_menutime", "120", "Time in seconds to display rules menu to client before dissolving (and kicking them).", FCVAR_NONE, true, 1.0, true, 3600.0);
+        this.cvShowOnJoin = CreateConVar("sm_showrules_showonjoin", "1", "Display Rules menu to clients automatically upon joining the server. (1 = Yes, 0 = No)", FCVAR_NONE, true, 0.0, true, 1.0);
+        this.cvShowToAdmins = CreateConVar("sm_showrules_showtoadmins", "0", "On join, display menu to admins. (1 = Yes, 0 = No)", FCVAR_NONE, true, 0.0, true, 1.0);
+        this.cvDisplayAttempts = CreateConVar("sm_showrules_displayattempts", "20", "Number of times to attempt to display the rules menu. (3 second intervals)", FCVAR_NONE, true, 1.0, true, 200.0);
+        this.cvDisplayFailureKick = CreateConVar("sm_showrules_displayfailurekick", "1", "Kick the client if the rules cannot be displayed after defined display attempts. (1 = Yes, 0 = No)", FCVAR_NONE, true, 0.0, true, 1.0);
+        this.cvShowMenuOptions = CreateConVar("sm_showrules_showmenuoptions", "1", "Shows agree/disagree options instead of a single option to close the rules menu. (1 = Agree/Disagree, 0 = Close only)", FCVAR_NONE, true, 0.0, true, 1.0);
+        this.cvExpiration = CreateConVar("sm_showrules_expiration", "24", "Number of hours before the previous terms agreement expires. (0 = Never expires)", FCVAR_NONE, true, 0.0, true, 87600.0);
+        this.cvDisagreeFlag = CreateConVar("sm_showrules_disagreeflag", "", "Admin flag(s) required to see disagree chat announcements. (Empty = broadcast to all players)", FCVAR_NONE);
+
+        this.enabled = this.cvEnabled.BoolValue;
+        int initMenuTime = this.cvMenuTime.IntValue;
+        this.menuTime = (initMenuTime > 0) ? initMenuTime : 1;
+        this.showOnJoin = this.cvShowOnJoin.BoolValue;
+        this.showToAdmins = this.cvShowToAdmins.BoolValue;
+        int initAttempts = this.cvDisplayAttempts.IntValue;
+        this.displayAttempts = (initAttempts > 0) ? initAttempts : 1;
+        this.displayFailureKick = this.cvDisplayFailureKick.BoolValue;
+        this.showMenuOptions = this.cvShowMenuOptions.BoolValue;
+        this.SetExpirationHours(this.cvExpiration.IntValue);
+
+        char flagBuf[32];
+        this.cvDisagreeFlag.GetString(flagBuf, sizeof(flagBuf));
+        this.SetDisagreeFlags(flagBuf);
+
+        this.cvEnabled.AddChangeHook(callback);
+        this.cvMenuTime.AddChangeHook(callback);
+        this.cvShowOnJoin.AddChangeHook(callback);
+        this.cvShowToAdmins.AddChangeHook(callback);
+        this.cvDisplayAttempts.AddChangeHook(callback);
+        this.cvDisplayFailureKick.AddChangeHook(callback);
+        this.cvShowMenuOptions.AddChangeHook(callback);
+        this.cvExpiration.AddChangeHook(callback);
+        this.cvDisagreeFlag.AddChangeHook(callback);
+    }
 }
 
 /**
