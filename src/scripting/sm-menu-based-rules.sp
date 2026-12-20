@@ -2793,14 +2793,19 @@ enum struct RulesPanelRenderer
             {
                 player.expectedEndGen = sentGen;
                 player.panelHasOptions = hasOptions;
-                if (!hasOptions)
+
+                /* Encode hasOptions and voluntary into a 2-bit integer so post-send panel
+                 * mode flags dispatch via a single jump table:
+                 *   bit 1 (2..3): hasOptions is true -> mandatory panel with Agree/Disagree options
+                 *   bit 0 (1):    hasOptions is false and voluntary is true -> voluntary Close-only panel
+                 *   0:            hasOptions is false and voluntary is false -> mandatory Close-only panel */
+                int modeBits = (view_as<int>(hasOptions) << 1) | view_as<int>(voluntary);
+                switch (modeBits)
                 {
-                    player.forceOptions = false;
-                }
-                /* Dispatch active panel mode flags by voluntary vs. mandatory state
-                 * rather than branching with if/else. */
-                switch (view_as<int>(voluntary))
-                {
+                    case 2, 3:
+                    {
+                        player.mandatoryActive = true;
+                    }
                     case 1:
                     {
                         player.voluntaryActive = true;
@@ -2809,6 +2814,7 @@ enum struct RulesPanelRenderer
                     default:
                     {
                         player.mandatoryActive = true;
+                        player.forceOptions = false;
                     }
                 }
             }
