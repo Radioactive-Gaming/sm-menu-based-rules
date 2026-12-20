@@ -70,6 +70,7 @@ enum struct Player
     bool optionsActive;    /**< True if the active mandatory panel rendered Agree/Disagree options. */
     bool adminForced;      /**< True when the active/queued prompt was triggered manually via sm_showrules. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
+    bool hasSpawned;       /**< True once the client has spawned alive at least once this session. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
     int kickSerial;        /**< Monotonic generation counter invalidating cancelled kick timers. */
     Handle retryTimer;     /**< Active repeating timer handle awaiting an unobstructed menu slot. */
@@ -378,6 +379,7 @@ public void OnPluginStart()
     HookEventEx("finale_win",               Event_GameOver,   EventHookMode_PostNoCopy);
     HookEventEx("map_transition",           Event_GameOver,   EventHookMode_PostNoCopy);
     HookEventEx("server_changelevel",       Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("player_spawn",             Event_PlayerSpawn, EventHookMode_Post);
 
     /* Load translation files */
     LoadTranslations("common.phrases");
@@ -402,6 +404,11 @@ public void OnPluginStart()
         if (!IsClientInGame(i) || IsFakeClient(i) || IsClientSourceTV(i) || IsClientReplay(i))
         {
             continue;
+        }
+
+        if (IsPlayerAlive(i))
+        {
+            g_Player[i].hasSpawned = true;
         }
 
         if (AreClientCookiesCached(i))
@@ -583,7 +590,19 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     }
     else if (convar == g_cvDisplayAttempts)
     {
+        int previousAttempts = g_PluginState.displayAttempts;
         g_PluginState.displayAttempts = convar.IntValue;
+
+        /* Reset accumulated display retry counters if the maximum attempt threshold
+         * was lowered live so players already in the retry queue are not kicked
+         * immediately on the next attempt. */
+        if (g_PluginState.displayAttempts < previousAttempts)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                g_Player[i].displayCount = 0;
+            }
+        }
     }
     else if (convar == g_cvExpiration)
     {
@@ -726,6 +745,23 @@ public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
 public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
 {
     g_PluginState.intermissionCalled = true;
+}
+
+/**
+ * Event callback invoked when a player spawns into the world. Marks the client
+ * as having actively entered gameplay so timeout enforcement is no longer deferred.
+ *
+ * @param event         Handle to the player_spawn event.
+ * @param name          Event name string.
+ * @param dontBroadcast True if the event was not broadcast to clients.
+ */
+public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client))
+    {
+        g_Player[client].hasSpawned = true;
+    }
 }
 
 /* ============================================================================
@@ -1001,6 +1037,11 @@ bool IsClientReadyForMenu(int client)
         }
     }
 
+    if (IsPlayerAlive(client))
+    {
+        g_Player[client].hasSpawned = true;
+    }
+
     if (g_Player[client].readySinceTime <= 0.0)
     {
         g_Player[client].readySinceTime = GetEngineTime();
@@ -1012,6 +1053,7 @@ bool IsClientReadyForMenu(int client)
 /**
  * Determines whether a client has exited initial VGUI/MOTD screens long enough
  * that repeated panel.Send() failures should count toward display-failure kicks.
+ * Active-team players must have spawned at least once; Spectators use a 15s grace window.
  *
  * @param client    Client index.
  * @return          True if the client is alive or has been on a team for at least 15 seconds.
@@ -1023,7 +1065,16 @@ bool ShouldCountDisplayFailure(int client)
         return false;
     }
 
-    return IsPlayerAlive(client) || ((GetEngineTime() - g_Player[client].readySinceTime) >= 15.0);
+    if (g_Player[client].hasSpawned || IsPlayerAlive(client))
+    {
+        g_Player[client].hasSpawned = true;
+        return true;
+    }
+
+    /* For Spectators (team 1) who never spawn, allow a 15-second VGUI/MOTD settle
+     * window; active-team players (team > 1) are only penalized once alive in-game. */
+    return (GetClientTeam(client) == 1) &&
+           ((GetEngineTime() - g_Player[client].readySinceTime) >= 15.0);
 }
 
 /**
@@ -1233,7 +1284,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
     if (action == MenuAction_Select)
     {
-        bool hadOptions = g_Player[param1].optionsActive;
+        bool hadOptions     = g_Player[param1].optionsActive;
+        bool wasAdminForced = g_Player[param1].adminForced;
         g_Player[param1].mandatoryActive = false;
         g_Player[param1].optionsActive = false;
         g_Player[param1].adminForced = false;
@@ -1282,14 +1334,21 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
             }
 
-            g_Player[param1].ScheduleKick();
+            /* Do not kick players when the rules panel was triggered manually
+             * via sm_showrules rather than automatic join enforcement. */
+            if (!wasAdminForced)
+            {
+                g_Player[param1].ScheduleKick();
+            }
             return 0;
         }
 
         /* Re-display the mandatory panel without penalizing displayCount if an
-         * unexpected menu slot selection arrived (e.g., stale keypress race). */
+         * unexpected menu slot selection arrived (e.g., stale keypress race),
+         * preserving adminForced so sm_showrules prompts remain non-kicking. */
         if (!g_PluginState.intermissionCalled && hadOptions)
         {
+            g_Player[param1].adminForced = wasAdminForced;
             ShowRulesMenu(param1, false);
         }
     }
@@ -1314,6 +1373,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     hadOptions &&
                     !g_Player[param1].adminForced)
                 {
+                    /* If an active-team player auto-assigned while Alt-Tabbed or still
+                     * loading assets and has never spawned, re-queue instead of kicking. */
+                    if (GetClientTeam(param1) > 1 && !g_Player[param1].hasSpawned && !IsPlayerAlive(param1))
+                    {
+                        g_Player[param1].StartRetryTimer(false);
+                        return 0;
+                    }
+
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
                 }
@@ -1543,10 +1610,10 @@ void EvaluateClientJoinRules(int client)
         return;
     }
 
-    /* Do not overwrite an active, queued, or pending-kick admin-forced prompt if
-     * ClientPrefs cookies finish loading after the admin issued the command. */
-    if (g_Player[client].adminForced &&
-        (g_Player[client].mandatoryActive || g_Player[client].retryTimer != null || g_Player[client].kickPending))
+    /* Never overwrite an admin-forced sm_showrules session with an automatic join
+     * enforcement prompt if ClientPrefs cookies or admin checks finish loading late,
+     * regardless of whether showmenuoptions is 0 (Close-only) or 1 (Agree/Disagree). */
+    if (g_Player[client].adminForced)
     {
         return;
     }
