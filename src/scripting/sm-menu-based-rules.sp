@@ -882,19 +882,25 @@ enum struct PluginState
                 now = GetTime();
             }
 
-            if (players[i].mandatoryActive || players[i].retryTimer != null)
+            /* Dispatch live expiration update by active prompt state:
+             *   case 1: Mandatory prompt is open or retry timer is polling -> dismiss unforced prompt if newly valid.
+             *   default: No prompt active or queued -> reset evaluation flag and re-check join eligibility. */
+            switch (view_as<int>(players[i].mandatoryActive || players[i].retryTimer != null))
             {
-                if (!players[i].forceOptions &&
-                    agreedTimestamp > 0 &&
-                    (this.expiration <= 0 || (agreedTimestamp <= now && (now - agreedTimestamp) < this.expiration)))
+                case 1:
                 {
-                    players[i].DismissPrompt(false, true);
+                    if (!players[i].forceOptions &&
+                        agreedTimestamp > 0 &&
+                        (this.expiration <= 0 || (agreedTimestamp <= now && (now - agreedTimestamp) < this.expiration)))
+                    {
+                        players[i].DismissPrompt(false, true);
+                    }
                 }
-            }
-            else
-            {
-                players[i].joinRulesEvaluated = false;
-                controller.EvaluateJoinRules(i, players[i], this, now);
+                default:
+                {
+                    players[i].joinRulesEvaluated = false;
+                    controller.EvaluateJoinRules(i, players[i], this, now);
+                }
             }
         }
     }
