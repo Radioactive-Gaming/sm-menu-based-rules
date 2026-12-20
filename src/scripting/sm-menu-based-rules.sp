@@ -1038,30 +1038,34 @@ enum struct RulesPanelRenderer
     /**
      * @brief Builds and sends the translated rules panel to a client.
      *
-     * @param[in] client           Target client index.
-     * @param[in] voluntary        True if opened voluntarily via chat command (Close button only).
-     * @param[in] skipClientCheck  True when caller already verified IsClientInGame / !IsFakeClient / !IsClientInKickQueue.
-     * @return                     None.
+     * @param[in]     client           Target client index.
+     * @param[in,out] player           Target client Player state struct.
+     * @param[in]     state            Global PluginState configuration struct.
+     * @param[in]     cache            Cached translation phrase metadata.
+     * @param[in]     sanitizer        UTF-8 and panel text sanitizer helper.
+     * @param[in]     voluntary        True if opened voluntarily via chat command (Close button only).
+     * @param[in]     skipClientCheck  True when caller already verified IsClientInGame / !IsFakeClient / !IsClientInKickQueue.
+     * @return                         None.
      */
-    void SendToClient(int client, bool voluntary = false, bool skipClientCheck = false)
+    void SendToClient(int client, Player player, PluginState state, TranslationCache cache, TextSanitizer sanitizer, bool voluntary = false, bool skipClientCheck = false)
     {
         if (!skipClientCheck && (!IsClientInGame(client) || IsFakeClient(client) || IsClientInKickQueue(client)))
         {
             return;
         }
 
-        if (!voluntary && (g_PluginState.intermissionCalled || g_Player[client].kickPending))
+        if (!voluntary && (state.intermissionCalled || player.kickPending))
         {
-            g_Player[client].forceOptions = false;
+            player.forceOptions = false;
             return;
         }
 
         if (!voluntary && (GetClientTeam(client) == 0 || GetClientMenu(client) != MenuSource_None))
         {
-            if (!g_PluginState.intermissionCalled)
+            if (!state.intermissionCalled)
             {
-                bool kickOnFail = g_PluginState.displayFailureKick && (g_PluginState.showMenuOptions || g_Player[client].forceOptions);
-                g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, g_Player[client].retryTimer == null);
+                bool kickOnFail = state.displayFailureKick && (state.showMenuOptions || player.forceOptions);
+                player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, player.retryTimer == null);
             }
             return;
         }
@@ -1069,7 +1073,7 @@ enum struct RulesPanelRenderer
         Panel panel = new Panel();
         int initialRemaining = panel.TextRemaining;
         bool hasByteLimit = (initialRemaining >= 0);
-        bool hasOptions = (!voluntary && (g_PluginState.showMenuOptions || g_Player[client].forceOptions));
+        bool hasOptions = (!voluntary && (state.showMenuOptions || player.forceOptions));
         char textBuffer[MAX_RULE_LINE_LENGTH];
 
         if (hasOptions)
@@ -1081,15 +1085,15 @@ enum struct RulesPanelRenderer
             int qLen = FormatEx(questionBuffer, sizeof(questionBuffer), "%T", "Agree Question", client);
             if (qLen > 0)
             {
-                qLen = g_Sanitizer.TrimIncompleteUtf8(questionBuffer, 0, qLen);
-                qLen = g_Sanitizer.SanitizePanelText(questionBuffer, qLen);
+                qLen = sanitizer.TrimIncompleteUtf8(questionBuffer, 0, qLen);
+                qLen = sanitizer.SanitizePanelText(questionBuffer, qLen);
             }
 
             int yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
             if (yLen > 0)
             {
-                yLen = g_Sanitizer.TrimIncompleteUtf8(yesBuffer, 0, yLen);
-                yLen = g_Sanitizer.SanitizePanelText(yesBuffer, yLen);
+                yLen = sanitizer.TrimIncompleteUtf8(yesBuffer, 0, yLen);
+                yLen = sanitizer.SanitizePanelText(yesBuffer, yLen);
             }
             if (yLen == 0)
             {
@@ -1100,8 +1104,8 @@ enum struct RulesPanelRenderer
             int nLen = FormatEx(noBuffer, sizeof(noBuffer), "%T", "No Option", client);
             if (nLen > 0)
             {
-                nLen = g_Sanitizer.TrimIncompleteUtf8(noBuffer, 0, nLen);
-                nLen = g_Sanitizer.SanitizePanelText(noBuffer, nLen);
+                nLen = sanitizer.TrimIncompleteUtf8(noBuffer, 0, nLen);
+                nLen = sanitizer.SanitizePanelText(noBuffer, nLen);
             }
             if (nLen == 0)
             {
@@ -1111,7 +1115,7 @@ enum struct RulesPanelRenderer
 
             int footerBytes = qLen + yLen + nLen + 18;
             int minButtonsBytes = yLen + nLen + 18;
-            this.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, minButtonsBytes, textBuffer, sizeof(textBuffer));
+            this.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, minButtonsBytes, sanitizer, textBuffer, sizeof(textBuffer));
 
             int styleRemaining = hasByteLimit ? panel.TextRemaining : -1;
             int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
@@ -1127,14 +1131,14 @@ enum struct RulesPanelRenderer
                 if (qLen > maxQuestionBytes)
                 {
                     questionBuffer[maxQuestionBytes] = '\0';
-                    qLen = g_Sanitizer.TrimIncompleteUtf8(questionBuffer, 0, maxQuestionBytes);
+                    qLen = sanitizer.TrimIncompleteUtf8(questionBuffer, 0, maxQuestionBytes);
                 }
                 footerBytes = fixedOptionsBytes + qLen;
-                this.LogHeaderOverflow(client, footerBytes, styleRemaining);
+                this.LogHeaderOverflow(client, footerBytes, styleRemaining, sanitizer);
                 remainingBytes = styleRemaining - footerBytes;
             }
 
-            this.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, textBuffer, sizeof(textBuffer));
+            this.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, cache, sanitizer, textBuffer, sizeof(textBuffer));
 
             if (qLen > 0 && questionBuffer[0] != '\0')
             {
@@ -1150,8 +1154,8 @@ enum struct RulesPanelRenderer
             int cLen = FormatEx(closeBuffer, sizeof(closeBuffer), "%T", "Close Option", client);
             if (cLen > 0)
             {
-                cLen = g_Sanitizer.TrimIncompleteUtf8(closeBuffer, 0, cLen);
-                cLen = g_Sanitizer.SanitizePanelText(closeBuffer, cLen);
+                cLen = sanitizer.TrimIncompleteUtf8(closeBuffer, 0, cLen);
+                cLen = sanitizer.SanitizePanelText(closeBuffer, cLen);
             }
             if (cLen == 0)
             {
@@ -1160,23 +1164,23 @@ enum struct RulesPanelRenderer
             }
 
             int footerBytes = cLen + 10;
-            this.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, footerBytes, textBuffer, sizeof(textBuffer));
+            this.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, footerBytes, sanitizer, textBuffer, sizeof(textBuffer));
 
             int styleRemaining = hasByteLimit ? panel.TextRemaining : -1;
             int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
 
             if (hasByteLimit && remainingBytes < 0)
             {
-                this.LogHeaderOverflow(client, footerBytes, styleRemaining);
+                this.LogHeaderOverflow(client, footerBytes, styleRemaining, sanitizer);
             }
 
-            this.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, textBuffer, sizeof(textBuffer));
+            this.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, cache, sanitizer, textBuffer, sizeof(textBuffer));
 
             panel.CurrentKey = 4;
             panel.DrawItem(closeBuffer);
         }
 
-        this.DispatchPanel(panel, client, voluntary, hasOptions);
+        this.DispatchPanel(panel, client, player, state, voluntary, hasOptions);
     }
 
     /**
