@@ -4221,16 +4221,28 @@ enum struct RulesCommandHandler
         bool tnIsMl;
 
         int targetCount = ProcessTargetString(arg, client, targetList, sizeof(targetList), COMMAND_FILTER_CONNECTED | COMMAND_FILTER_NO_BOTS, targetName, sizeof(targetName), tnIsMl);
-        if (targetCount <= 0)
+        /* Encode target resolution failure (targetCount <= 0) and active intermission
+         * (state.intermissionCalled) into a 2-bit state for switch dispatch:
+         *   bit 1 (2..3): targetCount <= 0 -> report target resolution error via ReplyToTargetError().
+         *   bit 0 (1):    valid targets resolved but intermission is active -> reject command.
+         *   0:            valid targets resolved outside intermission -> proceed to ForceRulesOnTarget(). */
+        int targetStateBits = (view_as<int>(targetCount <= 0) << 1) |
+                              view_as<int>(state.intermissionCalled);
+        switch (targetStateBits)
         {
-            ReplyToTargetError(client, targetCount);
-            return Plugin_Handled;
-        }
-
-        if (state.intermissionCalled)
-        {
-            ReplyToCommand(client, "[SM] Cannot force rules menu during map intermission.");
-            return Plugin_Handled;
+            case 2, 3:
+            {
+                ReplyToTargetError(client, targetCount);
+                return Plugin_Handled;
+            }
+            case 1:
+            {
+                ReplyToCommand(client, "[SM] Cannot force rules menu during map intermission.");
+                return Plugin_Handled;
+            }
+            default:
+            {
+            }
         }
 
         int successCount = 0;
