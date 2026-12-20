@@ -2224,21 +2224,28 @@ enum struct RulesPanelRenderer
              *   0: Header/footer already exhausted budget (< 0 bytes) -> exit silently (LogHeaderOverflow already logged).
              *   1: Remaining budget is 0..2 bytes (too small for any line + newline) -> log truncation and exit.
              *   default: Unlimited style or >= 3 bytes available -> format and draw rule line. */
+            bool budgetExhausted = false;
             switch (hasByteLimit ? ((liveRemaining < 0) ? 0 : ((liveRemaining < 3) ? 1 : 2)) : 2)
             {
                 case 0:
                 {
+                    budgetExhausted = true;
                     break;
                 }
                 case 1:
                 {
                     this.LogPayloadTruncation(client, player, i, sanitizer);
+                    budgetExhausted = true;
                     break;
                 }
                 default:
                 {
                     /* Sufficient payload capacity remains for at least a 1-byte line plus newline. */
                 }
+            }
+            if (budgetExhausted)
+            {
+                break;
             }
 
             int lineLen = sanitizer.FormatSanitizedPhrase(textBuffer, textBufferLen, cache.ruleLines[i].phrase, client);
