@@ -66,6 +66,7 @@ enum struct Player
     float readySinceTime;  /**< Engine timestamp when the client first passed team/class readiness checks. */
     float actedSinceTime;  /**< Engine timestamp when the client first sent confirmed input this map. */
     float lastInputTime;   /**< Engine timestamp of the client's most recent confirmed input tick. */
+    float combatUntilTime; /**< Engine timestamp until which an alive player is considered in active combat. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
@@ -74,6 +75,7 @@ enum struct Player
     bool adminForced;      /**< True when the active/queued prompt was triggered manually via sm_showrules. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
     bool explicitDisagree; /**< True if the pending kick was triggered by explicit Disagree (slot 9). */
+    bool hudWarningSent;   /**< True once a chat notice has been sent to a client whose HUD suppressed panels. */
     bool hasSpawned;       /**< True once the client has spawned alive at least once this session. */
     bool hasActed;         /**< True once the client has sent any button/impulse input or menu response. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
@@ -372,6 +374,11 @@ public void OnPluginStart()
     AddCommandListener(Command_PlayerShowRules, "say");
     AddCommandListener(Command_PlayerShowRules, "say_team");
 
+    /* Hook server map-change and round-restart commands so intermission state is
+     * latched immediately before level teardown cancels active menus. */
+    AddCommandListener(CommandListener_MapTransition, "changelevel");
+    AddCommandListener(CommandListener_MapTransition, "mp_restartgame");
+
     /* Hook round/game state events via HookEventEx so non-TF2 games load cleanly */
     HookEventEx("teamplay_round_start",     Event_RoundStart, EventHookMode_PostNoCopy);
     HookEventEx("teamplay_restart_round",   Event_RoundStart, EventHookMode_PostNoCopy);
@@ -395,6 +402,7 @@ public void OnPluginStart()
     HookEventEx("nmrih_round_end",          Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("player_spawn",             Event_PlayerSpawn, EventHookMode_Post);
     HookEventEx("player_team",              Event_PlayerTeam,  EventHookMode_Post);
+    HookEventEx("player_hurt",              Event_PlayerHurt,  EventHookMode_Post);
 
     /* Hook universal Source engine intermission/end-game entity inputs so custom
      * maps and mods without standard round-end events also pause kicks cleanly. */
@@ -486,12 +494,14 @@ public void OnMapStart()
             g_Player[i].adminForced      = false;
             g_Player[i].kickPending      = false;
             g_Player[i].explicitDisagree = false;
+            g_Player[i].hudWarningSent   = false;
             g_Player[i].kickSerial++;
             g_Player[i].hasSpawned       = false;
             g_Player[i].hasActed         = false;
             g_Player[i].actedSinceTime   = 0.0;
             g_Player[i].lastInputTime    = 0.0;
             g_Player[i].readySinceTime   = 0.0;
+            g_Player[i].combatUntilTime  = 0.0;
             g_Player[i].lastButtons      = 0;
 
             if (IsClientInGame(i) && g_Player[i].adminChecked && g_Player[i].cookiesCached)
@@ -686,6 +696,17 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
         IsClientReadyForMenu(client))
     {
         float nowEngine = GetEngineTime();
+
+        /* Extend active combat window when an alive player fires or uses secondary attack
+         * so mid-map plugin reloads do not pop up radio panels during firefights. */
+        if (isAliveActiveTeam && (buttons & (IN_ATTACK | IN_ATTACK2)) != 0)
+        {
+            if ((nowEngine + 3.0) > g_Player[client].combatUntilTime)
+            {
+                g_Player[client].combatUntilTime = nowEngine + 3.0;
+            }
+        }
+
         if ((nowEngine - g_Player[client].readySinceTime) >= 1.0)
         {
             if (!g_Player[client].hasActed)
@@ -694,10 +715,8 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
                 g_Player[client].actedSinceTime = nowEngine;
             }
 
-            /**
-             * Continuously refresh lastInputTime so mid-map AFK transitions
-             * are distinguished from players actively playing during a prompt.
-             */
+            /* Continuously refresh lastInputTime so mid-map AFK transitions
+             * are distinguished from players actively playing during a prompt. */
             g_Player[client].lastInputTime = nowEngine;
         }
     }
@@ -902,6 +921,38 @@ public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
 }
 
 /**
+ * Event callback invoked when a player takes damage. Marks both the victim
+ * and attacker as in active combat for 4.0 seconds so automatic rules panels
+ * do not pop up mid-fight on plugin late-load or live ConVar toggles.
+ *
+ * @param event         Handle to the player_hurt event.
+ * @param name          Event name string.
+ * @param dontBroadcast True if the event was not broadcast to clients.
+ */
+public void Event_PlayerHurt(Event event, const char[] name, bool dontBroadcast)
+{
+    float combatExpiry = GetEngineTime() + 4.0;
+
+    int victim = GetClientOfUserId(event.GetInt("userid"));
+    if (victim > 0 && victim <= MaxClients && IsClientInGame(victim) && !IsFakeClient(victim))
+    {
+        if (combatExpiry > g_Player[victim].combatUntilTime)
+        {
+            g_Player[victim].combatUntilTime = combatExpiry;
+        }
+    }
+
+    int attacker = GetClientOfUserId(event.GetInt("attacker"));
+    if (attacker > 0 && attacker <= MaxClients && IsClientInGame(attacker) && !IsFakeClient(attacker))
+    {
+        if (combatExpiry > g_Player[attacker].combatUntilTime)
+        {
+            g_Player[attacker].combatUntilTime = combatExpiry;
+        }
+    }
+}
+
+/**
  * Entity output callback invoked when a map triggers game_end (EndGame) or
  * point_intermission (Activate). Marks intermission active so players viewing
  * the end-of-map scoreboard are not kicked on menu timeout.
@@ -915,6 +966,30 @@ public void EntityOutput_GameOver(const char[] output, int caller, int activator
 {
     g_PluginState.intermissionCalled = true;
     CancelPendingKicks();
+}
+
+/**
+ * Server command listener for changelevel and mp_restartgame. Latches
+ * intermission state immediately before level teardown or restart freezes
+ * so menu cancellations during transition never trigger player kicks.
+ *
+ * @param client    Client index executing the command (0 for server console).
+ * @param command   Command name ("changelevel" or "mp_restartgame").
+ * @param argc      Number of command arguments.
+ * @return          Plugin_Continue.
+ */
+public Action CommandListener_MapTransition(int client, const char[] command, int argc)
+{
+    /* Ignore unauthorized client console invocations of changelevel or mp_restartgame
+     * so non-admin players cannot spoof intermissionCalled to suppress kicks. */
+    if (client > 0 && !CheckCommandAccess(client, "sm_map", ADMFLAG_CHANGEMAP))
+    {
+        return Plugin_Continue;
+    }
+
+    g_PluginState.intermissionCalled = true;
+    CancelPendingKicks();
+    return Plugin_Continue;
 }
 
 /**
@@ -957,6 +1032,7 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
             g_Player[client].hasActed       = false;
             g_Player[client].actedSinceTime = 0.0;
             g_Player[client].lastInputTime  = 0.0;
+            g_Player[client].combatUntilTime = 0.0;
             g_Player[client].lastButtons    = GetClientButtons(client);
         }
     }
@@ -990,6 +1066,7 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
         g_Player[client].hasActed = false;
         g_Player[client].actedSinceTime = 0.0;
         g_Player[client].lastInputTime = 0.0;
+        g_Player[client].combatUntilTime = 0.0;
         g_Player[client].lastButtons = GetClientButtons(client);
         g_Player[client].readySinceTime = (newTeam >= 1) ? GetEngineTime() : 0.0;
 
@@ -1335,10 +1412,10 @@ bool IsClientControlsFrozen(int client)
 /**
  * Determines whether a client has exited initial VGUI/MOTD screens long enough
  * that repeated panel.Send() failures should count toward display-failure kicks.
- * Active-team players must have spawned at least once; Spectators use a 15s grace window.
+ * Only alive, actively playing clients qualify; Spectators and dead players are deferred.
  *
  * @param client    Client index.
- * @return          True if the client is alive or has been on a team for at least 15 seconds.
+ * @return          True if the client is alive and actively sending input, false otherwise.
  */
 bool ShouldCountDisplayFailure(int client)
 {
@@ -1384,15 +1461,10 @@ bool ShouldCountDisplayFailure(int client)
         return true;
     }
 
-    /* For Spectators (team 1) who never spawn, require both active client input
-     * (hasActed) and a 15-second VGUI/MOTD settle window measured from whichever
-     * occurred later (team readiness or first input) before penalizing display
-     * failures; active-team players (team > 1) are only penalized once alive in-game. */
-    float settleStart = (g_Player[client].actedSinceTime > g_Player[client].readySinceTime)
-                        ? g_Player[client].actedSinceTime
-                        : g_Player[client].readySinceTime;
-    return (GetClientTeam(client) == 1) &&
-           ((nowEngine - settleStart) >= 15.0);
+    /* Never penalize display failures for Spectators (team 1) or dead players,
+     * as camera-switching buttons (Mouse1/Mouse2/Space) and Spectator VGUI overlays
+     * can trigger false input timestamps while blocking radio menu panels. */
+    return false;
 }
 
 /**
@@ -1527,16 +1599,30 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
             if (g_Player[client].displayCount >= g_PluginState.displayAttempts)
             {
-                g_Player[client].ClearRetryTimerRef();
-
-                /* Do not kick if the queued menu was triggered manually by an admin
-                 * if Agree/Disagree enforcement is disabled (showmenuoptions 0), or
-                 * if the client gained dynamic admin bypass flags after join. */
-                bool isExemptAdmin = (!g_PluginState.showToAdmins &&
-                                      CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
-                if (g_PluginState.displayFailureKick && showOptions && !g_Player[client].adminForced && !isExemptAdmin)
+                if (!g_Player[client].hudWarningSent)
                 {
-                    g_Player[client].ScheduleKick();
+                    /* Warn the player once in chat and grant one full retry cycle to fix
+                     * cl_showtextmsg or use !rules before enforcing displayFailureKick. */
+                    g_Player[client].displayCount = 0;
+                    g_Player[client].hudWarningSent = true;
+
+                    if (IsClientInGame(client))
+                    {
+                        PrintToChat(client, "[SM] Unable to display the rules panel on your HUD. Ensure cl_showtextmsg is set to 1 or type !rules.");
+                    }
+
+                    g_Player[client].StartRetryTimer(false);
+                }
+                else
+                {
+                    g_Player[client].ClearRetryTimerRef();
+
+                    bool isExemptAdmin = (!g_PluginState.showToAdmins &&
+                                          CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
+                    if (g_PluginState.displayFailureKick && showOptions && !g_Player[client].adminForced && !isExemptAdmin)
+                    {
+                        g_Player[client].ScheduleKick();
+                    }
                 }
             }
             else
@@ -1714,6 +1800,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     else if (action == MenuAction_Cancel)
     {
         bool hadOptions = g_Player[param1].optionsActive;
+        bool wasAdminForced = g_Player[param1].adminForced;
         g_Player[param1].mandatoryActive = false;
         g_Player[param1].optionsActive = false;
 
@@ -1761,10 +1848,15 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                      * unready team/class VGUI screen, has not yet sent any control input
                      * after becoming ready (covering AFK Spectators and auto-assigned
                      * active-team players), has frozen controls (e.g., unhooked end-of-map
-                     * scoreboard intermission), went AFK prior to the menu being shown
-                     * (no input during the panel or within a 3.0s send-latency window), or if an
-                     * active-team player is currently dead. */
-                    bool recentlyActive = (g_Player[param1].lastInputTime >= (g_Player[param1].menuShownTime - 3.0));
+                     * scoreboard intermission), went AFK or opened an input-capturing overlay
+                     * (Steam Overlay, console, or chat) mid-prompt without sending fresh input
+                     * within the last 5.0 seconds, or if an active-team player is currently dead. */
+                    float nowEngine = GetEngineTime();
+                    /* Require fresh input within 5.0s of timeout rather than comparing against
+                     * menuShownTime, preventing kicks when a player moves as the menu opens
+                     * and then immediately Alt-Tabs, goes AFK, or opens Steam Overlay/chat. */
+                    bool recentlyActive = (g_Player[param1].lastInputTime > 0.0 &&
+                                           (nowEngine - g_Player[param1].lastInputTime) <= 5.0);
 
                     if (!IsClientReadyForMenu(param1) ||
                         IsClientControlsFrozen(param1) ||
@@ -1808,19 +1900,40 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Exit, MenuCancel_ExitBack:
             {
-                /* Pressing 0 (slot10) dismisses the panel but is not a display failure
-                 * or an explicit disagreement; reset displayCount since the panel displayed.
-                 * Do not refresh lastInputTime here so players who go AFK after closing
-                 * the panel are not kicked if a short-timeout re-queued panel expires. */
                 g_Player[param1].displayCount = 0;
-                /* Do not re-queue informational Close-only panels when dismissed via slot 10. */
+                g_Player[param1].adminForced = false;
+
+                /* Intentionally exiting a mandatory Agree/Disagree panel via slot 10
+                 * without agreeing is treated as explicit disagreement. */
                 if (!g_PluginState.intermissionCalled && hadOptions)
                 {
-                    g_Player[param1].StartRetryTimer(false);
-                }
-                else
-                {
-                    g_Player[param1].adminForced = false;
+                    /* Guard against accidental in-flight slot10 keypresses within 1.5s
+                     * of the panel rendering by re-showing the panel once. */
+                    if ((GetEngineTime() - g_Player[param1].menuShownTime) < 1.5)
+                    {
+                        g_Player[param1].adminForced = wasAdminForced;
+                        ShowRulesMenu(param1, false);
+                        return 0;
+                    }
+
+                    char rawClientName[MAX_NAME_LENGTH];
+                    char safeClientName[MAX_NAME_LENGTH];
+                    GetClientName(param1, rawClientName, sizeof(rawClientName));
+                    SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+
+                    for (int i = 1; i <= MaxClients; i++)
+                    {
+                        if (IsClientInGame(i) && !IsFakeClient(i))
+                        {
+                            PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
+                        }
+                    }
+
+                    /* Only kick on automatic join enforcement, never on admin-forced prompts. */
+                    if (!wasAdminForced)
+                    {
+                        g_Player[param1].ScheduleKick(0.5, true);
+                    }
                 }
             }
             case MenuCancel_NoDisplay:
@@ -1881,13 +1994,30 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                     if (g_Player[param1].displayCount >= g_PluginState.displayAttempts)
                     {
-                        g_Player[param1].ClearRetryTimerRef();
-
-                        /* Never kick for display failures on admin-forced sm_showrules prompts
-                         * or when Agree/Disagree enforcement is disabled. */
-                        if (g_PluginState.displayFailureKick && hadOptions && g_PluginState.showMenuOptions && !g_Player[param1].adminForced)
+                        if (!g_Player[param1].hudWarningSent)
                         {
-                            g_Player[param1].ScheduleKick();
+                            /* Warn the player once in chat and grant one full retry cycle to fix
+                             * cl_showtextmsg or use !rules before enforcing displayFailureKick. */
+                            g_Player[param1].displayCount = 0;
+                            g_Player[param1].hudWarningSent = true;
+
+                            if (IsClientInGame(param1))
+                            {
+                                PrintToChat(param1, "[SM] Unable to display the rules panel on your HUD. Ensure cl_showtextmsg is set to 1 or type !rules.");
+                            }
+
+                            g_Player[param1].StartRetryTimer(false);
+                        }
+                        else
+                        {
+                            g_Player[param1].ClearRetryTimerRef();
+
+                            /* Never kick for display failures on admin-forced sm_showrules prompts
+                             * or when Agree/Disagree enforcement is disabled. */
+                            if (g_PluginState.displayFailureKick && hadOptions && g_PluginState.showMenuOptions && !g_Player[param1].adminForced)
+                            {
+                                g_Player[param1].ScheduleKick();
+                            }
                         }
                     }
                     else
@@ -1973,6 +2103,16 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     /* Wait without incrementing displayCount while the player is still reading the MOTD,
      * selecting a team/class, or interacting with another plugin's menu. */
     if (!IsClientReadyForMenu(client) || GetClientMenu(client) != MenuSource_None)
+    {
+        return Plugin_Continue;
+    }
+
+    /* Defer automatic join/late-load prompts while an alive player is actively
+     * fighting so radio menu keys do not interrupt combat or cause accidental clicks. */
+    if (!g_Player[client].adminForced &&
+        GetClientTeam(client) > 1 &&
+        IsPlayerAlive(client) &&
+        g_Player[client].combatUntilTime > GetEngineTime())
     {
         return Plugin_Continue;
     }
