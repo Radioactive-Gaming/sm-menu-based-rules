@@ -959,35 +959,43 @@ enum struct PluginState
         this.showOnJoin = newShowOnJoin;
         LogMessage("[INFO] Rules on join %s.", this.showOnJoin ? "enabled" : "disabled");
 
-        if (!this.showOnJoin)
+        /* Dispatch live showonjoin toggle into discrete enabled/disabled state paths
+         * via switch rather than chaining boolean if/else if conditions. */
+        switch (view_as<int>(this.showOnJoin))
         {
-            for (int i = 1; i <= MaxClients; i++)
+            case 0:
             {
-                if (!IsClientConnected(i) || IsFakeClient(i))
+                for (int i = 1; i <= MaxClients; i++)
                 {
-                    continue;
-                }
+                    if (!IsClientConnected(i) || IsFakeClient(i))
+                    {
+                        continue;
+                    }
 
-                if (!players[i].forceOptions)
-                {
-                    players[i].DismissPrompt(false, false);
+                    if (!players[i].forceOptions)
+                    {
+                        players[i].DismissPrompt(false, false);
+                    }
                 }
             }
-        }
-        else if (this.enabled && !this.lateLoaded)
-        {
-            for (int i = 1; i <= MaxClients; i++)
+            default:
             {
-                if (!IsClientInGame(i) || IsFakeClient(i) || players[i].kickPending)
+                if (this.enabled && !this.lateLoaded)
                 {
-                    continue;
-                }
+                    for (int i = 1; i <= MaxClients; i++)
+                    {
+                        if (!IsClientInGame(i) || IsFakeClient(i) || players[i].kickPending)
+                        {
+                            continue;
+                        }
 
-                if (players[i].adminChecked && players[i].cookiesCached &&
-                    !players[i].mandatoryActive && players[i].retryTimer == null)
-                {
-                    players[i].joinRulesEvaluated = false;
-                    controller.EvaluateJoinRules(i, players[i], this);
+                        if (players[i].adminChecked && players[i].cookiesCached &&
+                            !players[i].mandatoryActive && players[i].retryTimer == null)
+                        {
+                            players[i].joinRulesEvaluated = false;
+                            controller.EvaluateJoinRules(i, players[i], this);
+                        }
+                    }
                 }
             }
         }
