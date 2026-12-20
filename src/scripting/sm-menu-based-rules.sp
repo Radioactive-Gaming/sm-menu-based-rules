@@ -903,6 +903,36 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
  * ============================================================================ */
 
 /**
+ * Checks whether a client is ready to receive a radio menu panel without being
+ * blocked by initial team/MOTD or TF2 class-selection VGUI screens.
+ * Spectators (team 1) do not select a class and are considered ready once joined.
+ *
+ * @param client    Client index.
+ * @return          True if the client is in-game on a team and has chosen a class
+ *                  (or joined Spectator), false if still in MOTD/team/class UI.
+ */
+bool IsClientReadyForMenu(int client)
+{
+    if (!IsClientInGame(client))
+    {
+        return false;
+    }
+
+    int team = GetClientTeam(client);
+    if (team <= 0)
+    {
+        return false;
+    }
+
+    if (team > 1 && HasEntProp(client, Prop_Send, "m_iDesiredPlayerClass"))
+    {
+        return GetEntProp(client, Prop_Send, "m_iDesiredPlayerClass") != 0;
+    }
+
+    return true;
+}
+
+/**
  * Builds and sends the translated rules panel to a client.
  *
  * @param client     Target client index.
@@ -1000,8 +1030,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
             }
 
             /* Do not penalize displayCount or kick if the client is no longer in-game
-             * or has not yet selected a team (team 0, e.g., still viewing MOTD/loading). */
-            if (!IsClientInGame(client) || GetClientTeam(client) == 0)
+             * or has not yet finished team/class selection (e.g., viewing MOTD/class UI). */
+            if (!IsClientReadyForMenu(client))
             {
                 g_Player[client].StartRetryTimer(false);
                 return;
@@ -1208,9 +1238,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_NoDisplay:
             {
                 /* Re-queue without incrementing displayCount if the client has not
-                 * selected a team yet (team 0), matching Timer_CheckForMenu behavior. */
+                 * finished team/class selection yet, matching Timer_CheckForMenu behavior. */
                 if (!g_PluginState.intermissionCalled && IsServerProcessing() &&
-                    (!IsClientInGame(param1) || GetClientTeam(param1) == 0))
+                    !IsClientReadyForMenu(param1))
                 {
                     g_Player[param1].StartRetryTimer(false);
                     return 0;
@@ -1296,8 +1326,8 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     }
 
     /* Wait without incrementing displayCount while the player is still reading the MOTD,
-     * selecting a team (team 0), or interacting with another plugin's menu. */
-    if (GetClientTeam(client) == 0 || GetClientMenu(client) != MenuSource_None)
+     * selecting a team/class, or interacting with another plugin's menu. */
+    if (!IsClientReadyForMenu(client) || GetClientMenu(client) != MenuSource_None)
     {
         return Plugin_Continue;
     }
