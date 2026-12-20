@@ -2745,32 +2745,41 @@ enum struct RulesCommandHandler
             case 4:
             {
                 player.RecordAgreement(state.cookie);
-                if (hadOptions)
+                switch (view_as<int>(hadOptions))
                 {
-                    notifier.SendAgreeConfirmation(client, cache, sanitizer);
+                    case 1:
+                    {
+                        notifier.SendAgreeConfirmation(client, cache, sanitizer);
+                    }
                 }
                 return;
             }
             case 5:
             {
-                if (hadOptions)
+                switch (view_as<int>(hadOptions))
                 {
-                    player.StopRetryAndClearForce();
-                    notifier.Broadcast(client, player, state, cache, sanitizer);
-                    player.ScheduleKick();
-                    return;
+                    case 1:
+                    {
+                        player.StopRetryAndClearForce();
+                        notifier.Broadcast(client, player, state, cache, sanitizer);
+                        player.ScheduleKick();
+                        return;
+                    }
                 }
             }
         }
 
-        if (!state.intermissionCalled)
+        switch (view_as<int>(state.intermissionCalled))
         {
-            bool kickOnFail = (hadOptions && state.displayFailureKick);
-            player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, true, 0.1);
-        }
-        else
-        {
-            player.StopRetryAndClearForce();
+            case 0:
+            {
+                bool kickOnFail = (hadOptions && state.displayFailureKick);
+                player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, true, 0.1);
+            }
+            default:
+            {
+                player.StopRetryAndClearForce();
+            }
         }
     }
 
