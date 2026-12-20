@@ -1310,6 +1310,19 @@ bool ShouldCountDisplayFailure(int client)
         return false;
     }
 
+    /**
+     * Do not count display failures if the client currently has zero buttons held
+     * and has not sent fresh input within the last 3.0 seconds (one retry interval).
+     * When a player opens chat (messagemode/messagemode2), the Steam Overlay, or an
+     * external VGUI window (e.g., plugin MOTD), client movement inputs cease while
+     * VGUI suppresses radio panels; requiring active input within the current retry
+     * window prevents kicking players who are typing in chat or reading a VGUI page.
+     */
+    if (GetClientButtons(client) == 0 && (nowEngine - g_Player[client].lastInputTime) > 3.0)
+    {
+        return false;
+    }
+
     /* Active-team players (team > 1) must currently be alive and have sent at least
      * one recent post-ready control/menu input before display failures count
      * toward kicks, preventing dead players in single-life rounds from being kicked. */
