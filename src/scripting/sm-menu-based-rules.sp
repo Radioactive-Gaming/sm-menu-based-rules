@@ -464,6 +464,43 @@ enum struct TranslationCache
  * ============================================================================ */
 
 /**
+ * @brief Stateless UTF-8 boundary and control-character sanitization helpers.
+ */
+enum struct TextSanitizer
+{
+    /**
+     * @brief Strips ASCII control characters from translated panel strings in place.
+     *
+     * Replaces embedded newlines, carriage returns, tabs, and chat color control
+     * bytes (`0x01`-`0x1F`, `0x7F`) with spaces so malformed or multi-line
+     * translation entries cannot disrupt Radio menu line counts or item keys.
+     *
+     * @param[in,out] buffer    Null-terminated UTF-8 string buffer to sanitize.
+     * @param[in]     len       Current byte length of buffer.
+     * @return                  Resulting byte length after sanitization.
+     */
+    int SanitizePanelText(char[] buffer, int len)
+    {
+        if (len <= 0)
+        {
+            return 0;
+        }
+
+        /* Callers supply exact byte length from FormatEx/TrimIncompleteUtf8; iterate directly to len. */
+        for (int i = 0; i < len; i++)
+        {
+            int b = buffer[i] & 0xFF;
+            if ((b > 0x00 && b < 0x20) || b == 0x7F)
+            {
+                buffer[i] = ' ';
+            }
+        }
+
+        return len;
+    }
+}
+
+/**
  * @brief Per-client rules state and retry timer tracking indexed by client slot (1..MAXPLAYERS).
  * @var g_Player Global per-slot Player state array.
  */
@@ -480,6 +517,12 @@ PluginState g_PluginState;
  * @var g_TranslationCache Global TranslationCache singleton struct.
  */
 TranslationCache g_TranslationCache;
+
+/**
+ * @brief Global stateless UTF-8 and control-character sanitization helper instance.
+ * @var g_Sanitizer Global TextSanitizer singleton struct.
+ */
+TextSanitizer g_Sanitizer;
 
 /* ============================================================================
  * Plugin Metadata
@@ -2190,37 +2233,6 @@ int TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
     return endIdx;
 }
 
-/**
- * @brief Strips ASCII control characters from translated panel strings in place.
- *
- * Replaces embedded newlines, carriage returns, tabs, and chat color control
- * bytes (`0x01`-`0x1F`, `0x7F`) with spaces so malformed or multi-line
- * translation entries cannot disrupt Radio menu line counts or item keys.
- *
- * @param[in,out] buffer    Null-terminated UTF-8 string buffer to sanitize.
- * @param[in]     len       Current byte length of buffer.
- * @return                  Resulting byte length after sanitization.
- */
-int SanitizePanelText(char[] buffer, int len)
-{
-    if (len <= 0)
-    {
-        return 0;
-    }
-
-    /* Callers supply exact byte length from FormatEx/TrimIncompleteUtf8; iterate directly to len. */
-    for (int i = 0; i < len; i++)
-    {
-        int b = buffer[i] & 0xFF;
-        if ((b > 0x00 && b < 0x20) || b == 0x7F)
-        {
-            buffer[i] = ' ';
-        }
-    }
-
-    return len;
-}
-
 /* ============================================================================
  * Menu Display & Timers
  * ============================================================================ */
@@ -2287,14 +2299,14 @@ void ShowRulesMenu(int client, bool voluntary = false)
         if (qLen > 0)
         {
             qLen = TrimIncompleteUtf8(questionBuffer, 0, qLen);
-            qLen = SanitizePanelText(questionBuffer, qLen);
+            qLen = g_Sanitizer.SanitizePanelText(questionBuffer, qLen);
         }
 
         int yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
         if (yLen > 0)
         {
             yLen = TrimIncompleteUtf8(yesBuffer, 0, yLen);
-            yLen = SanitizePanelText(yesBuffer, yLen);
+            yLen = g_Sanitizer.SanitizePanelText(yesBuffer, yLen);
         }
         /* Guarantee non-empty selectable item labels so misconfigured translation
          * phrases cannot render broken or unselectable menu slots. */
@@ -2308,7 +2320,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         if (nLen > 0)
         {
             nLen = TrimIncompleteUtf8(noBuffer, 0, nLen);
-            nLen = SanitizePanelText(noBuffer, nLen);
+            nLen = g_Sanitizer.SanitizePanelText(noBuffer, nLen);
         }
         if (nLen == 0)
         {
@@ -2365,7 +2377,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         if (cLen > 0)
         {
             cLen = TrimIncompleteUtf8(closeBuffer, 0, cLen);
-            cLen = SanitizePanelText(closeBuffer, cLen);
+            cLen = g_Sanitizer.SanitizePanelText(closeBuffer, cLen);
         }
         if (cLen == 0)
         {
@@ -2478,7 +2490,7 @@ void SetBoundedPanelTitle(Panel panel, int client, bool hasByteLimit, int initia
     if (titleLen > 0)
     {
         titleLen = TrimIncompleteUtf8(textBuffer, 0, titleLen);
-        titleLen = SanitizePanelText(textBuffer, titleLen);
+        titleLen = g_Sanitizer.SanitizePanelText(textBuffer, titleLen);
     }
 
     if (hasByteLimit)
@@ -2572,7 +2584,7 @@ void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footer
         if (lineLen > 0)
         {
             lineLen = TrimIncompleteUtf8(textBuffer, 0, lineLen);
-            lineLen = SanitizePanelText(textBuffer, lineLen);
+            lineLen = g_Sanitizer.SanitizePanelText(textBuffer, lineLen);
         }
 
         if (lineLen > 0 && textBuffer[0] != '\0')
@@ -2643,7 +2655,7 @@ void BroadcastDisagreeMessage(int targetClient)
                     if (msgLen > 0)
                     {
                         msgLen = TrimIncompleteUtf8(g_TranslationCache.langCache[langId].msg, 0, msgLen);
-                        SanitizePanelText(g_TranslationCache.langCache[langId].msg, msgLen);
+                        g_Sanitizer.SanitizePanelText(g_TranslationCache.langCache[langId].msg, msgLen);
                     }
                     g_TranslationCache.langCache[langId].gen = broadcastGen;
                 }
@@ -2673,7 +2685,7 @@ void SendDisagreeFallbackChat(int recipient, const char[] safeClientName)
     if (msgLen > 0)
     {
         msgLen = TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
-        SanitizePanelText(fallbackChatMsg, msgLen);
+        g_Sanitizer.SanitizePanelText(fallbackChatMsg, msgLen);
     }
     PrintToChat(recipient, "%s", fallbackChatMsg);
 }
@@ -3146,7 +3158,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
         if (reasonLen > 0)
         {
             reasonLen = TrimIncompleteUtf8(kickReason, 0, reasonLen);
-            SanitizePanelText(kickReason, reasonLen);
+            g_Sanitizer.SanitizePanelText(kickReason, reasonLen);
         }
         KickClient(client, "%s", kickReason);
         if (g_TranslationCache.logKickPhraseExists)
