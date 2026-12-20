@@ -2696,9 +2696,26 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             {
                 if (!hadOptions)
                 {
+                    /* Informational panels (sm_showrules_showmenuoptions 0) have no Agree/Disagree
+                     * requirement; dismissing the panel via key 0 (Exit) acknowledges the rules
+                     * identically to pressing slot 4 (Close) or letting the panel time out. */
                     g_Player[param1].forceOptions = false;
                     delete g_Player[param1].retryTimer;
                     g_Player[param1].ClearRetryTimerRef();
+
+                    if (!g_PluginState.intermissionCalled)
+                    {
+                        int now = GetTime();
+                        if (now > 0)
+                        {
+                            g_Player[param1].agreedTimestamp = now;
+
+                            if (g_PluginState.cookie != null && g_Player[param1].cookiesCached)
+                            {
+                                g_PluginState.cookie.SetInt(param1, now);
+                            }
+                        }
+                    }
                 }
                 else if (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending)
                 {
@@ -2718,9 +2735,20 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             {
                 if (!hadOptions)
                 {
-                    g_Player[param1].forceOptions = false;
-                    delete g_Player[param1].retryTimer;
-                    g_Player[param1].ClearRetryTimerRef();
+                    /* Informational panels (sm_showrules_showmenuoptions 0) interrupted by a
+                     * competing menu should retry once the menu slot clears instead of being
+                     * silently dropped, while never kicking on display-attempt exhaustion. */
+                    if (g_PluginState.showOnJoin && !g_PluginState.intermissionCalled && !g_Player[param1].kickPending)
+                    {
+                        float retryDelay = (IsClientInGame(param1) && GetClientTeam(param1) != 0) ? 0.5 : 3.0;
+                        g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, false, true, retryDelay);
+                    }
+                    else
+                    {
+                        g_Player[param1].forceOptions = false;
+                        delete g_Player[param1].retryTimer;
+                        g_Player[param1].ClearRetryTimerRef();
+                    }
                 }
                 else if (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending)
                 {
@@ -2752,9 +2780,18 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             {
                 if (!hadOptions)
                 {
-                    g_Player[param1].forceOptions = false;
-                    delete g_Player[param1].retryTimer;
-                    g_Player[param1].ClearRetryTimerRef();
+                    /* Re-queue informational panels if the client engine could not display the
+                     * panel yet, without scheduling a kick if display attempts are exhausted. */
+                    if (g_PluginState.showOnJoin && !g_PluginState.intermissionCalled && !g_Player[param1].kickPending)
+                    {
+                        g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, false);
+                    }
+                    else
+                    {
+                        g_Player[param1].forceOptions = false;
+                        delete g_Player[param1].retryTimer;
+                        g_Player[param1].ClearRetryTimerRef();
+                    }
                 }
                 else if (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending)
                 {
