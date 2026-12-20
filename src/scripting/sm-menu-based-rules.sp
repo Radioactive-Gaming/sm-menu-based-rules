@@ -146,6 +146,7 @@ enum struct Player
             this.deferredGraceTick = false;
         }
 
+        /* Lazily populate the cached UserID if StartRetryTimer() was invoked before OnClientConnected(). */
         if (this.userId <= 0 && this.index > 0 && IsClientConnected(this.index))
         {
             this.userId = GetClientUserId(this.index);
@@ -201,6 +202,7 @@ enum struct Player
             return;
         }
 
+        /* Lazily populate the cached UserID so the delayed kick timer never targets an invalid slot. */
         if (this.userId <= 0 && this.index > 0 && IsClientConnected(this.index))
         {
             this.userId = GetClientUserId(this.index);
@@ -573,6 +575,7 @@ enum struct TextSanitizer
         for (int i = 0; i < len; i++)
         {
             int b = buffer[i] & 0xFF;
+            /* Replace ASCII C0 control bytes (0x01..0x1F) and DEL (0x7F) with a plain space. */
             if ((b > 0x00 && b < 0x20) || b == 0x7F)
             {
                 buffer[i] = ' ';
@@ -1905,6 +1908,8 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
     }
 
     char prefix = text[firstIdx];
+    /* Fold ASCII uppercase letters to lowercase via bitwise OR 0x20 to match "ules"
+     * without allocating temporary strings or invoking StrEqual(). */
     if (((text[firstIdx + 2] | 0x20) == 'u') &&
         ((text[firstIdx + 3] | 0x20) == 'l') &&
         ((text[firstIdx + 4] | 0x20) == 'e') &&
@@ -2039,6 +2044,9 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
             continue;
         }
 
+        /* Strip ASCII C0 controls (0x01..0x1F), '%' (0x25 format specifier), '\' (0x5C escape),
+         * DEL (0x7F), orphaned UTF-8 continuation bytes (0x80..0xBF), overlong 2-byte leads
+         * (0xC0..0xC1), and out-of-range UTF-8 lead bytes (0xF5..0xFF). */
         if ((b0 > 0x00 && b0 < 0x20) ||
             b0 == 0x25 ||
             b0 == 0x5C ||
@@ -2056,8 +2064,10 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
             continue;
         }
 
+        /* Handle 2-byte UTF-8 sequences (lead byte 0xC2..0xDF -> 110xxxxx). */
         if (b0 >= 0xC2 && b0 <= 0xDF)
         {
+            /* Verify the trailing byte is a valid UTF-8 continuation byte (10xxxxxx / 0x80..0xBF). */
             if (src[i + 1] != '\0' && (src[i + 1] & 0xC0) == 0x80)
             {
                 /* Neutralize UTF-8 C1 control characters (U+0080-U+009F = 0xC2 0x80..0x9F,
@@ -2093,6 +2103,7 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                 i += 1;
                 continue;
             }
+            /* Replace a truncated or malformed 2-byte sequence with a single coalesced space. */
             if (seenNonSpace && dest[writeIdx - 1] != ' ')
             {
                 dest[writeIdx++] = ' ';
@@ -2100,8 +2111,10 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
             continue;
         }
 
+        /* Handle 3-byte UTF-8 sequences (lead byte 0xE0..0xEF -> 1110xxxx). */
         if (b0 >= 0xE0 && b0 <= 0xEF)
         {
+            /* Verify both following bytes are valid UTF-8 continuation bytes (10xxxxxx). */
             if (src[i + 1] != '\0' && src[i + 2] != '\0' && (src[i + 1] & 0xC0) == 0x80 && (src[i + 2] & 0xC0) == 0x80)
             {
                 int b1 = src[i + 1] & 0xFF;
@@ -2179,6 +2192,7 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                 i += 2;
                 continue;
             }
+            /* Replace a truncated or malformed 3-byte sequence with a single coalesced space. */
             if (seenNonSpace && dest[writeIdx - 1] != ' ')
             {
                 dest[writeIdx++] = ' ';
@@ -2186,8 +2200,10 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
             continue;
         }
 
+        /* Handle 4-byte UTF-8 sequences (lead byte 0xF0..0xF4 -> 11110xxx, up to U+10FFFF). */
         if (b0 >= 0xF0 && b0 <= 0xF4)
         {
+            /* Verify all three following bytes are valid UTF-8 continuation bytes (10xxxxxx). */
             if (src[i + 1] != '\0' &&
                 src[i + 2] != '\0' &&
                 src[i + 3] != '\0' &&
@@ -2229,6 +2245,7 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                 i += 3;
                 continue;
             }
+            /* Replace a truncated or malformed 4-byte sequence with a single coalesced space. */
             if (seenNonSpace && dest[writeIdx - 1] != ' ')
             {
                 dest[writeIdx++] = ' ';
