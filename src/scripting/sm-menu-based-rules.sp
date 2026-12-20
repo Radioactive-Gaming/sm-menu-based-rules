@@ -2538,17 +2538,28 @@ enum struct RulesController
 
             /* Reuse caller-supplied timestamp when iterating over multiple clients. */
             int now = (currentTime > 0) ? currentTime : GetTime();
-            if (agreedTimestamp > now)
+            /* Dispatch stored agreement timestamp validity:
+             *   0: Future/clock-skewed timestamp -> clear in memory and cookie storage.
+             *   1: Valid unexpired agreement -> exempt player from join prompt.
+             *   default: Expired agreement -> proceed to admin bypass / prompt queuing. */
+            switch ((agreedTimestamp > now) ? 0 : (((now - agreedTimestamp) < state.expiration) ? 1 : 2))
             {
-                player.agreedTimestamp = 0;
-                if (state.cookie != null && player.cookiesCached)
+                case 0:
                 {
-                    state.cookie.SetInt(client, 0);
+                    player.agreedTimestamp = 0;
+                    if (state.cookie != null && player.cookiesCached)
+                    {
+                        state.cookie.SetInt(client, 0);
+                    }
                 }
-            }
-            else if ((now - agreedTimestamp) < state.expiration)
-            {
-                return;
+                case 1:
+                {
+                    return;
+                }
+                default:
+                {
+                    /* Agreement has expired; continue evaluating join rules below. */
+                }
             }
         }
 
