@@ -61,6 +61,7 @@ enum struct Player
     int index;             /**< Client slot index (1 to MaxClients). */
     int userId;            /**< Cached client UserID for fast timer creation without native calls. */
     int agreedTimestamp;   /**< Unix timestamp of the client's last valid rules agreement (0 if none). */
+    int menuShownTime;     /**< Unix timestamp when the active mandatory rules panel was sent. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
@@ -872,6 +873,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         if (sent)
         {
             g_Player[client].mandatoryActive = true;
+            g_Player[client].menuShownTime = GetTime();
         }
         else if (!g_PluginState.intermissionCalled)
         {
@@ -953,6 +955,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         }
         else if (param2 == 5)
         {
+            /* Guard against accidental in-flight slot5 weapon-switch keypresses
+             * occurring within 1 second of the mandatory panel appearing. */
+            if ((GetTime() - g_Player[param1].menuShownTime) < 1)
+            {
+                ShowRulesMenu(param1, false);
+                return 0;
+            }
+
             char rawClientName[MAX_NAME_LENGTH];
             char safeClientName[MAX_NAME_LENGTH];
             GetClientName(param1, rawClientName, sizeof(rawClientName));
@@ -1079,29 +1089,16 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    if (GetClientTeam(client) != 0 && GetClientMenu(client) == MenuSource_None)
+    /* Wait without incrementing displayCount while the player is still reading the MOTD,
+     * selecting a team (team 0), or interacting with another plugin's menu. */
+    if (GetClientTeam(client) == 0 || GetClientMenu(client) != MenuSource_None)
     {
-        g_Player[client].retryTimer = null;
-        ShowRulesMenu(client, false);
-        return Plugin_Stop;
+        return Plugin_Continue;
     }
 
-    g_Player[client].displayCount++;
-
-    if (g_Player[client].displayCount >= g_PluginState.displayAttempts)
-    {
-        g_Player[client].ClearRetryTimerRef();
-
-        /* Do not kick if the queued menu was triggered manually by an admin. */
-        if (g_PluginState.displayFailureKick && !g_Player[client].adminForced)
-        {
-            g_Player[client].ScheduleKick();
-        }
-
-        return Plugin_Stop;
-    }
-
-    return Plugin_Continue;
+    g_Player[client].retryTimer = null;
+    ShowRulesMenu(client, false);
+    return Plugin_Stop;
 }
 
 /**
