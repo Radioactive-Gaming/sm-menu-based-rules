@@ -1737,10 +1737,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                      * after becoming ready (covering AFK Spectators and auto-assigned
                      * active-team players), has frozen controls (e.g., unhooked end-of-map
                      * scoreboard intermission), went AFK prior to the menu being shown
-                     * (no input during the panel or within 15s beforehand), or if an
+                     * (no input during the panel or within a 3.0s send-latency window), or if an
                      * active-team player is currently dead. */
-                    bool recentlyActive = (g_Player[param1].lastInputTime >= g_Player[param1].menuShownTime) ||
-                                          ((GetEngineTime() - g_Player[param1].lastInputTime) <= 15.0);
+                    bool recentlyActive = (g_Player[param1].lastInputTime >= (g_Player[param1].menuShownTime - 3.0));
 
                     if (!IsClientReadyForMenu(param1) ||
                         IsClientControlsFrozen(param1) ||
