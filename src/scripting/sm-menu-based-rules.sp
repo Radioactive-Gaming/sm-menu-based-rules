@@ -939,6 +939,9 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 if (g_Player[i].adminChecked && g_Player[i].cookiesCached &&
                     !g_Player[i].mandatoryActive && g_Player[i].retryTimer == null)
                 {
+                    /* Reset joinRulesEvaluated so players previously marked evaluated
+                     * (e.g., via admin prompt while showonjoin was 0) are re-checked. */
+                    g_Player[i].joinRulesEvaluated = false;
                     EvaluateClientJoinRules(i);
                 }
             }
