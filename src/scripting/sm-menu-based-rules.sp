@@ -65,6 +65,7 @@ enum struct Player
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
+    bool optionsActive;    /**< True if the active mandatory panel rendered Agree/Disagree options. */
     bool adminForced;      /**< True when the active/queued prompt was triggered manually via sm_showrules. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
@@ -461,7 +462,10 @@ public void OnClientCookiesCached(int client)
     g_Player[client].cookiesCached = true;
 
     int cookieTimestamp = g_PluginState.cookie.GetInt(client);
-    g_Player[client].agreedTimestamp = (cookieTimestamp > 0 && cookieTimestamp <= GetTime()) ? cookieTimestamp : 0;
+    if (cookieTimestamp > g_Player[client].agreedTimestamp && cookieTimestamp <= GetTime())
+    {
+        g_Player[client].agreedTimestamp = cookieTimestamp;
+    }
 
     if (g_Player[client].adminChecked)
     {
@@ -517,7 +521,9 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 delete g_Player[i].retryTimer;
                 g_Player[i].displayCount = 0;
                 g_Player[i].mandatoryActive = false;
+                g_Player[i].optionsActive = false;
                 g_Player[i].adminForced = false;
+                g_Player[i].kickPending = false;
             }
         }
     }
@@ -525,16 +531,60 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     {
         g_PluginState.showOnJoin = convar.BoolValue;
         LogMessage("[INFO] Rules on join %s.", g_PluginState.showOnJoin ? "enabled" : "disabled");
+
+        /* Clear pending non-admin join prompts immediately if showOnJoin is disabled live
+         * so players in the retry queue are not unexpectedly kicked after the ConVar change. */
+        if (!g_PluginState.showOnJoin)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!g_Player[i].adminForced)
+                {
+                    delete g_Player[i].retryTimer;
+                    g_Player[i].displayCount = 0;
+                    g_Player[i].mandatoryActive = false;
+                    g_Player[i].optionsActive = false;
+                    g_Player[i].kickPending = false;
+                }
+            }
+        }
     }
     else if (convar == g_cvShowToAdmins)
     {
         g_PluginState.showToAdmins = convar.BoolValue;
         LogMessage("[INFO] Rules to admins %s.", g_PluginState.showToAdmins ? "enabled" : "disabled");
+
+        /* Cancel pending non-forced prompts for exempt admins if showToAdmins is disabled live. */
+        if (!g_PluginState.showToAdmins)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (IsClientInGame(i) &&
+                    !g_Player[i].adminForced &&
+                    CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+                {
+                    delete g_Player[i].retryTimer;
+                    g_Player[i].displayCount = 0;
+                    g_Player[i].mandatoryActive = false;
+                    g_Player[i].optionsActive = false;
+                    g_Player[i].kickPending = false;
+                }
+            }
+        }
     }
     else if (convar == g_cvDisplayFailureKick)
     {
         g_PluginState.displayFailureKick = convar.BoolValue;
         LogMessage("[INFO] Display failure kick %s.", g_PluginState.displayFailureKick ? "enabled" : "disabled");
+
+        /* Reset accumulated display retry counters if failure kicking is disabled live. */
+        if (!g_PluginState.displayFailureKick)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                g_Player[i].displayCount = 0;
+            }
+        }
     }
     else if (convar == g_cvShowMenuOptions)
     {
@@ -641,6 +691,11 @@ public Action Command_AdminShowRules(int client, int args)
         /* Mark this display as admin-forced so menu timeouts or display retries
          * do not trigger automatic join-enforcement kicks. */
         g_Player[target].adminForced = true;
+
+        /* Cancel any pending join-enforcement kick flag if an admin manually
+         * overrides the prompt with sm_showrules. */
+        g_Player[target].kickPending = false;
+        g_Player[target].displayCount = 0;
 
         if (GetClientMenu(target) == MenuSource_None)
         {
@@ -839,7 +894,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
         }
     }
 
-    if (g_PluginState.showMenuOptions && !voluntary)
+    bool showOptions = (g_PluginState.showMenuOptions && !voluntary);
+
+    if (showOptions)
     {
         char question[MAX_MENU_TEXT_LENGTH];
         char yes[MAX_MENU_TEXT_LENGTH];
@@ -865,6 +922,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     /* Clear mandatoryActive before panel.Send() so any synchronous MenuCancel_Interrupted
      * callback from a superseded voluntary panel is ignored. */
     g_Player[client].mandatoryActive = false;
+    g_Player[client].optionsActive = false;
     bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
     delete panel;
 
@@ -872,7 +930,10 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         if (sent)
         {
-            g_Player[client].mandatoryActive = true;
+            /* Only enforce mandatory agreement tracking when Agree/Disagree options
+             * are actually enabled; Close-only mode (showmenuoptions 0) is informational. */
+            g_Player[client].mandatoryActive = showOptions;
+            g_Player[client].optionsActive   = showOptions;
             g_Player[client].menuShownTime = GetTime();
         }
         else if (!g_PluginState.intermissionCalled)
@@ -883,8 +944,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
             {
                 g_Player[client].ClearRetryTimerRef();
 
-                /* Do not kick if the queued menu was triggered manually by an admin. */
-                if (g_PluginState.displayFailureKick && !g_Player[client].adminForced)
+                /* Do not kick if the queued menu was triggered manually by an admin
+                 * or if Agree/Disagree enforcement is disabled (showmenuoptions 0). */
+                if (g_PluginState.displayFailureKick && showOptions && !g_Player[client].adminForced)
                 {
                     g_Player[client].ScheduleKick();
                 }
@@ -930,10 +992,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
     if (action == MenuAction_Select)
     {
+        bool hadOptions = g_Player[param1].optionsActive;
         g_Player[param1].mandatoryActive = false;
+        g_Player[param1].optionsActive = false;
         g_Player[param1].adminForced = false;
 
-        if (!g_PluginState.showMenuOptions)
+        if (!hadOptions)
         {
             if (param2 == 4)
             {
@@ -980,29 +1044,18 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             return 0;
         }
 
-        if (!g_PluginState.intermissionCalled)
+        /* Re-display the mandatory panel without penalizing displayCount if an
+         * unexpected menu slot selection arrived (e.g., stale keypress race). */
+        if (!g_PluginState.intermissionCalled && hadOptions)
         {
-            g_Player[param1].displayCount++;
-
-            if (g_Player[param1].displayCount >= g_PluginState.displayAttempts)
-            {
-                g_Player[param1].ClearRetryTimerRef();
-
-                /* Never kick for display failures on admin-forced sm_showrules prompts. */
-                if (g_PluginState.displayFailureKick && !g_Player[param1].adminForced)
-                {
-                    g_Player[param1].ScheduleKick();
-                }
-            }
-            else
-            {
-                g_Player[param1].StartRetryTimer(false);
-            }
+            ShowRulesMenu(param1, false);
         }
     }
     else if (action == MenuAction_Cancel)
     {
+        bool hadOptions = g_Player[param1].optionsActive;
         g_Player[param1].mandatoryActive = false;
+        g_Player[param1].optionsActive = false;
 
         switch (param2)
         {
@@ -1013,7 +1066,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_Timeout:
             {
                 /* Do not kick players who let an admin-forced sm_showrules panel time out. */
-                if (!g_PluginState.intermissionCalled && g_PluginState.showMenuOptions && !g_Player[param1].adminForced)
+                if (!g_PluginState.intermissionCalled && hadOptions && !g_Player[param1].adminForced)
                 {
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
@@ -1028,8 +1081,21 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_Player[param1].StartRetryTimer(false);
                 }
             }
-            case MenuCancel_Exit, MenuCancel_ExitBack, MenuCancel_NoDisplay:
+            case MenuCancel_Exit, MenuCancel_ExitBack:
             {
+                /* Re-queue without penalizing displayCount if the panel was exited within
+                 * 1 second of appearing or while the player is unassigned (team 0, e.g.,
+                 * opening team selection), matching Timer_CheckForMenu behavior. */
+                if (!g_PluginState.intermissionCalled &&
+                    (!IsClientInGame(param1) ||
+                     GetClientTeam(param1) == 0 ||
+                     (GetTime() - g_Player[param1].menuShownTime) < 1))
+                {
+                    g_Player[param1].StartRetryTimer(false);
+                    return 0;
+                }
+
+                /* Fall through to standard retry accounting for deliberate exits. */
                 if (!g_PluginState.intermissionCalled)
                 {
                     g_Player[param1].displayCount++;
@@ -1039,6 +1105,37 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         g_Player[param1].ClearRetryTimerRef();
 
                         /* Never kick for display interruptions on admin-forced sm_showrules prompts. */
+                        if (g_PluginState.displayFailureKick && !g_Player[param1].adminForced)
+                        {
+                            g_Player[param1].ScheduleKick();
+                        }
+                    }
+                    else
+                    {
+                        g_Player[param1].StartRetryTimer(false);
+                    }
+                }
+            }
+            case MenuCancel_NoDisplay:
+            {
+                /* Re-queue without incrementing displayCount if the client has not
+                 * selected a team yet (team 0), matching Timer_CheckForMenu behavior. */
+                if (!g_PluginState.intermissionCalled &&
+                    (!IsClientInGame(param1) || GetClientTeam(param1) == 0))
+                {
+                    g_Player[param1].StartRetryTimer(false);
+                    return 0;
+                }
+
+                if (!g_PluginState.intermissionCalled)
+                {
+                    g_Player[param1].displayCount++;
+
+                    if (g_Player[param1].displayCount >= g_PluginState.displayAttempts)
+                    {
+                        g_Player[param1].ClearRetryTimerRef();
+
+                        /* Never kick for display failures on admin-forced sm_showrules prompts. */
                         if (g_PluginState.displayFailureKick && !g_Player[param1].adminForced)
                         {
                             g_Player[param1].ScheduleKick();
@@ -1075,6 +1172,14 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     }
 
     if (!g_PluginState.enabled || g_PluginState.intermissionCalled)
+    {
+        g_Player[client].ClearRetryTimerRef();
+        return Plugin_Stop;
+    }
+
+    /* Stop polling if automatic join prompts were disabled live and this prompt
+     * was not manually triggered by an admin via sm_showrules. */
+    if (!g_PluginState.showOnJoin && !g_Player[client].adminForced)
     {
         g_Player[client].ClearRetryTimerRef();
         return Plugin_Stop;
@@ -1119,7 +1224,23 @@ public Action Timer_KickPlayer(Handle timer, int userid)
 
         /* Do not kick if the plugin was disabled or map intermission began
          * during the 0.5-second kick delay window. */
-        if (!g_PluginState.enabled || g_PluginState.intermissionCalled)
+        if (!g_PluginState.enabled || g_PluginState.intermissionCalled || g_Player[client].adminForced)
+        {
+            return Plugin_Stop;
+        }
+
+        /* Abort kick if automatic join enforcement was disabled live while the
+         * 0.5-second kick delay timer was pending. */
+        if (!g_PluginState.showOnJoin)
+        {
+            return Plugin_Stop;
+        }
+
+        /* Abort kick if the client gained admin bypass privileges or admin
+         * enforcement was disabled live during the kick delay window. */
+        if (!g_PluginState.showToAdmins &&
+            IsClientInGame(client) &&
+            CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
         {
             return Plugin_Stop;
         }
@@ -1154,6 +1275,13 @@ void EvaluateClientJoinRules(int client)
     }
 
     if (!g_PluginState.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+    {
+        return;
+    }
+
+    /* Do not overwrite an active or queued admin-forced sm_showrules prompt if
+     * ClientPrefs cookies finish loading after the admin issued the command. */
+    if (g_Player[client].adminForced && (g_Player[client].mandatoryActive || g_Player[client].retryTimer != null))
     {
         return;
     }
