@@ -1272,7 +1272,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                          * premature kick when sm_showrules_displayattempts is set to 1. */
                         g_Player[i].activePanelGen++;
                         CancelRulesPanelIfOpen(i);
-                        g_Player[i].StartRetryTimer(true);
+                        /* Preserve accumulated displayCount so toggling options does not forgive prior failures. */
+                        g_Player[i].StartRetryTimer(false);
                     }
                 }
                 else if (g_Player[i].mandatoryActive && g_Player[i].panelHasOptions && !g_Player[i].forceOptions)
@@ -1284,7 +1285,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                      * the synthetic MenuCancel_Interrupted callback cleanly. */
                     g_Player[i].activePanelGen++;
                     CancelRulesPanelIfOpen(i);
-                    g_Player[i].StartRetryTimer(true);
+                    /* Preserve accumulated displayCount so toggling options does not forgive prior failures. */
+                    g_Player[i].StartRetryTimer(false);
                 }
             }
         }
@@ -2466,6 +2468,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         else
         {
             g_Player[param1].forceOptions = false;
+            /* Ensure any active retryTimer is closed and cleared if intermission began mid-selection. */
+            delete g_Player[param1].retryTimer;
+            g_Player[param1].ClearRetryTimerRef();
         }
     }
     else if (action == MenuAction_Cancel)
