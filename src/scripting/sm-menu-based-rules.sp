@@ -147,6 +147,23 @@ enum struct Player
     }
 
     /**
+     * @brief Ensures the client's UserID is cached for fast timer creation.
+     *
+     * Queries GetClientUserId() only when userId is not yet cached and the
+     * slot is currently connected.
+     *
+     * @return          Cached positive UserID, or 0 if unavailable.
+     */
+    int EnsureUserId()
+    {
+        if (this.userId <= 0 && this.index > 0 && IsClientConnected(this.index))
+        {
+            this.userId = GetClientUserId(this.index);
+        }
+        return this.userId;
+    }
+
+    /**
      * @brief Starts or restarts the repeating menu display retry timer.
      *
      * @param[in] resetAttempts  True to reset displayCount to 0 (new prompt), false
@@ -169,13 +186,7 @@ enum struct Player
             this.deferredGraceTick = false;
         }
 
-        /* Lazily populate the cached UserID if StartRetryTimer() was invoked before OnClientConnected(). */
-        if (this.userId <= 0 && this.index > 0 && IsClientConnected(this.index))
-        {
-            this.userId = GetClientUserId(this.index);
-        }
-
-        if (this.userId > 0)
+        if (this.EnsureUserId() > 0)
         {
             this.retryTimer = CreateTimer(interval, Timer_CheckForMenu, this.userId, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
         }
@@ -294,13 +305,7 @@ enum struct Player
             return;
         }
 
-        /* Lazily populate the cached UserID so the delayed kick timer never targets an invalid slot. */
-        if (this.userId <= 0 && this.index > 0 && IsClientConnected(this.index))
-        {
-            this.userId = GetClientUserId(this.index);
-        }
-
-        if (this.userId > 0)
+        if (this.EnsureUserId() > 0)
         {
             /* Ensure any residual kickTimer handle is closed before assigning a new one
              * so handle table entries can never leak across state transitions. */
@@ -1643,10 +1648,7 @@ enum struct RulesController
             }
 
             /* Cache the client's UserID if not yet populated during connection */
-            if (players[i].userId <= 0)
-            {
-                players[i].userId = GetClientUserId(i);
-            }
+            players[i].EnsureUserId();
 
             /* Fall back immediately when cookie registration failed so late-loaded clients are still evaluated. */
             if (!players[i].cookiesCached && (state.cookie == null || AreClientCookiesCached(i)))
@@ -1882,7 +1884,7 @@ public void OnClientConnected(int client)
     /* Skip GetClientUserId() native calls for bots/Replay/SourceTV slots ignored by this plugin. */
     if (!IsFakeClient(client))
     {
-        g_Player[client].userId = GetClientUserId(client);
+        g_Player[client].EnsureUserId();
     }
 }
 
@@ -1946,10 +1948,7 @@ public void OnClientPostAdminCheck(int client)
     }
 
     /* Ensure UserID is cached before scheduling any retry or kick timers */
-    if (g_Player[client].userId <= 0)
-    {
-        g_Player[client].userId = GetClientUserId(client);
-    }
+    g_Player[client].EnsureUserId();
 
     /* Mark admin verification complete so CheckCommandAccess() can safely evaluate bypass flags */
     g_Player[client].adminChecked = true;
@@ -2556,10 +2555,7 @@ public Action Command_AdminShowRules(int client, int args)
             continue;
         }
 
-        if (g_Player[target].userId <= 0)
-        {
-            g_Player[target].userId = GetClientUserId(target);
-        }
+        g_Player[target].EnsureUserId();
 
         bool wasPluginPanelOpen = (g_Player[target].mandatoryActive || g_Player[target].voluntaryActive);
         /* Only query GetClientMenu() once the target has joined a team (including Spectator)
@@ -2635,7 +2631,7 @@ public Action Command_AdminShowRules(int client, int args)
         {
             if (validAdminClient)
             {
-                int adminUserId = (g_Player[client].userId > 0) ? g_Player[client].userId : GetClientUserId(client);
+                int adminUserId = g_Player[client].EnsureUserId();
                 char safeAdminName[MAX_NAME_LENGTH];
                 char adminAuth[32];
                 g_Sanitizer.FormatSafeClientName(client, safeAdminName, sizeof(safeAdminName), adminInfoReady);
