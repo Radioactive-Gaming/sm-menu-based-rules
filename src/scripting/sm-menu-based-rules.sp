@@ -712,9 +712,125 @@ enum struct TextSanitizer
                 continue;
             }
 
-            /* Delegate 3-byte and 4-byte UTF-8 sequences during incremental migration. */
-            SanitizeClientName(src, dest, maxlen);
-            return;
+            /* Handle 3-byte UTF-8 sequences (lead byte 0xE0..0xEF). */
+            if (b0 >= 0xE0 && b0 <= 0xEF)
+            {
+                if (src[i + 1] != '\0' && src[i + 2] != '\0' && (src[i + 1] & 0xC0) == 0x80 && (src[i + 2] & 0xC0) == 0x80)
+                {
+                    int b1 = src[i + 1] & 0xFF;
+                    int b2 = src[i + 2] & 0xFF;
+
+                    if ((b0 == 0xE0 && b1 < 0xA0) || (b0 == 0xED && b1 >= 0xA0))
+                    {
+                        if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                        {
+                            dest[writeIdx++] = ' ';
+                        }
+                        i += 2;
+                        continue;
+                    }
+
+                    if ((b0 == 0xE1 && ((b1 == 0x85 && (b2 == 0x9F || b2 == 0xA0)) || (b1 == 0xA0 && b2 == 0x8E))) ||
+                        (b0 == 0xE2 && ((b1 == 0x80 && (b2 <= 0x8F || (b2 >= 0xA8 && b2 <= 0xAE))) ||
+                                        (b1 == 0x81 && ((b2 >= 0xA0 && b2 <= 0xA4) || (b2 >= 0xA6 && b2 <= 0xA9))) ||
+                                        (b1 == 0xA0 && b2 == 0x80))) ||
+                        (b0 == 0xE3 && b1 == 0x85 && b2 == 0xA4) ||
+                        (b0 == 0xEF && ((b1 == 0xBB && b2 == 0xBF) ||
+                                        (b1 == 0xBE && b2 == 0xA0) ||
+                                        (b1 == 0xBF && b2 >= 0xB9 && b2 <= 0xBC))))
+                    {
+                        if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                        {
+                            dest[writeIdx++] = ' ';
+                        }
+                        i += 2;
+                        continue;
+                    }
+
+                    if ((b0 == 0xE1 && ((b1 == 0xAA && b2 >= 0xB0) || (b1 == 0xAB && b2 <= 0xBF) ||
+                                        (b1 == 0xB7 && b2 >= 0x80))) ||
+                        (b0 == 0xE2 && ((b1 == 0x83 && b2 >= 0x90) || (b1 == 0x84 && b2 <= 0x8F))) ||
+                        (b0 == 0xEF && b1 == 0xB8 && (b2 <= 0x8F || (b2 >= 0xA0 && b2 <= 0xAF))))
+                    {
+                        i += 2;
+                        continue;
+                    }
+
+                    if (b0 == 0xEF && ((b1 == 0xB7 && b2 >= 0x90 && b2 <= 0xAF) ||
+                                       (b1 == 0xBF && b2 >= 0xBE)))
+                    {
+                        if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                        {
+                            dest[writeIdx++] = ' ';
+                        }
+                        i += 2;
+                        continue;
+                    }
+
+                    if (writeIdx + 3 > maxInput)
+                    {
+                        break;
+                    }
+                    dest[writeIdx++] = src[i];
+                    dest[writeIdx++] = src[i + 1];
+                    dest[writeIdx++] = src[i + 2];
+                    seenNonSpace = true;
+                    lastNonSpaceEnd = writeIdx;
+                    i += 2;
+                    continue;
+                }
+                if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                {
+                    dest[writeIdx++] = ' ';
+                }
+                continue;
+            }
+
+            /* Handle 4-byte UTF-8 sequences (lead byte 0xF0..0xF4). */
+            if (b0 >= 0xF0 && b0 <= 0xF4)
+            {
+                if (src[i + 1] != '\0' &&
+                    src[i + 2] != '\0' &&
+                    src[i + 3] != '\0' &&
+                    (src[i + 1] & 0xC0) == 0x80 &&
+                    (src[i + 2] & 0xC0) == 0x80 &&
+                    (src[i + 3] & 0xC0) == 0x80)
+                {
+                    int b1 = src[i + 1] & 0xFF;
+                    int b2 = src[i + 2] & 0xFF;
+                    int b3 = src[i + 3] & 0xFF;
+
+                    bool isNonChar = ((b1 & 0x0F) == 0x0F && b2 == 0xBF && b3 >= 0xBE);
+                    bool isTagChar = (b0 == 0xF3 && b1 == 0xA0 && (b2 == 0x80 || b2 == 0x81));
+                    if (!((b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 >= 0x90) || isNonChar || isTagChar))
+                    {
+                        if (writeIdx + 4 > maxInput)
+                        {
+                            break;
+                        }
+                        dest[writeIdx++] = src[i];
+                        dest[writeIdx++] = src[i + 1];
+                        dest[writeIdx++] = src[i + 2];
+                        dest[writeIdx++] = src[i + 3];
+                        seenNonSpace = true;
+                        lastNonSpaceEnd = writeIdx;
+                        i += 3;
+                        continue;
+                    }
+
+                    if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                    {
+                        dest[writeIdx++] = ' ';
+                    }
+                    i += 3;
+                    continue;
+                }
+                if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                {
+                    dest[writeIdx++] = ' ';
+                }
+                continue;
+            }
         }
 
         if (!seenNonSpace)
