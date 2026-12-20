@@ -75,6 +75,7 @@ enum struct Player
     bool forceOptions;       /**< True when an admin forced the rules prompt to require Agree/Disagree options. */
     bool kickPending;        /**< True once a delayed kick timer has been queued for the slot. */
     bool fastRetry;          /**< True when retryTimer was scheduled with a sub-second fast-reprompt interval. */
+    bool deferredGraceTick;  /**< True when an admin-forced prompt was queued while the target was busy, granting one initial non-penalized poll tick. */
     int displayCount;        /**< Number of consecutive menu display retry attempts for the slot. */
     Handle retryTimer;       /**< Active repeating timer handle awaiting an unobstructed menu slot. */
     Handle kickTimer;        /**< Active one-shot delayed kick timer handle for the slot. */
@@ -114,6 +115,7 @@ enum struct Player
         if (resetAttempts)
         {
             this.displayCount = 0;
+            this.deferredGraceTick = false;
         }
 
         if (this.userId <= 0 && this.index > 0 && IsClientConnected(this.index))
@@ -128,6 +130,7 @@ enum struct Player
         else
         {
             this.forceOptions = false;
+            this.deferredGraceTick = false;
         }
     }
 
@@ -145,6 +148,7 @@ enum struct Player
     {
         this.retryTimer = null;
         this.fastRetry = false;
+        this.deferredGraceTick = false;
 
         if (resetAttempts)
         {
@@ -1170,11 +1174,10 @@ public Action Command_AdminShowRules(int client, int args)
         else
         {
             g_Player[target].StartRetryTimer();
-            /* When the target is currently on team 0 or viewing a competing menu at the
-             * moment an admin runs sm_showrules, offset displayCount by -1 so a server
-             * configured with sm_showrules_displayattempts 1 does not kick the player on
-             * the very first timer tick before the panel can ever be shown. */
-            g_Player[target].displayCount = -1;
+            /* Grant a single non-penalized poll tick when the target is on team 0 or
+             * viewing a competing menu at command execution so sm_showrules_displayattempts 1
+             * does not kick the player before the panel can ever be shown. */
+            g_Player[target].deferredGraceTick = true;
         }
 
         /* Lazily resolve and sanitize invoking admin metadata only once at least
@@ -2229,6 +2232,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
 
     if (GetClientTeam(client) != 0 && GetClientMenu(client) == MenuSource_None)
     {
+        g_Player[client].deferredGraceTick = false;
         ShowRulesMenu(client, false);
 
         /* If ShowRulesMenu() succeeded, mandatoryActive is now true. Stop the
@@ -2241,6 +2245,13 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         }
 
         return (g_Player[client].retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
+    }
+
+    /* Consume the one-time grace tick for deferred admin prompts without incrementing displayCount. */
+    if (g_Player[client].deferredGraceTick)
+    {
+        g_Player[client].deferredGraceTick = false;
+        return Plugin_Continue;
     }
 
     g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[client].forceOptions, false);
