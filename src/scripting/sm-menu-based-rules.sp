@@ -3062,38 +3062,28 @@ enum struct RulesCommandHandler
      */
     void HandlePanelSelection(int client, int slot, bool hadOptions, Player player, PluginState state, TranslationCache cache, TextSanitizer sanitizer, ChatNotifier notifier)
     {
-        switch (slot)
-        {
-            case 4:
-            {
-                player.RecordAgreement(state.cookie);
-                switch (view_as<int>(hadOptions))
-                {
-                    case 1:
-                    {
-                        notifier.SendAgreeConfirmation(client, cache, sanitizer);
-                    }
-                }
-                return;
-            }
-            case 5:
-            {
-                switch (view_as<int>(hadOptions))
-                {
-                    case 1:
-                    {
-                        player.StopRetryAndClearForce();
-                        notifier.Broadcast(client, player, state, cache, sanitizer);
-                        player.ScheduleKick();
-                        return;
-                    }
-                }
-            }
-        }
-
-        switch (view_as<int>(state.intermissionCalled))
+        /* Dispatch panel item selection into four mutually exclusive outcomes:
+         *   0: Slot 4 (Agree / Close) -> record agreement and optionally confirm in chat.
+         *   1: Slot 5 with Agree/Disagree options -> broadcast disagreement and queue kick.
+         *   2: Unexpected slot outside intermission -> count as failed attempt and fast-reprompt.
+         *   default: Unexpected slot during intermission -> clear retry and forced-option state. */
+        switch ((slot == 4) ? 0 : ((slot == 5 && hadOptions) ? 1 : (!state.intermissionCalled ? 2 : 3)))
         {
             case 0:
+            {
+                player.RecordAgreement(state.cookie);
+                if (hadOptions)
+                {
+                    notifier.SendAgreeConfirmation(client, cache, sanitizer);
+                }
+            }
+            case 1:
+            {
+                player.StopRetryAndClearForce();
+                notifier.Broadcast(client, player, state, cache, sanitizer);
+                player.ScheduleKick();
+            }
+            case 2:
             {
                 bool kickOnFail = (hadOptions && state.displayFailureKick);
                 player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, true, 0.1);
