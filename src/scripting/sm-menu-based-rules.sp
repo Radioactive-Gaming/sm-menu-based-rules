@@ -1559,11 +1559,18 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    if (!g_PluginState.enabled || g_PluginState.intermissionCalled)
+    if (!g_PluginState.enabled)
     {
         g_Player[client].ClearRetryTimerRef();
         g_Player[client].adminForced = false;
         return Plugin_Stop;
+    }
+
+    /* Keep polling quietly through round-end/intermission transitions without
+     * losing adminForced state or dropping queued prompts before the next round. */
+    if (g_PluginState.intermissionCalled)
+    {
+        return Plugin_Continue;
     }
 
     /* Stop polling if automatic join prompts were disabled live and this prompt
