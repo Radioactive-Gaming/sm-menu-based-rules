@@ -2283,29 +2283,39 @@ enum struct RulesPanelRenderer
         int footerBytes = fixedOptionsBytes + qLen;
         int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
 
-        if (hasByteLimit && remainingBytes < 0)
+        /* Dispatch rule-line rendering by remaining ShowMenu payload budget:
+         *   0: Header/question overflowed style capacity (< 0 bytes) -> clamp question and log error.
+         *   1: Budget is valid (0..2 bytes) but too small for any rule line -> skip rule lines.
+         *   default: Unlimited style or >= 3 bytes available -> draw rule lines and refresh question text. */
+        switch (hasByteLimit ? ((remainingBytes < 0) ? 0 : ((remainingBytes < 3) ? 1 : 2)) : 2)
         {
-            int maxQuestionBytes = styleRemaining - fixedOptionsBytes;
-            if (maxQuestionBytes < 0)
+            case 0:
             {
-                maxQuestionBytes = 0;
+                int maxQuestionBytes = styleRemaining - fixedOptionsBytes;
+                if (maxQuestionBytes < 0)
+                {
+                    maxQuestionBytes = 0;
+                }
+                if (qLen > maxQuestionBytes)
+                {
+                    textBuffer[maxQuestionBytes] = '\0';
+                    qLen = sanitizer.TrimIncompleteUtf8(textBuffer, 0, maxQuestionBytes);
+                }
+                footerBytes = fixedOptionsBytes + qLen;
+                this.LogHeaderOverflow(client, player, footerBytes, styleRemaining, sanitizer);
+                remainingBytes = styleRemaining - footerBytes;
             }
-            if (qLen > maxQuestionBytes)
+            case 1:
             {
-                textBuffer[maxQuestionBytes] = '\0';
-                qLen = sanitizer.TrimIncompleteUtf8(textBuffer, 0, maxQuestionBytes);
+                /* Insufficient remaining bytes (< 3) to render a rule line; preserve footer question. */
             }
-            footerBytes = fixedOptionsBytes + qLen;
-            this.LogHeaderOverflow(client, player, footerBytes, styleRemaining, sanitizer);
-            remainingBytes = styleRemaining - footerBytes;
-        }
-
-        if (!hasByteLimit || remainingBytes >= 3)
-        {
-            this.DrawRuleLines(panel, client, player, hasByteLimit, remainingBytes, cache, sanitizer, textBuffer, textBufferLen);
-            if (qLen > 0)
+            default:
             {
-                qLen = sanitizer.FormatSanitizedPhrase(textBuffer, qLen + 1, "Agree Question", client);
+                this.DrawRuleLines(panel, client, player, hasByteLimit, remainingBytes, cache, sanitizer, textBuffer, textBufferLen);
+                if (qLen > 0)
+                {
+                    qLen = sanitizer.FormatSanitizedPhrase(textBuffer, qLen + 1, "Agree Question", client);
+                }
             }
         }
 
