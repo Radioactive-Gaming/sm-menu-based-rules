@@ -77,6 +77,7 @@ enum struct Player
     bool hasSpawned;       /**< True once the client has spawned alive at least once this session. */
     bool hasActed;         /**< True once the client has sent any button/impulse input or menu response. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
+    int lastButtons;       /**< Previous tick's IN_* button bitmask to detect actual state changes vs stuck/Alt-Tab keys. */
     int kickSerial;        /**< Monotonic generation counter invalidating cancelled kick timers. */
     Handle retryTimer;     /**< Active repeating timer handle awaiting an unobstructed menu slot. */
 
@@ -427,31 +428,22 @@ public void OnPluginStart()
 
         if (IsPlayerAlive(i))
         {
+            /**
+             * Record baseline button state on late-load without synthesizing
+             * active input so AFK players standing alive in spawn are not
+             * prematurely kicked if the rules menu times out after a reload.
+             */
             g_Player[i].hasSpawned = true;
-
-            /* On late plugin load, assume already-alive players have active input
-             * so existing connected players are not indefinitely deferred. */
-            float nowEngine = GetEngineTime();
-            g_Player[i].hasActed = true;
-            g_Player[i].actedSinceTime = nowEngine;
-            g_Player[i].lastInputTime = nowEngine;
+            g_Player[i].lastButtons = GetClientButtons(i);
         }
-        else if (GetClientButtons(i) != 0 && IsClientReadyForMenu(i))
+        else if (IsClientReadyForMenu(i))
         {
             /**
-             * Only mark non-alive clients holding buttons on late-load as active
-             * if they are ready in Spectator (team 1). Dead active-team players
-             * (team > 1) or players still in MOTD/team/class VGUI screens must
-             * wait until OnPlayerRunCmd() confirms post-readiness gameplay input.
+             * Record baseline button state on late-load without assuming a held
+             * button is live input, as Alt-Tabbed or toggle-bound clients can
+             * transmit static non-zero button masks indefinitely while AFK.
              */
-            int team = GetClientTeam(i);
-            if (team == 1)
-            {
-                float nowEngine = GetEngineTime();
-                g_Player[i].hasActed = true;
-                g_Player[i].actedSinceTime = nowEngine;
-                g_Player[i].lastInputTime = nowEngine;
-            }
+            g_Player[i].lastButtons = GetClientButtons(i);
         }
 
         if (AreClientCookiesCached(i))
@@ -480,16 +472,32 @@ public void OnMapStart()
     g_PluginState.intermissionCalled = false;
 
     /* Connected clients do not fire OnClientConnected across map changes;
-     * clear per-session spawn, input, and readiness timestamps for the new map. */
+     * clear per-session spawn, input, readiness timestamps, and transient menu/timer
+     * state (TIMER_FLAG_NO_MAPCHANGE timers are already freed by SourceMod on map end). */
     for (int i = 1; i <= MaxClients; i++)
     {
         if (IsClientConnected(i))
         {
-            g_Player[i].hasSpawned     = false;
-            g_Player[i].hasActed       = false;
-            g_Player[i].actedSinceTime = 0.0;
-            g_Player[i].lastInputTime  = 0.0;
-            g_Player[i].readySinceTime = 0.0;
+            g_Player[i].retryTimer       = null;
+            g_Player[i].displayCount     = 0;
+            g_Player[i].mandatoryActive  = false;
+            g_Player[i].replacingPanel   = false;
+            g_Player[i].optionsActive    = false;
+            g_Player[i].adminForced      = false;
+            g_Player[i].kickPending      = false;
+            g_Player[i].explicitDisagree = false;
+            g_Player[i].kickSerial++;
+            g_Player[i].hasSpawned       = false;
+            g_Player[i].hasActed         = false;
+            g_Player[i].actedSinceTime   = 0.0;
+            g_Player[i].lastInputTime    = 0.0;
+            g_Player[i].readySinceTime   = 0.0;
+            g_Player[i].lastButtons      = 0;
+
+            if (IsClientInGame(i) && g_Player[i].adminChecked && g_Player[i].cookiesCached)
+            {
+                EvaluateClientJoinRules(i);
+            }
         }
     }
 }
@@ -658,9 +666,23 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
      * Active-team players (team > 1) must also be alive so clicking to dismiss
      * VGUI screens while dead mid-round does not count as active gameplay input. */
     int team = GetClientTeam(client);
-    if ((buttons != 0 || impulse != 0) &&
+    int prevButtons = g_Player[client].lastButtons;
+    g_Player[client].lastButtons = buttons;
+
+    /* Require an actual input change (button press/release transition, non-zero
+     * impulse command, or deliberate mouse movement while alive on an active team)
+     * so stuck keys from Alt-Tabbing, toggle binds, idle optical mouse jitter,
+     * scoreboard checks (IN_SCORE), or Spectator VGUI/MOTD mouse cursor movement
+     * do not falsely mark a player active. */
+    bool isAliveActiveTeam  = (team > 1 && IsPlayerAlive(client));
+    int effectiveButtons    = (buttons & ~IN_SCORE);
+    int effectivePrevBtns   = (prevButtons & ~IN_SCORE);
+    bool hasMouseMove       = isAliveActiveTeam && (mouse[0] > 2 || mouse[0] < -2 || mouse[1] > 2 || mouse[1] < -2);
+    bool hasFreshInput      = (effectiveButtons != effectivePrevBtns) || (impulse != 0) || hasMouseMove;
+
+    if (hasFreshInput &&
         !IsFakeClient(client) &&
-        (team == 1 || (team > 1 && IsPlayerAlive(client))) &&
+        (team == 1 || isAliveActiveTeam) &&
         IsClientReadyForMenu(client))
     {
         float nowEngine = GetEngineTime();
@@ -826,15 +848,29 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
 }
 
 /**
- * Event callback invoked when a TF2 round starts. Clears intermission state.
+ * Event callback invoked when a round starts. Clears intermission state and
+ * resets prior-round input activity timestamps so players who went AFK during
+ * round-end humiliation or round transitions must send fresh input in the new
+ * round before timeout or display-failure kicks can trigger.
  *
- * @param event         Handle to the teamplay_round_start event.
+ * @param event         Handle to the round_start event.
  * @param name          Event name string.
  * @param dontBroadcast True if the event was not broadcast to clients.
  */
 public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 {
     g_PluginState.intermissionCalled = false;
+
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) && !IsFakeClient(i))
+        {
+            g_Player[i].hasActed       = false;
+            g_Player[i].actedSinceTime = 0.0;
+            g_Player[i].lastInputTime  = 0.0;
+            g_Player[i].lastButtons    = GetClientButtons(i);
+        }
+    }
 }
 
 /**
@@ -901,7 +937,9 @@ void CancelPendingKicks()
 
 /**
  * Event callback invoked when a player spawns into the world. Marks the client
- * as having actively entered gameplay so timeout enforcement is no longer deferred.
+ * as having spawned and clears stale pre-death input activity flags when
+ * spawning alive so players who went AFK while dead are not kicked on the
+ * exact tick they respawn before sending fresh post-spawn input.
  *
  * @param event         Handle to the player_spawn event.
  * @param name          Event name string.
@@ -913,14 +951,23 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
     if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client))
     {
         g_Player[client].hasSpawned = true;
+
+        if (IsPlayerAlive(client))
+        {
+            g_Player[client].hasActed       = false;
+            g_Player[client].actedSinceTime = 0.0;
+            g_Player[client].lastInputTime  = 0.0;
+            g_Player[client].lastButtons    = GetClientButtons(client);
+        }
     }
 }
 
 /**
- * Event callback invoked when a player changes teams. Resets prior input
- * activity flags when transitioning to Unassigned (0) or Spectator (1) so
- * players moved to Spectator by an AFK manager or manually switching teams
- * are not kicked on timeout due to stale gameplay inputs from earlier in the map.
+ * Event callback invoked when a player changes teams. Resets prior-team
+ * input activity flags and readiness timestamps on any team transition so
+ * players swapped or auto-balanced between active teams, or moved to
+ * Spectator by an AFK manager, are not kicked on timeout or display failure
+ * due to stale inputs while selecting a class or respawning.
  *
  * @param event         Handle to the player_team event.
  * @param name          Event name string.
@@ -936,19 +983,21 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
     int client = GetClientOfUserId(event.GetInt("userid"));
     int newTeam = event.GetInt("team");
 
-    if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client) && newTeam <= 1)
+    if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client))
     {
-        /* Clear stale gameplay input flags so the client must actively interact
-         * while in Spectator before timeout or display-failure kicks can trigger. */
+        /* Clear stale prior-team input flags so the client must actively interact
+         * on their new team before timeout or display-failure kicks can trigger. */
         g_Player[client].hasActed = false;
         g_Player[client].actedSinceTime = 0.0;
         g_Player[client].lastInputTime = 0.0;
-        g_Player[client].readySinceTime = (newTeam == 1) ? GetEngineTime() : 0.0;
+        g_Player[client].lastButtons = GetClientButtons(client);
+        g_Player[client].readySinceTime = (newTeam >= 1) ? GetEngineTime() : 0.0;
 
-        /* Cancel any pending delayed kick if an AFK manager or team switch moved
-         * the client into Unassigned or Spectator during the 0.5s kick delay window,
-         * and re-queue the prompt so they are evaluated cleanly on their new team. */
-        if (g_Player[client].kickPending)
+        /* Cancel any pending implicit kick (timeout or display failure) if an AFK
+         * manager, auto-balance, or manual team switch moved the client during the
+         * 0.5s kick delay window, and re-queue the prompt on their new team.
+         * Preserve explicit Disagree (slot 9) kicks so players cannot dodge them. */
+        if (g_Player[client].kickPending && !g_Player[client].explicitDisagree)
         {
             g_Player[client].kickPending = false;
             g_Player[client].explicitDisagree = false;
@@ -1217,29 +1266,49 @@ bool IsClientReadyForMenu(int client)
         return false;
     }
 
-    if (team > 1 && HasEntProp(client, Prop_Send, "m_iDesiredPlayerClass"))
+    bool hasClassNetProp = false;
+
+    if (team > 1)
     {
-        if (GetEntProp(client, Prop_Send, "m_iDesiredPlayerClass") == 0)
+        if (HasEntProp(client, Prop_Send, "m_iDesiredPlayerClass"))
         {
-            g_Player[client].readySinceTime = 0.0;
-            return false;
+            hasClassNetProp = true;
+            if (GetEntProp(client, Prop_Send, "m_iDesiredPlayerClass") == 0)
+            {
+                g_Player[client].readySinceTime = 0.0;
+                return false;
+            }
         }
 
-        if (HasEntProp(client, Prop_Send, "m_iPlayerClass") && GetEntProp(client, Prop_Send, "m_iPlayerClass") == 0)
+        if (HasEntProp(client, Prop_Send, "m_iPlayerClass"))
         {
-            g_Player[client].readySinceTime = 0.0;
-            return false;
+            hasClassNetProp = true;
+            if (GetEntProp(client, Prop_Send, "m_iPlayerClass") == 0)
+            {
+                g_Player[client].readySinceTime = 0.0;
+                return false;
+            }
         }
+    }
+
+    float nowEngine = GetEngineTime();
+    if (g_Player[client].readySinceTime <= 0.0)
+    {
+        g_Player[client].readySinceTime = nowEngine;
+    }
+
+    /* In Source mods without class-selection netprops (e.g., CS:S, L4D2, HL2DM),
+     * players join an active team while still dismissing the HTML MOTD or model
+     * selection VGUI. Allow a 5.0-second post-join settle window before reporting
+     * readiness so VGUI overlays do not block initial panel delivery. */
+    if (team > 1 && !hasClassNetProp && (nowEngine - g_Player[client].readySinceTime) < 5.0)
+    {
+        return false;
     }
 
     if (IsPlayerAlive(client))
     {
         g_Player[client].hasSpawned = true;
-    }
-
-    if (g_Player[client].readySinceTime <= 0.0)
-    {
-        g_Player[client].readySinceTime = GetEngineTime();
     }
 
     return true;
@@ -1289,6 +1358,19 @@ bool ShouldCountDisplayFailure(int client)
                           ((nowEngine - g_Player[client].lastInputTime) <= 15.0);
 
     if (!recentlyActive)
+    {
+        return false;
+    }
+
+    /**
+     * Require fresh input within the last 3.0 seconds (one retry interval).
+     * When a player opens chat (messagemode/messagemode2), the Steam Overlay, an
+     * external VGUI window (e.g., plugin MOTD), or Alt-Tabs with a stuck/toggle-bound
+     * button held, fresh input transitions cease while VGUI suppresses radio panels;
+     * unconditionally requiring fresh input within the current retry window prevents
+     * kicking players in VGUI overlays or with held keys.
+     */
+    if ((nowEngine - g_Player[client].lastInputTime) > 3.0)
     {
         return false;
     }
@@ -1421,6 +1503,17 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 return;
             }
 
+            /**
+             * Defer display-failure retries/kicks while ClientPrefs cookies are
+             * still loading so returning players with a stored agreement are
+             * evaluated cleanly once cached.
+             */
+            if (g_PluginState.cookie != null && !g_Player[client].cookiesCached)
+            {
+                g_Player[client].StartRetryTimer(false);
+                return;
+            }
+
             /* Do not penalize displayCount or kick if the client is still in initial
              * team/class selection or within the 15-second post-join VGUI/MOTD settle
              * window before spawning. */
@@ -1437,8 +1530,11 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 g_Player[client].ClearRetryTimerRef();
 
                 /* Do not kick if the queued menu was triggered manually by an admin
-                 * or if Agree/Disagree enforcement is disabled (showmenuoptions 0). */
-                if (g_PluginState.displayFailureKick && showOptions && !g_Player[client].adminForced)
+                 * if Agree/Disagree enforcement is disabled (showmenuoptions 0), or
+                 * if the client gained dynamic admin bypass flags after join. */
+                bool isExemptAdmin = (!g_PluginState.showToAdmins &&
+                                      CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
+                if (g_PluginState.displayFailureKick && showOptions && !g_Player[client].adminForced && !isExemptAdmin)
                 {
                     g_Player[client].ScheduleKick();
                 }
@@ -1630,10 +1726,13 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Timeout:
             {
-                /* Do not kick players who let an admin-forced sm_showrules panel time out. */
+                /* Do not kick players when Agree/Disagree options or automatic join
+                 * enforcement are disabled, or when an admin-forced panel times out. */
                 if (!g_PluginState.intermissionCalled &&
                     IsServerProcessing() &&
                     hadOptions &&
+                    g_PluginState.showMenuOptions &&
+                    g_PluginState.showOnJoin &&
                     !g_Player[param1].adminForced)
                 {
                     /**
@@ -1663,10 +1762,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                      * after becoming ready (covering AFK Spectators and auto-assigned
                      * active-team players), has frozen controls (e.g., unhooked end-of-map
                      * scoreboard intermission), went AFK prior to the menu being shown
-                     * (no input during the panel or within 15s beforehand), or if an
+                     * (no input during the panel or within a 3.0s send-latency window), or if an
                      * active-team player is currently dead. */
-                    bool recentlyActive = (g_Player[param1].lastInputTime >= g_Player[param1].menuShownTime) ||
-                                          ((GetEngineTime() - g_Player[param1].lastInputTime) <= 15.0);
+                    bool recentlyActive = (g_Player[param1].lastInputTime >= (g_Player[param1].menuShownTime - 3.0));
 
                     if (!IsClientReadyForMenu(param1) ||
                         IsClientControlsFrozen(param1) ||
@@ -1710,23 +1808,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Exit, MenuCancel_ExitBack:
             {
-                /* Only treat pressing 0 (slot10) as confirmed player activity if
-                 * the client is ready in-game and the panel has been displayed for
-                 * at least 1.5s, avoiding stray HUD-dismiss keypress races. */
-                float nowEngine = GetEngineTime();
-                if (IsClientReadyForMenu(param1) &&
-                    (nowEngine - g_Player[param1].menuShownTime) >= 1.5)
-                {
-                    g_Player[param1].hasActed = true;
-                    g_Player[param1].lastInputTime = nowEngine;
-                    if (g_Player[param1].actedSinceTime <= 0.0)
-                    {
-                        g_Player[param1].actedSinceTime = nowEngine;
-                    }
-                }
-
                 /* Pressing 0 (slot10) dismisses the panel but is not a display failure
-                 * or an explicit disagreement; reset displayCount since the panel displayed. */
+                 * or an explicit disagreement; reset displayCount since the panel displayed.
+                 * Do not refresh lastInputTime here so players who go AFK after closing
+                 * the panel are not kicked if a short-timeout re-queued panel expires. */
                 g_Player[param1].displayCount = 0;
                 /* Do not re-queue informational Close-only panels when dismissed via slot 10. */
                 if (!g_PluginState.intermissionCalled && hadOptions)
@@ -1747,6 +1832,27 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 if (g_PluginState.cookie != null && !g_Player[param1].cookiesCached)
                 {
                     g_Player[param1].StartRetryTimer(false);
+                    return 0;
+                }
+
+                /**
+                 * Abort retries and prevent display-failure kicks if the client holds
+                 * admin bypass privileges while sm_showrules_showtoadmins is disabled.
+                 */
+                if (!g_PluginState.showToAdmins &&
+                    CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+                {
+                    g_Player[param1].ClearRetryTimerRef();
+                    return 0;
+                }
+
+                /**
+                 * Stop retrying and prevent display-failure kicks if automatic join
+                 * enforcement was disabled live and this prompt was not admin-forced.
+                 */
+                if (!g_PluginState.showOnJoin && !g_Player[param1].adminForced)
+                {
+                    g_Player[param1].ClearRetryTimerRef();
                     return 0;
                 }
 
