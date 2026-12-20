@@ -706,6 +706,19 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
                 g_Player[client].combatUntilTime = nowEngine + 3.0;
             }
         }
+
+        if ((nowEngine - g_Player[client].readySinceTime) >= 1.0)
+        {
+            if (!g_Player[client].hasActed)
+            {
+                g_Player[client].hasActed = true;
+                g_Player[client].actedSinceTime = nowEngine;
+            }
+
+            /* Continuously refresh lastInputTime so mid-map AFK transitions
+             * are distinguished from players actively playing during a prompt. */
+            g_Player[client].lastInputTime = nowEngine;
+        }
     }
 
     return Plugin_Continue;
@@ -1053,6 +1066,7 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
         g_Player[client].hasActed = false;
         g_Player[client].actedSinceTime = 0.0;
         g_Player[client].lastInputTime = 0.0;
+        g_Player[client].combatUntilTime = 0.0;
         g_Player[client].lastButtons = GetClientButtons(client);
         g_Player[client].readySinceTime = (newTeam >= 1) ? GetEngineTime() : 0.0;
 
@@ -1585,17 +1599,31 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
             if (g_Player[client].displayCount >= g_PluginState.displayAttempts)
             {
-                /* Reset displayCount and notify the player once in chat instead of kicking
-                 * when a client-side HUD or cl_showtextmsg 0 setting suppresses radio panels. */
-                g_Player[client].displayCount = 0;
-
-                if (!g_Player[client].hudWarningSent && IsClientInGame(client))
+                if (!g_Player[client].hudWarningSent)
                 {
+                    /* Warn the player once in chat and grant one full retry cycle to fix
+                     * cl_showtextmsg or use !rules before enforcing displayFailureKick. */
+                    g_Player[client].displayCount = 0;
                     g_Player[client].hudWarningSent = true;
-                    PrintToChat(client, "[SM] Unable to display the rules panel on your HUD. Ensure cl_showtextmsg is set to 1 or type !rules.");
-                }
 
-                g_Player[client].StartRetryTimer(false);
+                    if (IsClientInGame(client))
+                    {
+                        PrintToChat(client, "[SM] Unable to display the rules panel on your HUD. Ensure cl_showtextmsg is set to 1 or type !rules.");
+                    }
+
+                    g_Player[client].StartRetryTimer(false);
+                }
+                else
+                {
+                    g_Player[client].ClearRetryTimerRef();
+
+                    bool isExemptAdmin = (!g_PluginState.showToAdmins &&
+                                          CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
+                    if (g_PluginState.displayFailureKick && showOptions && !g_Player[client].adminForced && !isExemptAdmin)
+                    {
+                        g_Player[client].ScheduleKick();
+                    }
+                }
             }
             else
             {
@@ -1966,17 +1994,31 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                     if (g_Player[param1].displayCount >= g_PluginState.displayAttempts)
                     {
-                        /* Reset displayCount and notify the player once in chat instead of kicking
-                         * when client HUD settings (e.g., cl_showtextmsg 0) block panel rendering. */
-                        g_Player[param1].displayCount = 0;
-
-                        if (!g_Player[param1].hudWarningSent && IsClientInGame(param1))
+                        if (!g_Player[param1].hudWarningSent)
                         {
+                            /* Warn the player once in chat and grant one full retry cycle to fix
+                             * cl_showtextmsg or use !rules before enforcing displayFailureKick. */
+                            g_Player[param1].displayCount = 0;
                             g_Player[param1].hudWarningSent = true;
-                            PrintToChat(param1, "[SM] Unable to display the rules panel on your HUD. Ensure cl_showtextmsg is set to 1 or type !rules.");
-                        }
 
-                        g_Player[param1].StartRetryTimer(false);
+                            if (IsClientInGame(param1))
+                            {
+                                PrintToChat(param1, "[SM] Unable to display the rules panel on your HUD. Ensure cl_showtextmsg is set to 1 or type !rules.");
+                            }
+
+                            g_Player[param1].StartRetryTimer(false);
+                        }
+                        else
+                        {
+                            g_Player[param1].ClearRetryTimerRef();
+
+                            /* Never kick for display failures on admin-forced sm_showrules prompts
+                             * or when Agree/Disagree enforcement is disabled. */
+                            if (g_PluginState.displayFailureKick && hadOptions && g_PluginState.showMenuOptions && !g_Player[param1].adminForced)
+                            {
+                                g_Player[param1].ScheduleKick();
+                            }
+                        }
                     }
                     else
                     {
