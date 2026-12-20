@@ -1544,10 +1544,12 @@ public Action Command_AdminShowRules(int client, int args)
             }
 
             /* If panel.Send() failed synchronously and sm_showrules_displayattempts is 1,
-             * HandleDisplayAttemptFailed() already cleared the prompt and queued a kick.
-             * Skip audit success logging and successCount so the admin is not misled. */
+             * HandleDisplayAttemptFailed() already cleared retryTimerRef and queued a kick.
+             * Close the allocated retryTimer handle so it is not orphaned in the handle table,
+             * and skip audit success logging so the admin is not misled. */
             if (g_Player[target].kickPending)
             {
+                delete g_Player[target].retryTimer;
                 continue;
             }
         }
