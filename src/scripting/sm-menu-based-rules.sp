@@ -164,6 +164,18 @@ enum struct Player
     }
 
     /**
+     * @brief Closes any active delayed kick timer and resets kick tracking flags.
+     *
+     * @return          None.
+     */
+    void CancelKick()
+    {
+        delete this.kickTimer;
+        this.kickPending = false;
+        this.kickFromFailure = false;
+    }
+
+    /**
      * @brief Starts or restarts the repeating menu display retry timer.
      *
      * @param[in] resetAttempts  True to reset displayCount to 0 (new prompt), false
@@ -175,9 +187,7 @@ enum struct Player
     {
         delete this.retryTimer;
         /* Close any residual delayed kick timer and clear kickPending when re-arming a prompt. */
-        delete this.kickTimer;
-        this.kickPending = false;
-        this.kickFromFailure = false;
+        this.CancelKick();
         this.fastRetry = (interval < 3.0);
 
         if (resetAttempts)
@@ -268,7 +278,7 @@ enum struct Player
     {
         bool wasActive = this.mandatoryActive || (includeVoluntary && this.voluntaryActive);
         delete this.retryTimer;
-        delete this.kickTimer;
+        this.CancelKick();
         this.ClearRetryTimerRef();
         this.mandatoryActive = false;
         if (includeVoluntary)
@@ -277,8 +287,6 @@ enum struct Player
         }
         this.panelHasOptions = false;
         this.forceOptions = false;
-        this.kickPending = false;
-        this.kickFromFailure = false;
         this.joinRulesEvaluated = markEvaluated;
 
         if (wasActive && IsClientInGame(this.index))
@@ -2352,9 +2360,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 /* Check Pawn flags first so slots without a pending failure kick avoid C++ native calls. */
                 if (g_Player[i].kickPending && g_Player[i].kickFromFailure && IsClientConnected(i) && !IsFakeClient(i))
                 {
-                    delete g_Player[i].kickTimer;
-                    g_Player[i].kickPending = false;
-                    g_Player[i].kickFromFailure = false;
+                    g_Player[i].CancelKick();
                 }
             }
         }
@@ -2588,9 +2594,7 @@ public Action Command_AdminShowRules(int client, int args)
              * allocates retryTimer only when remaining attempts allow a retry. */
             delete g_Player[target].retryTimer;
             g_Player[target].ClearRetryTimerRef();
-            delete g_Player[target].kickTimer;
-            g_Player[target].kickPending = false;
-            g_Player[target].kickFromFailure = false;
+            g_Player[target].CancelKick();
 
             g_PanelRenderer.SendToClient(target, g_Player[target], g_PluginState, g_TranslationCache, g_Sanitizer, false, true);
 
@@ -2929,9 +2933,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             {
                 /* Client disconnected while panel was open: clean up all active timers and flags */
                 g_Player[param1].StopRetryAndClearForce();
-                delete g_Player[param1].kickTimer;
-                g_Player[param1].kickPending = false;
-                g_Player[param1].kickFromFailure = false;
+                g_Player[param1].CancelKick();
                 return 0;
             }
             case MenuCancel_Timeout:
