@@ -684,9 +684,12 @@ public void OnMapStart()
     /* Re-sync cached phrase flags in case sm_reload_translations ran since last map */
     g_TranslationCache.Refresh();
 
-    /* Keep lateLoaded active across OnMapStart() transitions so connected clients
-     * are never evaluated before OnConfigsExecuted() (or Timer_FinalizeLateLoad)
-     * applies AutoExecConfig and per-map ConVar overrides. */
+    /* Gate join-time evaluation across OnMapStart() transitions until
+     * OnConfigsExecuted() (or Timer_FinalizeLateLoad) applies AutoExecConfig
+     * and per-map ConVar overrides. */
+    g_PluginState.lateLoaded = true;
+    delete g_PluginState.lateLoadTimer;
+    g_PluginState.lateLoadTimer = CreateTimer(0.1, Timer_FinalizeLateLoad, _, TIMER_FLAG_NO_MAPCHANGE);
 
     /* Iterate up to MAXPLAYERS so no slot can retain stale map-scoped flags or
      * timer handles if MaxClients changes between map transitions. */
