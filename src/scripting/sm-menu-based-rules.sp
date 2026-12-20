@@ -473,17 +473,32 @@ public void OnMapStart()
     g_PluginState.intermissionCalled = false;
 
     /* Connected clients do not fire OnClientConnected across map changes;
-     * clear per-session spawn, input, and readiness timestamps for the new map. */
+     * clear per-session spawn, input, readiness timestamps, and transient menu/timer
+     * state (TIMER_FLAG_NO_MAPCHANGE timers are already freed by SourceMod on map end). */
     for (int i = 1; i <= MaxClients; i++)
     {
         if (IsClientConnected(i))
         {
-            g_Player[i].hasSpawned     = false;
-            g_Player[i].hasActed       = false;
-            g_Player[i].actedSinceTime = 0.0;
-            g_Player[i].lastInputTime  = 0.0;
-            g_Player[i].readySinceTime = 0.0;
-            g_Player[i].lastButtons    = 0;
+            g_Player[i].retryTimer       = null;
+            g_Player[i].displayCount     = 0;
+            g_Player[i].mandatoryActive  = false;
+            g_Player[i].replacingPanel   = false;
+            g_Player[i].optionsActive    = false;
+            g_Player[i].adminForced      = false;
+            g_Player[i].kickPending      = false;
+            g_Player[i].explicitDisagree = false;
+            g_Player[i].kickSerial++;
+            g_Player[i].hasSpawned       = false;
+            g_Player[i].hasActed         = false;
+            g_Player[i].actedSinceTime   = 0.0;
+            g_Player[i].lastInputTime    = 0.0;
+            g_Player[i].readySinceTime   = 0.0;
+            g_Player[i].lastButtons      = 0;
+
+            if (g_Player[i].adminChecked && g_Player[i].cookiesCached)
+            {
+                EvaluateClientJoinRules(i);
+            }
         }
     }
 }
