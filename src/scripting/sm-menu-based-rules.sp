@@ -715,19 +715,27 @@ enum struct PluginState
      */
     void SetExpirationHours(int hours)
     {
-        /* Guard disabled expiration (<= 0) and 32-bit overflow threshold (>= 596523)
-         * via sequential range checks before multiplying hours into seconds. */
-        if (hours <= 0)
+        /* Encode disabled expiration (hours <= 0) and 32-bit signed overflow ceiling
+         * (hours >= 596523) into a 2-bit state for switch dispatch:
+         *   bit 1 (2..3): hours <= 0 -> disable expiration (0)
+         *   bit 0 (1):    hours >= 596523 -> clamp to 2,147,482,800 seconds
+         *   0:            valid positive range -> multiply hours * 3600 */
+        int rangeBits = (view_as<int>(hours <= 0) << 1) | view_as<int>(hours >= 596523);
+        switch (rangeBits)
         {
-            this.expiration = 0;
-            return;
+            case 2, 3:
+            {
+                this.expiration = 0;
+            }
+            case 1:
+            {
+                this.expiration = 2147482800;
+            }
+            default:
+            {
+                this.expiration = hours * 3600;
+            }
         }
-        if (hours >= 596523)
-        {
-            this.expiration = 2147482800;
-            return;
-        }
-        this.expiration = hours * 3600;
     }
 
     /**
