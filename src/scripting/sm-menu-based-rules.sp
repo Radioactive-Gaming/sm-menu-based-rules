@@ -1302,22 +1302,24 @@ enum struct TextSanitizer
             return (endIdx > 0) ? endIdx : 0;
         }
 
-        /* Fast-path pure ASCII trailing byte: a single-byte 0x00..0x7F code point cannot be truncated. */
+        /* Fast-path pure ASCII trailing byte (high bit 0x80 clear -> 0x00..0x7F):
+         * a single-byte ASCII code point cannot be truncated. */
         if ((buffer[endIdx - 1] & 0x80) == 0)
         {
             return endIdx;
         }
 
-        /* Walk backward past any UTF-8 continuation bytes (10xxxxxx / 0x80..0xBF)
-         * to locate the leading byte of the final code point sequence. */
+        /* Walk backward past any UTF-8 continuation bytes (top 2 bits 0xC0 == 0x80 -> 10xxxxxx / 0x80..0xBF)
+         * to locate the leading byte of the final multi-byte code point sequence. */
         int i = endIdx - 1;
         while (i > startIdx && (buffer[i] & 0xC0) == 0x80)
         {
             i--;
         }
 
-        /* If the earliest inspected byte is still a continuation byte (10xxxxxx),
-         * there is no valid leading byte within [startIdx, endIdx); strip the orphan. */
+        /* Mask signed Pawn cell to unsigned byte (0x00..0xFF). If the earliest inspected byte
+         * is still a continuation byte (10xxxxxx / 0x80..0xBF), no valid lead byte exists
+         * within [startIdx, endIdx); strip the orphaned continuation byte. */
         int lead = buffer[i] & 0xFF;
         if ((lead & 0xC0) == 0x80)
         {
@@ -1325,14 +1327,15 @@ enum struct TextSanitizer
             return i;
         }
 
-        /* Single-byte ASCII (0xxxxxxx) requires no trailing continuation bytes. */
+        /* Single-byte ASCII (high bit 0x80 clear -> 0xxxxxxx) requires no trailing continuation bytes. */
         if ((lead & 0x80) == 0)
         {
             return endIdx;
         }
 
         /* Decode expected total UTF-8 sequence length from the leading byte's
-         * high bit prefix per RFC 3629 (110xxxxx = 2, 1110xxxx = 3, 11110xxx = 4). */
+         * top-5-bit prefix mask (0xF8 = 11111000b) per RFC 3629:
+         * 110xxxxx (0xC0..0xD8) = 2 bytes, 1110xxxx (0xE0..0xE8) = 3 bytes, 11110xxx (0xF0) = 4 bytes. */
         int expectedLen = 1;
         switch (lead & 0xF8)
         {
@@ -1371,8 +1374,11 @@ enum struct TextSanitizer
             }
         }
 
-        /* Validate second byte against overlong encodings, UTF-16 surrogates (U+D800..U+DFFF),
-         * and code points above U+10FFFF when a continuation byte is present. */
+        /* Validate second byte (masked with 0xFF) against RFC 3629 invalid ranges when present:
+         * - 0xE0 with b1 < 0xA0: overlong 3-byte sequence (< U+0800)
+         * - 0xED with b1 >= 0xA0: UTF-16 surrogate halves (U+D800..U+DFFF)
+         * - 0xF0 with b1 < 0x90: overlong 4-byte sequence (< U+10000)
+         * - 0xF4 with b1 >= 0x90: out-of-range scalar values (> U+10FFFF) */
         if ((i + 1) < endIdx)
         {
             int b1 = buffer[i + 1] & 0xFF;
