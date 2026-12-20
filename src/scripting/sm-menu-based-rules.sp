@@ -359,10 +359,17 @@ public void OnPluginStart()
     /* Hook round/game state events via HookEventEx so non-TF2 games load cleanly */
     HookEventEx("teamplay_round_start",     Event_RoundStart, EventHookMode_PostNoCopy);
     HookEventEx("teamplay_restart_round",   Event_RoundStart, EventHookMode_PostNoCopy);
+    HookEventEx("round_start",              Event_RoundStart, EventHookMode_PostNoCopy);
+    HookEventEx("dod_round_start",          Event_RoundStart, EventHookMode_PostNoCopy);
     HookEventEx("teamplay_round_win",       Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("teamplay_round_stalemate", Event_RoundWin,   EventHookMode_PostNoCopy);
+    HookEventEx("round_end",                Event_RoundWin,   EventHookMode_PostNoCopy);
+    HookEventEx("dod_round_win",            Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("teamplay_game_over",       Event_GameOver,   EventHookMode_PostNoCopy);
     HookEventEx("tf_game_over",             Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("cs_intermission",          Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("finale_win",               Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("map_transition",           Event_GameOver,   EventHookMode_PostNoCopy);
     HookEventEx("server_changelevel",       Event_GameOver,   EventHookMode_PostNoCopy);
 
     /* Load translation files */
