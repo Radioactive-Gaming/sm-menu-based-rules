@@ -1485,6 +1485,8 @@ public Action Command_AdminShowRules(int client, int args)
     char safeAdminName[MAX_NAME_LENGTH];
     char adminAuth[32] = "STEAM_ID_PENDING";
     bool adminInfoReady = false;
+    /* Cache invoking admin client validity once before iterating targets. */
+    bool validAdminClient = (client > 0 && IsClientInGame(client));
     /* Hoist per-target string buffers outside the loop so spcomp64 emits a single
      * VM stack allocation and zero-fill instead of re-zeroing 160 bytes per target
      * when matching multi-target filters such as @all or @blue. */
@@ -1569,7 +1571,7 @@ public Action Command_AdminShowRules(int client, int args)
 
         /* Lazily resolve and sanitize invoking admin metadata only once at least
          * one eligible target is processed, avoiding wasted native calls on no-ops. */
-        if (!adminInfoReady && client > 0 && IsClientInGame(client))
+        if (!adminInfoReady && validAdminClient)
         {
             adminUserId = (g_Player[client].userId > 0) ? g_Player[client].userId : GetClientUserId(client);
             FormatSafeClientName(client, safeAdminName, sizeof(safeAdminName), adminInfoReady);
