@@ -658,6 +658,12 @@ enum struct PluginState
                     {
                         players[i].ScheduleKick(0.5, true);
                     }
+                    else
+                    {
+                        /* Reset joinRulesEvaluated when aborting without a kick so later
+                         * ConVar changes can re-evaluate the client cleanly. */
+                        players[i].joinRulesEvaluated = false;
+                    }
                 }
             }
             return true;
