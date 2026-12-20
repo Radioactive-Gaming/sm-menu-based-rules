@@ -2906,7 +2906,18 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
                 else if (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending)
                 {
-                    g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
+                    /* Match MenuCancel_Interrupted: only retry or penalize automatic prompts while
+                     * sm_showrules_showonjoin remains enabled, unless an admin forced the prompt. */
+                    if (g_PluginState.showOnJoin || g_Player[param1].forceOptions)
+                    {
+                        g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick);
+                    }
+                    else
+                    {
+                        g_Player[param1].forceOptions = false;
+                        delete g_Player[param1].retryTimer;
+                        g_Player[param1].ClearRetryTimerRef();
+                    }
                 }
                 else
                 {
