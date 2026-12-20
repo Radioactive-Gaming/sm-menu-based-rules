@@ -176,6 +176,64 @@ enum struct Player
     }
 
     /**
+     * @brief Reads, validates, and caches the client's stored rules agreement timestamp.
+     *
+     * Normalizes corrupted, non-numeric, or clock-skewed future timestamps to `0`
+     * in both memory and ClientPrefs storage.
+     *
+     * @param[in] cookie      Registered ClientPrefs Cookie handle (or null if unavailable).
+     * @param[in] expiration  Agreement expiration window in seconds (0 = never expires).
+     * @return                None.
+     */
+    void LoadCookieTimestamp(Cookie cookie, int expiration)
+    {
+        this.cookiesCached = true;
+        int cookieTimestamp = 0;
+
+        if (cookie != null)
+        {
+            char cookieValue[32];
+            cookie.Get(this.index, cookieValue, sizeof(cookieValue));
+            int trimmedLen = TrimString(cookieValue);
+
+            if (trimmedLen > 0)
+            {
+                int parsed = 0;
+                int bytesConsumed = StringToIntEx(cookieValue, parsed);
+
+                if (bytesConsumed == trimmedLen && parsed > 0)
+                {
+                    /* When expiration is disabled (0 = never expires), accept any positive
+                     * timestamp without invoking GetTime(); otherwise guard against future
+                     * timestamps caused by server clock skew. */
+                    if (expiration <= 0)
+                    {
+                        cookieTimestamp = parsed;
+                    }
+                    else
+                    {
+                        int now = GetTime();
+                        if (parsed <= now)
+                        {
+                            cookieTimestamp = parsed;
+                        }
+                        else
+                        {
+                            cookie.SetInt(this.index, 0);
+                        }
+                    }
+                }
+                else
+                {
+                    cookie.SetInt(this.index, 0);
+                }
+            }
+        }
+
+        this.agreedTimestamp = cookieTimestamp;
+    }
+
+    /**
      * @brief Starts or restarts the repeating menu display retry timer.
      *
      * @param[in] resetAttempts  True to reset displayCount to 0 (new prompt), false
@@ -1992,58 +2050,7 @@ public void OnClientCookiesCached(int client)
         return;
     }
 
-    /* Mark ClientPrefs cookie loading complete for this session */
-    g_Player[client].cookiesCached = true;
-
-    int cookieTimestamp = 0;
-    /* Only query ClientPrefs storage when the cookie handle registered successfully. */
-    if (g_PluginState.cookie != null)
-    {
-        /* Read the stored Unix timestamp string and strip surrounding whitespace */
-        char cookieValue[32];
-        g_PluginState.cookie.Get(client, cookieValue, sizeof(cookieValue));
-        int trimmedLen = TrimString(cookieValue);
-
-        if (trimmedLen > 0)
-        {
-            /* Parse the entire trimmed string as a positive base-10 integer timestamp */
-            int parsed = 0;
-            int bytesConsumed = StringToIntEx(cookieValue, parsed);
-
-            if (bytesConsumed == trimmedLen && parsed > 0)
-            {
-                /* When expiration is disabled (0 = never expires), accept any positive
-                 * timestamp without invoking GetTime(); otherwise guard against future
-                 * timestamps caused by server clock skew. */
-                if (g_PluginState.expiration <= 0)
-                {
-                    cookieTimestamp = parsed;
-                }
-                else
-                {
-                    int now = GetTime();
-                    if (parsed <= now)
-                    {
-                        cookieTimestamp = parsed;
-                    }
-                    else
-                    {
-                        /* Reset future timestamps caused by server clock skew so later
-                         * changes to sm_showrules_expiration 0 cannot revive invalid cookies. */
-                        g_PluginState.cookie.SetInt(client, 0);
-                    }
-                }
-            }
-            else
-            {
-                /* Normalize genuinely corrupted/non-numeric cookie values to 0 regardless of
-                 * current plugin enable state so ClientPrefs storage stays clean. */
-                g_PluginState.cookie.SetInt(client, 0);
-            }
-        }
-    }
-
-    g_Player[client].agreedTimestamp = cookieTimestamp;
+    g_Player[client].LoadCookieTimestamp(g_PluginState.cookie, g_PluginState.expiration);
 
     /* Trigger join-rules evaluation if OnClientPostAdminCheck() already completed */
     if (g_Player[client].adminChecked)
