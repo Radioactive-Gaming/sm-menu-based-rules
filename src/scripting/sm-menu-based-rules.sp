@@ -2678,6 +2678,50 @@ enum struct RulesCommandHandler
             }
         }
     }
+
+    /**
+     * @brief Dispatches `MenuAction_Select` and `MenuAction_Cancel` for a rules panel.
+     *
+     * @param[in]     action     MenuAction type (already filtered to Select/Cancel).
+     * @param[in]     client     Validated client index (1..MaxClients).
+     * @param[in]     param2     Selected item slot or MenuCancel reason.
+     * @param[in,out] player     Target client Player state struct.
+     * @param[in]     state      Global PluginState configuration struct.
+     * @param[in,out] cache      Cached translation phrase metadata.
+     * @param[in]     sanitizer  UTF-8 and client/panel text sanitizer helper.
+     * @param[in]     notifier   Stateless localized chat notification helper.
+     * @return                   0.
+     */
+    int HandlePanelAction(MenuAction action, int client, int param2, Player player, PluginState state, TranslationCache cache, TextSanitizer sanitizer, ChatNotifier notifier)
+    {
+        if (player.expectedEndGen != player.activePanelGen)
+        {
+            return 0;
+        }
+
+        player.voluntaryActive = false;
+        if (!player.mandatoryActive)
+        {
+            return 0;
+        }
+
+        bool hadOptions = player.panelHasOptions;
+        player.mandatoryActive = false;
+        player.panelHasOptions = false;
+
+        switch (action)
+        {
+            case MenuAction_Select:
+            {
+                this.HandlePanelSelection(client, param2, hadOptions, player, state, cache, sanitizer, notifier);
+            }
+            case MenuAction_Cancel:
+            {
+                this.HandlePanelCancel(client, param2, hadOptions, player, state);
+            }
+        }
+        return 0;
+    }
 }
 
 /* ============================================================================
