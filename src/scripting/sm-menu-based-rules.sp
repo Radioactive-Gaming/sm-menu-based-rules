@@ -591,6 +591,86 @@ enum struct PluginState
         this.cvExpiration.AddChangeHook(callback);
         this.cvDisagreeFlag.AddChangeHook(callback);
     }
+
+    /**
+     * @brief Applies live updates for scalar, attempt-limit, and flag ConVars.
+     *
+     * @param[in]     convar    Handle to the ConVar that changed.
+     * @param[in]     newValue  New value string after the change.
+     * @param[in,out] players   Global per-slot Player state array.
+     * @return                  True if convar was handled, false otherwise.
+     */
+    bool HandleScalarConVarChange(ConVar convar, const char[] newValue, Player[] players)
+    {
+        if (convar == this.cvMenuTime)
+        {
+            /* Clamp menuTime >= 1 so forcing 0 via sm_cvar cannot turn timed panels
+             * into MENU_TIME_FOREVER (0) panels that never expire. */
+            int newMenuTime = convar.IntValue;
+            this.menuTime = (newMenuTime > 0) ? newMenuTime : 1;
+            return true;
+        }
+        if (convar == this.cvDisplayAttempts)
+        {
+            int newAttempts = convar.IntValue;
+            this.displayAttempts = (newAttempts > 0) ? newAttempts : 1;
+
+            /* Immediately enforce a lowered attempt limit on any client whose
+             * accumulated retry count already meets or exceeds the new threshold. */
+            if (this.enabled)
+            {
+                for (int i = 1; i <= MaxClients; i++)
+                {
+                    if (players[i].retryTimer == null ||
+                        players[i].deferredGraceTick ||
+                        players[i].kickPending ||
+                        players[i].displayCount < this.displayAttempts)
+                    {
+                        continue;
+                    }
+
+                    if (!IsClientConnected(i) || IsFakeClient(i))
+                    {
+                        continue;
+                    }
+
+                    bool hadForceOptions = players[i].forceOptions;
+                    delete players[i].retryTimer;
+                    players[i].ClearRetryTimerRef();
+                    players[i].forceOptions = false;
+
+                    if (this.displayFailureKick && (this.showMenuOptions || hadForceOptions))
+                    {
+                        players[i].ScheduleKick(0.5, true);
+                    }
+                }
+            }
+            return true;
+        }
+        if (convar == this.cvDisplayFailureKick)
+        {
+            this.displayFailureKick = convar.BoolValue;
+            LogMessage("[INFO] Display failure kick %s.", this.displayFailureKick ? "enabled" : "disabled");
+
+            if (!this.displayFailureKick)
+            {
+                for (int i = 1; i <= MaxClients; i++)
+                {
+                    if (players[i].kickPending && players[i].kickFromFailure && IsClientConnected(i) && !IsFakeClient(i))
+                    {
+                        players[i].CancelKick();
+                    }
+                }
+            }
+            return true;
+        }
+        if (convar == this.cvDisagreeFlag)
+        {
+            this.SetDisagreeFlags(newValue);
+            return true;
+        }
+        return false;
+    }
 }
 
 /**
@@ -2160,54 +2240,12 @@ public void OnClientDisconnect(int client)
  */
 public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] newValue)
 {
-    if (convar == g_PluginState.cvMenuTime)
+    if (g_PluginState.HandleScalarConVarChange(convar, newValue, g_Player))
     {
-        /* Clamp menuTime >= 1 so forcing 0 via sm_cvar cannot turn timed panels
-         * into MENU_TIME_FOREVER (0) panels that never expire. */
-        int newMenuTime = convar.IntValue;
-        g_PluginState.menuTime = (newMenuTime > 0) ? newMenuTime : 1;
+        return;
     }
-    else if (convar == g_PluginState.cvDisplayAttempts)
-    {
-        int newAttempts = convar.IntValue;
-        g_PluginState.displayAttempts = (newAttempts > 0) ? newAttempts : 1;
 
-        /* Immediately enforce a lowered attempt limit on any client whose
-         * accumulated retry count already meets or exceeds the new threshold. */
-        if (g_PluginState.enabled)
-        {
-            for (int i = 1; i <= MaxClients; i++)
-            {
-                /* Evaluate cheap Pawn state guards first to skip C++ native calls
-                 * for idle players, bots, and empty slots. Preserve the one-time
-                 * grace tick for deferred admin prompts (deferredGraceTick == true). */
-                if (g_Player[i].retryTimer == null ||
-                    g_Player[i].deferredGraceTick ||
-                    g_Player[i].kickPending ||
-                    g_Player[i].displayCount < g_PluginState.displayAttempts)
-                {
-                    continue;
-                }
-
-                if (!IsClientConnected(i) || IsFakeClient(i))
-                {
-                    continue;
-                }
-
-                bool hadForceOptions = g_Player[i].forceOptions;
-                delete g_Player[i].retryTimer;
-                g_Player[i].ClearRetryTimerRef();
-                g_Player[i].forceOptions = false;
-
-                /* Only kick on display-attempt exhaustion when Agree/Disagree options are required. */
-                if (g_PluginState.displayFailureKick && (g_PluginState.showMenuOptions || hadForceOptions))
-                {
-                    g_Player[i].ScheduleKick(0.5, true);
-                }
-            }
-        }
-    }
-    else if (convar == g_PluginState.cvExpiration)
+    if (convar == g_PluginState.cvExpiration)
     {
         g_PluginState.SetExpirationHours(convar.IntValue);
 
@@ -2419,25 +2457,6 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             }
         }
     }
-    else if (convar == g_PluginState.cvDisplayFailureKick)
-    {
-        /* Update cached toggle controlling whether exhausted display attempts trigger a kick */
-        g_PluginState.displayFailureKick = convar.BoolValue;
-        LogMessage("[INFO] Display failure kick %s.", g_PluginState.displayFailureKick ? "enabled" : "disabled");
-
-        if (!g_PluginState.displayFailureKick)
-        {
-            /* Cancel any queued kicks that were triggered solely by display-attempt exhaustion */
-            for (int i = 1; i <= MaxClients; i++)
-            {
-                /* Check Pawn flags first so slots without a pending failure kick avoid C++ native calls. */
-                if (g_Player[i].kickPending && g_Player[i].kickFromFailure && IsClientConnected(i) && !IsFakeClient(i))
-                {
-                    g_Player[i].CancelKick();
-                }
-            }
-        }
-    }
     else if (convar == g_PluginState.cvShowMenuOptions)
     {
         g_PluginState.showMenuOptions = convar.BoolValue;
@@ -2516,10 +2535,6 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 }
             }
         }
-    }
-    else if (convar == g_PluginState.cvDisagreeFlag)
-    {
-        g_PluginState.SetDisagreeFlags(newValue);
     }
 }
 
