@@ -2533,6 +2533,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 int requiredFlags = g_PluginState.disagreeFlags;
                 char safeClientName[MAX_NAME_LENGTH];
                 bool nameReady = false;
+                /* Hoist fallback buffer outside the loop so spcomp64 emits a single VM stack
+                 * allocation/zero-fill and formats LANG_SERVER at most once per broadcast. */
+                char fallbackChatMsg[250];
+                bool fallbackReady = false;
 
                 /* Cache formatted messages per language ID so FormatEx() and
                  * TrimIncompleteUtf8() execute once per distinct active language
@@ -2575,12 +2579,15 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         {
                             /* Format using LANG_SERVER so clients with language IDs >= 16 never
                              * receive another player's non-default language string. */
-                            char fallbackChatMsg[250];
-                            FormatSafeClientName(param1, safeClientName, sizeof(safeClientName), nameReady);
-                            int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", LANG_SERVER);
-                            if (msgLen > 0)
+                            if (!fallbackReady)
                             {
-                                TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
+                                FormatSafeClientName(param1, safeClientName, sizeof(safeClientName), nameReady);
+                                int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", LANG_SERVER);
+                                if (msgLen > 0)
+                                {
+                                    TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
+                                }
+                                fallbackReady = true;
                             }
                             PrintToChat(i, "%s", fallbackChatMsg);
                         }
