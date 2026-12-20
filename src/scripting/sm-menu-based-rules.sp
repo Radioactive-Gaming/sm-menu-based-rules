@@ -518,6 +518,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 g_Player[i].displayCount = 0;
                 g_Player[i].mandatoryActive = false;
                 g_Player[i].adminForced = false;
+                g_Player[i].kickPending = false;
             }
         }
     }
@@ -1043,8 +1044,18 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_Player[param1].StartRetryTimer(false);
                 }
             }
-            case MenuCancel_Exit, MenuCancel_ExitBack, MenuCancel_NoDisplay:
+            case MenuCancel_Exit, MenuCancel_ExitBack:
             {
+                /* Re-queue without penalizing displayCount if the panel was exited within
+                 * 1 second of appearing (e.g., accidental '0' key press closing MOTD/class
+                 * panels or another plugin immediately superseding the radio panel). */
+                if (!g_PluginState.intermissionCalled && (GetTime() - g_Player[param1].menuShownTime) < 1)
+                {
+                    g_Player[param1].StartRetryTimer(false);
+                    return 0;
+                }
+
+                /* Fall through to standard retry accounting for deliberate exits. */
                 if (!g_PluginState.intermissionCalled)
                 {
                     g_Player[param1].displayCount++;
@@ -1054,6 +1065,28 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         g_Player[param1].ClearRetryTimerRef();
 
                         /* Never kick for display interruptions on admin-forced sm_showrules prompts. */
+                        if (g_PluginState.displayFailureKick && !g_Player[param1].adminForced)
+                        {
+                            g_Player[param1].ScheduleKick();
+                        }
+                    }
+                    else
+                    {
+                        g_Player[param1].StartRetryTimer(false);
+                    }
+                }
+            }
+            case MenuCancel_NoDisplay:
+            {
+                if (!g_PluginState.intermissionCalled)
+                {
+                    g_Player[param1].displayCount++;
+
+                    if (g_Player[param1].displayCount >= g_PluginState.displayAttempts)
+                    {
+                        g_Player[param1].ClearRetryTimerRef();
+
+                        /* Never kick for display failures on admin-forced sm_showrules prompts. */
                         if (g_PluginState.displayFailureKick && !g_Player[param1].adminForced)
                         {
                             g_Player[param1].ScheduleKick();
