@@ -609,17 +609,20 @@ enum struct PluginState
      */
     void SetExpirationHours(int hours)
     {
-        if (hours <= 0)
+        switch ((hours <= 0) ? 0 : ((hours >= 596523) ? 1 : 2))
         {
-            this.expiration = 0;
-        }
-        else if (hours >= 596523)
-        {
-            this.expiration = 2147482800;
-        }
-        else
-        {
-            this.expiration = hours * 3600;
+            case 0:
+            {
+                this.expiration = 0;
+            }
+            case 1:
+            {
+                this.expiration = 2147482800;
+            }
+            default:
+            {
+                this.expiration = hours * 3600;
+            }
         }
     }
 
@@ -1901,7 +1904,8 @@ enum struct RulesPanelRenderer
      * @param[in]     cache            Cached translation phrase metadata.
      * @param[in]     sanitizer        UTF-8 and panel text sanitizer helper.
      * @param[in]     voluntary        True if opened voluntarily via chat command (Close button only).
-     * @param[in]     skipClientCheck  True when caller already verified IsClientInGame / !IsFakeClient / !IsClientInKickQueue.
+     * @param[in]     skipClientCheck  True when caller already verified client validity, team != 0,
+     *                                 and unobstructed menu slot.
      * @return                         None.
      */
     void SendToClient(int client, Player player, PluginState state, TranslationCache cache, TextSanitizer sanitizer, bool voluntary = false, bool skipClientCheck = false)
@@ -1919,7 +1923,8 @@ enum struct RulesPanelRenderer
             return;
         }
 
-        if (!voluntary && (GetClientTeam(client) == 0 || GetClientMenu(client) != MenuSource_None))
+        /* Skip redundant GetClientTeam/GetClientMenu native calls when caller already verified slot readiness. */
+        if (!skipClientCheck && !voluntary && (GetClientTeam(client) == 0 || GetClientMenu(client) != MenuSource_None))
         {
             if (!state.intermissionCalled)
             {
@@ -3280,20 +3285,19 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         }
         case MenuCancel_Interrupted, MenuCancel_ExitBack, MenuCancel_NoDisplay:
         {
-            if (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending &&
-                (g_PluginState.showOnJoin || (hadOptions && g_Player[param1].forceOptions)))
-            {
-                /* Use a 0.5s initial retry when on an active team so transient menu interruptions
-                 * reprompt promptly; Timer_CheckForMenu backs off to 3.0s if still obstructed.
-                 * Only kick on attempt exhaustion when Agree/Disagree options were required (hadOptions). */
-                float retryDelay = (param2 == MenuCancel_Interrupted && IsClientInGame(param1) && GetClientTeam(param1) != 0) ? 0.5 : 3.0;
-                bool kickOnFail = (hadOptions && g_PluginState.displayFailureKick);
-                g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, true, retryDelay);
-            }
-            else
+            if (g_PluginState.intermissionCalled || g_Player[param1].kickPending ||
+                (!g_PluginState.showOnJoin && (!hadOptions || !g_Player[param1].forceOptions)))
             {
                 g_Player[param1].StopRetryAndClearForce();
+                return 0;
             }
+
+            /* Use a 0.5s initial retry when on an active team so transient menu interruptions
+             * reprompt promptly; Timer_CheckForMenu backs off to 3.0s if still obstructed.
+             * Only kick on attempt exhaustion when Agree/Disagree options were required (hadOptions). */
+            float retryDelay = (param2 == MenuCancel_Interrupted && IsClientInGame(param1) && GetClientTeam(param1) != 0) ? 0.5 : 3.0;
+            bool kickOnFail = (hadOptions && g_PluginState.displayFailureKick);
+            g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, true, retryDelay);
         }
     }
 
