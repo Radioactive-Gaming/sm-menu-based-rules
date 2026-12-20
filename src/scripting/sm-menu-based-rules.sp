@@ -1021,52 +1021,47 @@ enum struct PluginState
                 continue;
             }
 
-            if (this.showMenuOptions)
+            /* Determine whether the active mandatory panel's option mode no longer
+             * matches the updated ConVar (unless pinned by an admin force-prompt). */
+            bool needsUpgradeToOptions = (this.showMenuOptions && !players[i].panelHasOptions);
+            bool needsDowngradeToClose = (!this.showMenuOptions && players[i].panelHasOptions && !players[i].forceOptions);
+
+            if (!needsUpgradeToOptions && !needsDowngradeToClose)
             {
-                if (!players[i].panelHasOptions)
+                continue;
+            }
+
+            players[i].mandatoryActive = false;
+            players[i].panelHasOptions = false;
+            players[i].activePanelGen++;
+            players[i].CancelPanelIfOpen();
+
+            if (this.showOnJoin || players[i].forceOptions)
+            {
+                if (players[i].displayCount >= this.displayAttempts)
                 {
-                    players[i].mandatoryActive = false;
-                    players[i].panelHasOptions = false;
-                    players[i].activePanelGen++;
-                    players[i].CancelPanelIfOpen();
-                    if (this.showOnJoin || players[i].forceOptions)
+                    bool hadForceOptions = players[i].forceOptions;
+                    players[i].StopRetryAndClearForce();
+                    if (this.displayFailureKick && (this.showMenuOptions || hadForceOptions))
                     {
-                        if (players[i].displayCount >= this.displayAttempts)
-                        {
-                            players[i].ClearRetryTimerRef();
-                            players[i].forceOptions = false;
-                            if (this.displayFailureKick)
-                            {
-                                players[i].ScheduleKick(0.5, true);
-                            }
-                        }
-                        else
-                        {
-                            players[i].StartRetryTimer(false);
-                        }
+                        players[i].ScheduleKick(0.5, true);
                     }
                     else
                     {
-                        players[i].ClearRetryTimerRef();
                         players[i].joinRulesEvaluated = false;
                     }
                 }
-            }
-            else if (players[i].panelHasOptions && !players[i].forceOptions)
-            {
-                players[i].mandatoryActive = false;
-                players[i].panelHasOptions = false;
-                players[i].activePanelGen++;
-                players[i].CancelPanelIfOpen();
-                if (this.showOnJoin)
+                else
                 {
                     players[i].StartRetryTimer(false);
                 }
-                else
-                {
-                    players[i].ClearRetryTimerRef();
-                    players[i].joinRulesEvaluated = false;
-                }
+            }
+            else
+            {
+                /* Ensure any active retryTimer and forceOptions state are fully stopped
+                 * when aborting a mid-prompt panel while showOnJoin is disabled. */
+                players[i].StopRetryAndClearForce();
+                players[i].joinRulesEvaluated = false;
             }
         }
     }
