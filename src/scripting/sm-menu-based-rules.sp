@@ -419,6 +419,8 @@ public void OnMapStart()
  */
 public void OnClientConnected(int client)
 {
+    /* Guarantee a clean per-slot state in case a prior disconnect was missed. */
+    g_Player[client].Reset();
     g_Player[client].userId = GetClientUserId(client);
 }
 
