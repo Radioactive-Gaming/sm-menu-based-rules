@@ -557,6 +557,34 @@ enum struct PluginState
     }
 
     /**
+     * @brief Prepares global state and arms the late-load fallback timer at map start.
+     *
+     * @param[in] callback  Timer callback invoked if OnConfigsExecuted does not fire first.
+     * @return              None.
+     */
+    void OnMapStart(Timer callback)
+    {
+        this.intermissionCalled = false;
+        this.lateLoaded = true;
+        delete this.lateLoadTimer;
+        this.lateLoadTimer = CreateTimer(0.1, callback, _, TIMER_FLAG_NO_MAPCHANGE);
+    }
+
+    /**
+     * @brief Clears map-scoped intermission and timer references at map end.
+     *
+     * @note   TIMER_FLAG_NO_MAPCHANGE automatically closes lateLoadTimer across
+     *         map transitions, so the handle reference is nulled without delete.
+     *
+     * @return None.
+     */
+    void OnMapEnd()
+    {
+        this.intermissionCalled = false;
+        this.lateLoadTimer = null;
+    }
+
+    /**
      * @brief Converts expiration hours to seconds with 32-bit overflow clamping.
      *
      * @note   SourcePawn 1.12 `int` cells are strictly 32-bit signed integers
@@ -2518,17 +2546,12 @@ public void OnPluginStart()
  */
 public void OnMapStart()
 {
-    g_PluginState.intermissionCalled = false;
-
     /* Re-sync cached phrase flags in case sm_reload_translations ran since last map */
     g_TranslationCache.Refresh();
 
-    /* Gate join-time evaluation across OnMapStart() transitions until
-     * OnConfigsExecuted() (or Timer_FinalizeLateLoad) applies AutoExecConfig
-     * and per-map ConVar overrides. */
-    g_PluginState.lateLoaded = true;
-    delete g_PluginState.lateLoadTimer;
-    g_PluginState.lateLoadTimer = CreateTimer(0.1, Timer_FinalizeLateLoad, _, TIMER_FLAG_NO_MAPCHANGE);
+    /* Reset intermission state and gate join-time evaluation until OnConfigsExecuted()
+     * (or Timer_FinalizeLateLoad) applies AutoExecConfig and per-map overrides. */
+    g_PluginState.OnMapStart(Timer_FinalizeLateLoad);
 
     /* Iterate up to MAXPLAYERS so no slot can retain stale map-scoped flags or
      * timer handles if MaxClients changes between map transitions. */
@@ -2612,9 +2635,7 @@ public void OnClientConnected(int client)
  */
 public void OnMapEnd()
 {
-    g_PluginState.intermissionCalled = false;
-    /* TIMER_FLAG_NO_MAPCHANGE auto-closes lateLoadTimer across map transitions. */
-    g_PluginState.lateLoadTimer = null;
+    g_PluginState.OnMapEnd();
 
     /* Iterate up to MAXPLAYERS to guarantee full array cleanup across map boundaries. */
     for (int i = 1; i <= MAXPLAYERS; i++)
@@ -2905,6 +2926,7 @@ public Action Command_AdminShowRules(int client, int args)
             delete g_Player[target].retryTimer;
             g_Player[target].ClearRetryTimerRef();
             g_Player[target].CancelKick();
+            g_Player[target].deferredGraceTick = false;
 
             g_PanelRenderer.SendToClient(target, g_Player[target], g_PluginState, g_TranslationCache, g_Sanitizer, false, true);
 
