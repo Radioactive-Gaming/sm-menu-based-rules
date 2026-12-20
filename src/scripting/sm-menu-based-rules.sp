@@ -462,7 +462,10 @@ public void OnClientCookiesCached(int client)
     g_Player[client].cookiesCached = true;
 
     int cookieTimestamp = g_PluginState.cookie.GetInt(client);
-    g_Player[client].agreedTimestamp = (cookieTimestamp > 0 && cookieTimestamp <= GetTime()) ? cookieTimestamp : 0;
+    if (cookieTimestamp > g_Player[client].agreedTimestamp && cookieTimestamp <= GetTime())
+    {
+        g_Player[client].agreedTimestamp = cookieTimestamp;
+    }
 
     if (g_Player[client].adminChecked)
     {
@@ -541,6 +544,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     g_Player[i].displayCount = 0;
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].optionsActive = false;
+                    g_Player[i].kickPending = false;
                 }
             }
         }
@@ -563,6 +567,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     g_Player[i].displayCount = 0;
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].optionsActive = false;
+                    g_Player[i].kickPending = false;
                 }
             }
         }
@@ -571,6 +576,15 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     {
         g_PluginState.displayFailureKick = convar.BoolValue;
         LogMessage("[INFO] Display failure kick %s.", g_PluginState.displayFailureKick ? "enabled" : "disabled");
+
+        /* Reset accumulated display retry counters if failure kicking is disabled live. */
+        if (!g_PluginState.displayFailureKick)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                g_Player[i].displayCount = 0;
+            }
+        }
     }
     else if (convar == g_cvShowMenuOptions)
     {
@@ -1207,6 +1221,22 @@ public Action Timer_KickPlayer(Handle timer, int userid)
         /* Do not kick if the plugin was disabled or map intermission began
          * during the 0.5-second kick delay window. */
         if (!g_PluginState.enabled || g_PluginState.intermissionCalled)
+        {
+            return Plugin_Stop;
+        }
+
+        /* Abort kick if automatic join enforcement was disabled live while the
+         * 0.5-second kick delay timer was pending. */
+        if (!g_PluginState.showOnJoin && !g_Player[client].adminForced)
+        {
+            return Plugin_Stop;
+        }
+
+        /* Abort kick if the client gained admin bypass privileges or admin
+         * enforcement was disabled live during the kick delay window. */
+        if (!g_PluginState.showToAdmins &&
+            IsClientInGame(client) &&
+            CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
         {
             return Plugin_Stop;
         }
