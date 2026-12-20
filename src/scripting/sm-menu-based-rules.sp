@@ -2254,13 +2254,16 @@ public Action Command_AdminShowRules(int client, int args)
         }
 
         bool wasPluginPanelOpen = (g_Player[target].mandatoryActive || g_Player[target].voluntaryActive);
-        MenuSource currentMenu = GetClientMenu(target);
-        bool slotUnobstructed = (currentMenu == MenuSource_None || (currentMenu == MenuSource_Normal && wasPluginPanelOpen));
+        /* Only query GetClientMenu() once the target has joined a team (including Spectator)
+         * so unassigned players on team 0 skip a C++ native call during multi-target commands. */
+        int targetTeam = GetClientTeam(target);
+        MenuSource currentMenu = (targetTeam != 0) ? GetClientMenu(target) : MenuSource_None;
+        bool slotUnobstructed = (targetTeam != 0 && (currentMenu == MenuSource_None || (currentMenu == MenuSource_Normal && wasPluginPanelOpen)));
 
         g_Player[target].joinRulesEvaluated = true;
         g_Player[target].forceOptions = true;
 
-        if (GetClientTeam(target) != 0 && slotUnobstructed)
+        if (slotUnobstructed)
         {
             /* Clear mandatory state before dispatching; preserve voluntaryActive until
              * ShowRulesMenu() confirms Panel.Send() succeeded so a failed send never
@@ -2304,7 +2307,7 @@ public Action Command_AdminShowRules(int client, int args)
                 g_Player[target].voluntaryActive = false;
                 g_Player[target].panelHasOptions = false;
                 g_Player[target].activePanelGen++;
-                if (currentMenu == MenuSource_Normal)
+                if (targetTeam != 0 && currentMenu == MenuSource_Normal)
                 {
                     /* Reuse CancelPanelIfOpen(false) since currentMenu is already verified. */
                     g_Player[target].CancelPanelIfOpen(false);
