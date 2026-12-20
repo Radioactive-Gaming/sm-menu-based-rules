@@ -839,19 +839,28 @@ enum struct TextSanitizer
                 if (src[i + 1] != '\0' && (src[i + 1] & 0xC0) == 0x80)
                 {
                     int b1 = src[i + 1] & 0xFF;
-                    if (b0 == 0xC2 && (b1 <= 0xA0 || b1 == 0xAD))
+                    switch (b0)
                     {
-                        if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                        case 0xC2:
                         {
-                            dest[writeIdx++] = ' ';
+                            if (b1 <= 0xA0 || b1 == 0xAD)
+                            {
+                                if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                                {
+                                    dest[writeIdx++] = ' ';
+                                }
+                                i += 1;
+                                continue;
+                            }
                         }
-                        i += 1;
-                        continue;
-                    }
-                    if (b0 == 0xCC || (b0 == 0xCD && b1 <= 0xAF))
-                    {
-                        i += 1;
-                        continue;
+                        case 0xCC, 0xCD:
+                        {
+                            if (b0 == 0xCC || b1 <= 0xAF)
+                            {
+                                i += 1;
+                                continue;
+                            }
+                        }
                     }
                     if (writeIdx + 2 > maxInput)
                     {
