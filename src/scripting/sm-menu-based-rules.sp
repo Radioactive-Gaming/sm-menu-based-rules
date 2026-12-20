@@ -920,7 +920,10 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
         {
             for (int i = 1; i <= MaxClients; i++)
             {
-                if (!IsClientInGame(i) || IsFakeClient(i) || g_Player[i].kickPending)
+                /* Check IsClientConnected() rather than IsClientInGame() so clients
+                 * still loading into the map after admin/cookie checks also respect
+                 * a lowered attempt limit immediately. */
+                if (!IsClientConnected(i) || IsFakeClient(i) || g_Player[i].kickPending)
                 {
                     continue;
                 }
