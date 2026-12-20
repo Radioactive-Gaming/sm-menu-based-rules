@@ -1099,38 +1099,11 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Exit, MenuCancel_ExitBack:
             {
-                /* Re-queue without penalizing displayCount if the panel was exited within
-                 * 1 second of appearing or while the player is unassigned (team 0, e.g.,
-                 * opening team selection), matching Timer_CheckForMenu behavior. */
-                if (!g_PluginState.intermissionCalled &&
-                    (!IsClientInGame(param1) ||
-                     GetClientTeam(param1) == 0 ||
-                     (GetTime() - g_Player[param1].menuShownTime) < 1))
-                {
-                    g_Player[param1].StartRetryTimer(false);
-                    return 0;
-                }
-
-                /* Fall through to standard retry accounting for deliberate exits. */
+                /* Pressing 0 (slot10) dismisses the panel but is not a display failure
+                 * or an explicit disagreement; re-queue without incrementing displayCount. */
                 if (!g_PluginState.intermissionCalled)
                 {
-                    g_Player[param1].displayCount++;
-
-                    if (g_Player[param1].displayCount >= g_PluginState.displayAttempts)
-                    {
-                        g_Player[param1].ClearRetryTimerRef();
-
-                        /* Never kick for display interruptions on admin-forced sm_showrules prompts
-                         * or when Agree/Disagree enforcement is disabled. */
-                        if (g_PluginState.displayFailureKick && hadOptions && g_PluginState.showMenuOptions && !g_Player[param1].adminForced)
-                        {
-                            g_Player[param1].ScheduleKick();
-                        }
-                    }
-                    else
-                    {
-                        g_Player[param1].StartRetryTimer(false);
-                    }
+                    g_Player[param1].StartRetryTimer(false);
                 }
             }
             case MenuCancel_NoDisplay:
