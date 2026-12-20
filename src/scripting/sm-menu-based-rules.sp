@@ -815,6 +815,7 @@ public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
 {
     g_PluginState.intermissionCalled = true;
+    CancelPendingKicks();
 }
 
 /**
@@ -827,6 +828,7 @@ public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
 public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
 {
     g_PluginState.intermissionCalled = true;
+    CancelPendingKicks();
 }
 
 /**
@@ -842,6 +844,24 @@ public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
 public void EntityOutput_GameOver(const char[] output, int caller, int activator, float delay)
 {
     g_PluginState.intermissionCalled = true;
+    CancelPendingKicks();
+}
+
+/**
+ * Invalidates all pending delayed kick timers across all client slots so
+ * kicks queued right before round end or intermission cannot execute if a
+ * rapid round restart clears intermissionCalled within the 0.5s delay window.
+ */
+void CancelPendingKicks()
+{
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (g_Player[i].kickPending)
+        {
+            g_Player[i].kickPending = false;
+            g_Player[i].kickSerial++;
+        }
+    }
 }
 
 /**
@@ -1548,6 +1568,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
+                }
+                else if (g_PluginState.intermissionCalled && hadOptions)
+                {
+                    /* Re-queue the mandatory prompt for the next round if it timed out
+                     * during round-end/intermission rather than dropping enforcement. */
+                    g_Player[param1].displayCount = 0;
+                    g_Player[param1].StartRetryTimer(false);
+                    return 0;
                 }
                 g_Player[param1].adminForced = false;
             }
