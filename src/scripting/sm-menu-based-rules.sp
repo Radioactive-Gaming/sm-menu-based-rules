@@ -2125,6 +2125,38 @@ int TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
     return endIdx;
 }
 
+/**
+ * @brief Strips ASCII control characters from translated panel strings in place.
+ *
+ * Replaces embedded newlines, carriage returns, tabs, and chat color control
+ * bytes (`0x01`-`0x1F`, `0x7F`) with spaces so malformed or multi-line
+ * translation entries cannot disrupt Radio menu line counts or item keys.
+ *
+ * @param[in,out] buffer    Null-terminated UTF-8 string buffer to sanitize.
+ * @param[in]     len       Current byte length of buffer.
+ * @return                  Resulting byte length after sanitization.
+ */
+int SanitizePanelText(char[] buffer, int len)
+{
+    if (len <= 0)
+    {
+        return 0;
+    }
+
+    int i = 0;
+    while (i < len && buffer[i] != '\0')
+    {
+        int b = buffer[i] & 0xFF;
+        if ((b > 0x00 && b < 0x20) || b == 0x7F)
+        {
+            buffer[i] = ' ';
+        }
+        i++;
+    }
+
+    return i;
+}
+
 /* ============================================================================
  * Menu Display & Timers
  * ============================================================================ */
@@ -2209,12 +2241,14 @@ void ShowRulesMenu(int client, bool voluntary = false)
         if (qLen > 0)
         {
             qLen = TrimIncompleteUtf8(questionBuffer, 0, qLen);
+            qLen = SanitizePanelText(questionBuffer, qLen);
         }
 
         int yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
         if (yLen > 0)
         {
             yLen = TrimIncompleteUtf8(yesBuffer, 0, yLen);
+            yLen = SanitizePanelText(yesBuffer, yLen);
         }
         /* Guarantee non-empty selectable item labels so misconfigured translation
          * phrases cannot render broken or unselectable menu slots. */
@@ -2228,6 +2262,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         if (nLen > 0)
         {
             nLen = TrimIncompleteUtf8(noBuffer, 0, nLen);
+            nLen = SanitizePanelText(noBuffer, nLen);
         }
         if (nLen == 0)
         {
@@ -2284,6 +2319,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         if (cLen > 0)
         {
             cLen = TrimIncompleteUtf8(closeBuffer, 0, cLen);
+            cLen = SanitizePanelText(closeBuffer, cLen);
         }
         if (cLen == 0)
         {
@@ -2380,6 +2416,7 @@ void SetBoundedPanelTitle(Panel panel, int client, bool hasByteLimit, int initia
     if (titleLen > 0)
     {
         titleLen = TrimIncompleteUtf8(textBuffer, 0, titleLen);
+        titleLen = SanitizePanelText(textBuffer, titleLen);
     }
 
     if (hasByteLimit)
@@ -2473,6 +2510,7 @@ void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footer
         if (lineLen > 0)
         {
             lineLen = TrimIncompleteUtf8(textBuffer, 0, lineLen);
+            lineLen = SanitizePanelText(textBuffer, lineLen);
         }
 
         if (lineLen > 0 && textBuffer[0] != '\0')
