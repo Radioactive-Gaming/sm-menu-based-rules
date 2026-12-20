@@ -42,6 +42,7 @@
 
 #include <sourcemod>
 #include <clientprefs>
+#include <sdktools_entoutput>
 
 #define MAX_RULE_LINES       10
 #define MAX_RULE_LINE_LENGTH 512
@@ -71,6 +72,7 @@ enum struct Player
     bool adminForced;      /**< True when the active/queued prompt was triggered manually via sm_showrules. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
     bool hasSpawned;       /**< True once the client has spawned alive at least once this session. */
+    bool hasActed;         /**< True once the client has sent any button/impulse input or menu response. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
     int kickSerial;        /**< Monotonic generation counter invalidating cancelled kick timers. */
     Handle retryTimer;     /**< Active repeating timer handle awaiting an unobstructed menu slot. */
@@ -369,6 +371,7 @@ public void OnPluginStart()
     HookEventEx("teamplay_restart_round",   Event_RoundStart, EventHookMode_PostNoCopy);
     HookEventEx("round_start",              Event_RoundStart, EventHookMode_PostNoCopy);
     HookEventEx("dod_round_start",          Event_RoundStart, EventHookMode_PostNoCopy);
+    HookEventEx("game_start",               Event_RoundStart, EventHookMode_PostNoCopy);
     HookEventEx("teamplay_round_win",       Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("teamplay_round_stalemate", Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("round_end",                Event_RoundWin,   EventHookMode_PostNoCopy);
@@ -379,7 +382,17 @@ public void OnPluginStart()
     HookEventEx("finale_win",               Event_GameOver,   EventHookMode_PostNoCopy);
     HookEventEx("map_transition",           Event_GameOver,   EventHookMode_PostNoCopy);
     HookEventEx("server_changelevel",       Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("game_end",                 Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("game_newmap",              Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("hl2mp_round_end",          Event_RoundWin,   EventHookMode_PostNoCopy);
+    HookEventEx("ins_round_end",            Event_RoundWin,   EventHookMode_PostNoCopy);
+    HookEventEx("nmrih_round_end",          Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("player_spawn",             Event_PlayerSpawn, EventHookMode_Post);
+
+    /* Hook universal Source engine intermission/end-game entity inputs so custom
+     * maps and mods without standard round-end events also pause kicks cleanly. */
+    HookEntityOutput("game_end", "EndGame", EntityOutput_GameOver);
+    HookEntityOutput("point_intermission", "Activate", EntityOutput_GameOver);
 
     /* Load translation files */
     LoadTranslations("common.phrases");
@@ -409,6 +422,15 @@ public void OnPluginStart()
         if (IsPlayerAlive(i))
         {
             g_Player[i].hasSpawned = true;
+
+            /* On late plugin load, assume already-alive players have active input
+             * so existing connected players are not indefinitely deferred. */
+            g_Player[i].hasActed = true;
+        }
+        else if (GetClientButtons(i) != 0)
+        {
+            /* Mark players already pressing buttons on late-load as active. */
+            g_Player[i].hasActed = true;
         }
 
         if (AreClientCookiesCached(i))
@@ -569,6 +591,34 @@ public void OnClientCookiesCached(int client)
 public void OnClientDisconnect(int client)
 {
     g_Player[client].Reset();
+}
+
+/**
+ * Called on every player movement command tick. Records the first non-zero
+ * button or impulse input from a human client so auto-assigned AFK players
+ * who spawn without touching their controls are distinguished from active players.
+ *
+ * @param client    Client index.
+ * @param buttons   Bitmask of IN_* buttons currently held by the client.
+ * @param impulse   Impulse command sent by the client on this tick.
+ * @param vel       Desired movement velocity vector.
+ * @param angles    Desired view angles vector.
+ * @param weapon    Entity index of weapon being switched to (0 if none).
+ * @param subtype   Weapon subtype.
+ * @param cmdnum    Command number.
+ * @param tickcount Server tick count.
+ * @param seed      Random seed.
+ * @param mouse     Mouse delta x/y array.
+ * @return          Plugin_Continue.
+ */
+public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3], float angles[3], int &weapon, int &subtype, int &cmdnum, int &tickcount, int &seed, int mouse[2])
+{
+    if (!g_Player[client].hasActed && (buttons != 0 || impulse != 0) && !IsFakeClient(client))
+    {
+        g_Player[client].hasActed = true;
+    }
+
+    return Plugin_Continue;
 }
 
 /* ============================================================================
@@ -743,6 +793,21 @@ public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
  * @param dontBroadcast True if the event was not broadcast to clients.
  */
 public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
+{
+    g_PluginState.intermissionCalled = true;
+}
+
+/**
+ * Entity output callback invoked when a map triggers game_end (EndGame) or
+ * point_intermission (Activate). Marks intermission active so players viewing
+ * the end-of-map scoreboard are not kicked on menu timeout.
+ *
+ * @param output    Name of the entity output/input triggered.
+ * @param caller    Entity index of the caller.
+ * @param activator Entity index of the activator.
+ * @param delay     Delay in seconds before firing.
+ */
+public void EntityOutput_GameOver(const char[] output, int caller, int activator, float delay)
 {
     g_PluginState.intermissionCalled = true;
 }
@@ -1065,15 +1130,20 @@ bool ShouldCountDisplayFailure(int client)
         return false;
     }
 
+    /* Active-team players (team > 1) must both have spawned alive and sent at least
+     * one control/menu input (hasActed) before display failures count toward kicks,
+     * preventing auto-spawned idle/Alt-Tabbed players from being kicked while blocked. */
     if (g_Player[client].hasSpawned || IsPlayerAlive(client))
     {
         g_Player[client].hasSpawned = true;
-        return true;
+        return g_Player[client].hasActed;
     }
 
-    /* For Spectators (team 1) who never spawn, allow a 15-second VGUI/MOTD settle
-     * window; active-team players (team > 1) are only penalized once alive in-game. */
+    /* For Spectators (team 1) who never spawn, require both active client input
+     * (hasActed) and a 15-second VGUI/MOTD settle window before penalizing display
+     * failures; active-team players (team > 1) are only penalized once alive in-game. */
     return (GetClientTeam(client) == 1) &&
+           g_Player[client].hasActed &&
            ((GetEngineTime() - g_Player[client].readySinceTime) >= 15.0);
 }
 
@@ -1210,10 +1280,11 @@ void ShowRulesMenu(int client, bool voluntary = false)
         }
         else
         {
-            /* Clear mandatory and admin-forced flags if send failed during intermission. */
+            /* Clear active mandatory flags if send failed during intermission,
+             * while preserving adminForced and re-queuing for the next round. */
             g_Player[client].mandatoryActive = false;
             g_Player[client].optionsActive   = false;
-            g_Player[client].adminForced     = false;
+            g_Player[client].StartRetryTimer(false);
         }
     }
 }
@@ -1265,6 +1336,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     {
         if (action == MenuAction_Select && param2 == 4 && g_Player[param1].kickPending)
         {
+            /* Player actively selected Agree; mark input as confirmed. */
+            g_Player[param1].hasActed = true;
+
             int now = GetTime();
             g_Player[param1].agreedTimestamp = now;
             g_Player[param1].kickPending     = false;
@@ -1284,6 +1358,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
     if (action == MenuAction_Select)
     {
+        /* Any menu slot selection proves the client is actively at their keyboard. */
+        g_Player[param1].hasActed = true;
+
         bool hadOptions     = g_Player[param1].optionsActive;
         bool wasAdminForced = g_Player[param1].adminForced;
         g_Player[param1].mandatoryActive = false;
@@ -1344,11 +1421,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         }
 
         /* Re-display the mandatory panel without penalizing displayCount if an
-         * unexpected menu slot selection arrived (e.g., stale keypress race),
-         * preserving adminForced so sm_showrules prompts remain non-kicking. */
+         * unexpected menu slot selection arrived (e.g., stale keypress race).
+         * Always restore adminForced so sm_showrules prompts never lose their
+         * non-kicking protection even if showmenuoptions or intermission changed live. */
+        g_Player[param1].adminForced = wasAdminForced;
         if (!g_PluginState.intermissionCalled && hadOptions)
         {
-            g_Player[param1].adminForced = wasAdminForced;
             ShowRulesMenu(param1, false);
         }
     }
@@ -1373,9 +1451,13 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     hadOptions &&
                     !g_Player[param1].adminForced)
                 {
-                    /* If an active-team player auto-assigned while Alt-Tabbed or still
-                     * loading assets and has never spawned, re-queue instead of kicking. */
-                    if (GetClientTeam(param1) > 1 && !g_Player[param1].hasSpawned && !IsPlayerAlive(param1))
+                    int team = GetClientTeam(param1);
+
+                    /* Defer timeout kicks and re-queue if the client has not yet sent any
+                     * control input (covering both AFK Spectators and auto-assigned active-team
+                     * players), or if an active-team player has never spawned alive yet. */
+                    if ((team >= 1 && !g_Player[param1].hasActed) ||
+                        (team > 1 && !g_Player[param1].hasSpawned && !IsPlayerAlive(param1)))
                     {
                         g_Player[param1].StartRetryTimer(false);
                         return 0;
@@ -1401,6 +1483,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Exit, MenuCancel_ExitBack:
             {
+                /* Pressing 0 (slot10) is an explicit keypress from the player. */
+                g_Player[param1].hasActed = true;
+
                 /* Pressing 0 (slot10) dismisses the panel but is not a display failure
                  * or an explicit disagreement; re-queue without incrementing displayCount. */
                 if (!g_PluginState.intermissionCalled)
@@ -1477,11 +1562,18 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    if (!g_PluginState.enabled || g_PluginState.intermissionCalled)
+    if (!g_PluginState.enabled)
     {
         g_Player[client].ClearRetryTimerRef();
         g_Player[client].adminForced = false;
         return Plugin_Stop;
+    }
+
+    /* Keep polling quietly through round-end/intermission transitions without
+     * losing adminForced state or dropping queued prompts before the next round. */
+    if (g_PluginState.intermissionCalled)
+    {
+        return Plugin_Continue;
     }
 
     /* Stop polling if automatic join prompts were disabled live and this prompt
