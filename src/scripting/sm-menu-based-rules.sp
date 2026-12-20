@@ -517,17 +517,17 @@ enum struct Player
  */
 enum MonitoredConVarId
 {
-    ConVarId_Invalid = -1,
-    ConVarId_Enabled = 0,
-    ConVarId_MenuTime,
-    ConVarId_ShowOnJoin,
-    ConVarId_ShowToAdmins,
-    ConVarId_DisplayAttempts,
-    ConVarId_DisplayFailureKick,
-    ConVarId_ShowMenuOptions,
-    ConVarId_Expiration,
-    ConVarId_DisagreeFlag,
-    ConVarId_Count
+    ConVarId_Invalid = -1,       /**< Sentinel returned when an unrecognized ConVar handle is queried. */
+    ConVarId_Enabled = 0,        /**< Index for sm_showrules_enabled. */
+    ConVarId_MenuTime,           /**< Index for sm_showrules_menutime. */
+    ConVarId_ShowOnJoin,         /**< Index for sm_showrules_showonjoin. */
+    ConVarId_ShowToAdmins,       /**< Index for sm_showrules_showtoadmins. */
+    ConVarId_DisplayAttempts,    /**< Index for sm_showrules_displayattempts. */
+    ConVarId_DisplayFailureKick, /**< Index for sm_showrules_displayfailurekick. */
+    ConVarId_ShowMenuOptions,    /**< Index for sm_showrules_showmenuoptions. */
+    ConVarId_Expiration,         /**< Index for sm_showrules_expiration. */
+    ConVarId_DisagreeFlag,       /**< Index for sm_showrules_disagreeflag. */
+    ConVarId_Count               /**< Total number of monitored ConVars. */
 };
 
 /**
@@ -1170,8 +1170,7 @@ enum struct RuleLineEntry
  */
 enum struct CachedLangMsg
 {
-    /**< Formatted and sanitized chat announcement (240 bytes leaves room for SayText2 framing within 255-byte usermessages). */
-    char msg[240];
+    char msg[240]; /**< Formatted and sanitized chat announcement (240 bytes leaves room for SayText2 framing within 255-byte usermessages). */
     int gen;       /**< Broadcast generation ID when msg was last populated. */
 }
 
