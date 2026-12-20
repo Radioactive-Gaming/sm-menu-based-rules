@@ -3840,9 +3840,18 @@ enum struct RulesCommandHandler
                         {
                             case MenuCancel_Interrupted:
                             {
-                                if (IsClientInGame(client) && GetClientTeam(client) != 0)
+                                /* Dispatch fast-reprompt eligibility by in-game and assigned-team state:
+                                 *   case 1: Client is in-game on an assigned team -> fast-reprompt in 0.5s.
+                                 *   default: Client disconnected or unassigned -> retain 3.0s standard delay. */
+                                switch (view_as<int>(IsClientInGame(client) && GetClientTeam(client) != 0))
                                 {
-                                    retryDelay = 0.5;
+                                    case 1:
+                                    {
+                                        retryDelay = 0.5;
+                                    }
+                                    default:
+                                    {
+                                    }
                                 }
                             }
                             default:
