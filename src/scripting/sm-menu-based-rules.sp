@@ -385,7 +385,7 @@ public void OnPluginStart()
 
         g_Player[i].userId = GetClientUserId(i);
 
-        if (!IsClientInGame(i) || IsFakeClient(i))
+        if (!IsClientInGame(i) || IsFakeClient(i) || IsClientSourceTV(i) || IsClientReplay(i))
         {
             continue;
         }
@@ -457,7 +457,7 @@ public void OnPluginEnd()
  */
 public void OnClientPostAdminCheck(int client)
 {
-    if (IsFakeClient(client))
+    if (IsFakeClient(client) || IsClientSourceTV(client) || IsClientReplay(client))
     {
         return;
     }
@@ -476,13 +476,44 @@ public void OnClientPostAdminCheck(int client)
 }
 
 /**
+ * Called when SourceMod finishes rebuilding or reloading the admin cache
+ * (e.g., asynchronous SQL Admins resolution or sm_reloadadmins). Cancels any
+ * pending join rules timers, active mandatory state, or queued kicks for
+ * clients who now possess admin bypass privileges.
+ *
+ * @param part      Section of the admin cache that was rebuilt.
+ */
+public void OnRebuildAdminCache(AdminCachePart part)
+{
+    if (!g_PluginState.enabled || g_PluginState.showToAdmins)
+    {
+        return;
+    }
+
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) &&
+            !IsFakeClient(i) &&
+            !g_Player[i].adminForced &&
+            CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+        {
+            delete g_Player[i].retryTimer;
+            g_Player[i].displayCount    = 0;
+            g_Player[i].mandatoryActive = false;
+            g_Player[i].optionsActive   = false;
+            g_Player[i].kickPending     = false;
+        }
+    }
+}
+
+/**
  * Called when a client's ClientPrefs cookies have been loaded from storage.
  *
  * @param client    Client index.
  */
 public void OnClientCookiesCached(int client)
 {
-    if (g_PluginState.cookie == null || IsFakeClient(client))
+    if (g_PluginState.cookie == null || IsFakeClient(client) || IsClientSourceTV(client) || IsClientReplay(client))
     {
         return;
     }
@@ -1432,7 +1463,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
  */
 void EvaluateClientJoinRules(int client)
 {
-    if (!g_PluginState.enabled || !g_PluginState.showOnJoin || IsFakeClient(client))
+    if (!g_PluginState.enabled || !g_PluginState.showOnJoin || IsFakeClient(client) || IsClientSourceTV(client) || IsClientReplay(client))
     {
         return;
     }
