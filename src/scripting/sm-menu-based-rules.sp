@@ -42,6 +42,7 @@
 
 #include <sourcemod>
 #include <clientprefs>
+#include <sdktools_entoutput>
 
 #define MAX_RULE_LINES       10
 #define MAX_RULE_LINE_LENGTH 512
@@ -370,6 +371,7 @@ public void OnPluginStart()
     HookEventEx("teamplay_restart_round",   Event_RoundStart, EventHookMode_PostNoCopy);
     HookEventEx("round_start",              Event_RoundStart, EventHookMode_PostNoCopy);
     HookEventEx("dod_round_start",          Event_RoundStart, EventHookMode_PostNoCopy);
+    HookEventEx("game_start",               Event_RoundStart, EventHookMode_PostNoCopy);
     HookEventEx("teamplay_round_win",       Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("teamplay_round_stalemate", Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("round_end",                Event_RoundWin,   EventHookMode_PostNoCopy);
@@ -380,7 +382,17 @@ public void OnPluginStart()
     HookEventEx("finale_win",               Event_GameOver,   EventHookMode_PostNoCopy);
     HookEventEx("map_transition",           Event_GameOver,   EventHookMode_PostNoCopy);
     HookEventEx("server_changelevel",       Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("game_end",                 Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("game_newmap",              Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("hl2mp_round_end",          Event_RoundWin,   EventHookMode_PostNoCopy);
+    HookEventEx("ins_round_end",            Event_RoundWin,   EventHookMode_PostNoCopy);
+    HookEventEx("nmrih_round_end",          Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("player_spawn",             Event_PlayerSpawn, EventHookMode_Post);
+
+    /* Hook universal Source engine intermission/end-game entity inputs so custom
+     * maps and mods without standard round-end events also pause kicks cleanly. */
+    HookEntityOutput("game_end", "EndGame", EntityOutput_GameOver);
+    HookEntityOutput("point_intermission", "Activate", EntityOutput_GameOver);
 
     /* Load translation files */
     LoadTranslations("common.phrases");
@@ -781,6 +793,21 @@ public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
  * @param dontBroadcast True if the event was not broadcast to clients.
  */
 public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
+{
+    g_PluginState.intermissionCalled = true;
+}
+
+/**
+ * Entity output callback invoked when a map triggers game_end (EndGame) or
+ * point_intermission (Activate). Marks intermission active so players viewing
+ * the end-of-map scoreboard are not kicked on menu timeout.
+ *
+ * @param output    Name of the entity output/input triggered.
+ * @param caller    Entity index of the caller.
+ * @param activator Entity index of the activator.
+ * @param delay     Delay in seconds before firing.
+ */
+public void EntityOutput_GameOver(const char[] output, int caller, int activator, float delay)
 {
     g_PluginState.intermissionCalled = true;
 }
