@@ -715,89 +715,92 @@ enum struct PluginState
     }
 
     /**
-     * @brief Applies live updates for scalar, attempt-limit, and flag ConVars.
+     * @brief Resolves a ConVar handle to its MonitoredConVarId enum index.
      *
-     * @param[in]     convar    Handle to the ConVar that changed.
-     * @param[in]     newValue  New value string after the change.
-     * @param[in,out] players   Global per-slot Player state array.
-     * @return                  True if convar was handled, false otherwise.
+     * @param[in] convar  ConVar handle to identify.
+     * @return            Matching MonitoredConVarId, or ConVarId_Invalid if unknown.
      */
-    bool HandleScalarConVarChange(ConVar convar, const char[] newValue, Player[] players)
+    MonitoredConVarId ResolveConVarId(ConVar convar)
     {
-        if (convar == this.cvMenuTime)
+        for (int i = 0; i < view_as<int>(ConVarId_Count); i++)
         {
-            /* Clamp menuTime >= 1 so forcing 0 via sm_cvar cannot turn timed panels
-             * into MENU_TIME_FOREVER (0) panels that never expire. */
-            int newMenuTime = convar.IntValue;
-            this.menuTime = (newMenuTime > 0) ? newMenuTime : 1;
-            return true;
-        }
-        if (convar == this.cvDisplayAttempts)
-        {
-            int newAttempts = convar.IntValue;
-            this.displayAttempts = (newAttempts > 0) ? newAttempts : 1;
-
-            /* Immediately enforce a lowered attempt limit on any client whose
-             * accumulated retry count already meets or exceeds the new threshold. */
-            if (this.enabled)
+            if (this.convars[i] == convar)
             {
-                for (int i = 1; i <= MaxClients; i++)
+                return view_as<MonitoredConVarId>(i);
+            }
+        }
+        return ConVarId_Invalid;
+    }
+
+    /**
+     * @brief Applies live updates for sm_showrules_displayattempts across active retry timers.
+     *
+     * @param[in]     newAttempts  New maximum display attempt threshold.
+     * @param[in,out] players      Global per-slot Player state array.
+     * @return                     None.
+     */
+    void HandleDisplayAttemptsChange(int newAttempts, Player[] players)
+    {
+        this.displayAttempts = (newAttempts > 0) ? newAttempts : 1;
+
+        if (!this.enabled)
+        {
+            return;
+        }
+
+        for (int i = 1; i <= MaxClients; i++)
+        {
+            if (players[i].retryTimer == null ||
+                players[i].deferredGraceTick ||
+                players[i].kickPending ||
+                players[i].displayCount < this.displayAttempts)
+            {
+                continue;
+            }
+
+            if (!IsClientConnected(i) || IsFakeClient(i))
+            {
+                continue;
+            }
+
+            bool hadForceOptions = players[i].forceOptions;
+            delete players[i].retryTimer;
+            players[i].ClearRetryTimerRef();
+            players[i].forceOptions = false;
+
+            if (this.displayFailureKick && (this.showMenuOptions || hadForceOptions))
+            {
+                players[i].ScheduleKick(0.5, true);
+            }
+            else
+            {
+                players[i].joinRulesEvaluated = false;
+            }
+        }
+    }
+
+    /**
+     * @brief Applies live updates for sm_showrules_displayfailurekick across pending kicks.
+     *
+     * @param[in]     newKickOnFail  New boolean state of sm_showrules_displayfailurekick.
+     * @param[in,out] players        Global per-slot Player state array.
+     * @return                       None.
+     */
+    void HandleDisplayFailureKickChange(bool newKickOnFail, Player[] players)
+    {
+        this.displayFailureKick = newKickOnFail;
+        LogMessage("[INFO] Display failure kick %s.", this.displayFailureKick ? "enabled" : "disabled");
+
+        if (!this.displayFailureKick)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (players[i].kickPending && players[i].kickFromFailure && IsClientConnected(i) && !IsFakeClient(i))
                 {
-                    if (players[i].retryTimer == null ||
-                        players[i].deferredGraceTick ||
-                        players[i].kickPending ||
-                        players[i].displayCount < this.displayAttempts)
-                    {
-                        continue;
-                    }
-
-                    if (!IsClientConnected(i) || IsFakeClient(i))
-                    {
-                        continue;
-                    }
-
-                    bool hadForceOptions = players[i].forceOptions;
-                    delete players[i].retryTimer;
-                    players[i].ClearRetryTimerRef();
-                    players[i].forceOptions = false;
-
-                    if (this.displayFailureKick && (this.showMenuOptions || hadForceOptions))
-                    {
-                        players[i].ScheduleKick(0.5, true);
-                    }
-                    else
-                    {
-                        /* Reset joinRulesEvaluated when aborting without a kick so later
-                         * ConVar changes can re-evaluate the client cleanly. */
-                        players[i].joinRulesEvaluated = false;
-                    }
+                    players[i].CancelKick();
                 }
             }
-            return true;
         }
-        if (convar == this.cvDisplayFailureKick)
-        {
-            this.displayFailureKick = convar.BoolValue;
-            LogMessage("[INFO] Display failure kick %s.", this.displayFailureKick ? "enabled" : "disabled");
-
-            if (!this.displayFailureKick)
-            {
-                for (int i = 1; i <= MaxClients; i++)
-                {
-                    if (players[i].kickPending && players[i].kickFromFailure && IsClientConnected(i) && !IsFakeClient(i))
-                    {
-                        players[i].CancelKick();
-                    }
-                }
-            }
-            return true;
-        }
-        if (convar == this.cvDisagreeFlag)
-        {
-            this.SetDisagreeFlags(newValue);
-            return true;
-        }
-        return false;
     }
 
     /**
@@ -1108,30 +1111,47 @@ enum struct PluginState
      */
     void OnConVarChanged(ConVar convar, const char[] newValue, Player[] players, RulesController controller)
     {
-        if (this.HandleScalarConVarChange(convar, newValue, players))
+        switch (this.ResolveConVarId(convar))
         {
-            return;
-        }
-
-        if (convar == this.cvExpiration)
-        {
-            this.HandleExpirationChange(convar.IntValue, players, controller);
-        }
-        else if (convar == this.cvEnabled)
-        {
-            this.HandleEnabledChange(convar.BoolValue, players, controller);
-        }
-        else if (convar == this.cvShowOnJoin)
-        {
-            this.HandleShowOnJoinChange(convar.BoolValue, players, controller);
-        }
-        else if (convar == this.cvShowToAdmins)
-        {
-            this.HandleShowToAdminsChange(convar.BoolValue, players, controller);
-        }
-        else if (convar == this.cvShowMenuOptions)
-        {
-            this.HandleShowMenuOptionsChange(convar.BoolValue, players);
+            case ConVarId_Enabled:
+            {
+                this.HandleEnabledChange(convar.BoolValue, players, controller);
+            }
+            case ConVarId_MenuTime:
+            {
+                /* Clamp menuTime >= 1 so forcing 0 via sm_cvar cannot turn timed panels
+                 * into MENU_TIME_FOREVER (0) panels that never expire. */
+                int newMenuTime = convar.IntValue;
+                this.menuTime = (newMenuTime > 0) ? newMenuTime : 1;
+            }
+            case ConVarId_ShowOnJoin:
+            {
+                this.HandleShowOnJoinChange(convar.BoolValue, players, controller);
+            }
+            case ConVarId_ShowToAdmins:
+            {
+                this.HandleShowToAdminsChange(convar.BoolValue, players, controller);
+            }
+            case ConVarId_DisplayAttempts:
+            {
+                this.HandleDisplayAttemptsChange(convar.IntValue, players);
+            }
+            case ConVarId_DisplayFailureKick:
+            {
+                this.HandleDisplayFailureKickChange(convar.BoolValue, players);
+            }
+            case ConVarId_ShowMenuOptions:
+            {
+                this.HandleShowMenuOptionsChange(convar.BoolValue, players);
+            }
+            case ConVarId_Expiration:
+            {
+                this.HandleExpirationChange(convar.IntValue, players, controller);
+            }
+            case ConVarId_DisagreeFlag:
+            {
+                this.SetDisagreeFlags(newValue);
+            }
         }
     }
 }
