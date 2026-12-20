@@ -3445,13 +3445,19 @@ enum struct RulesCommandHandler
             }
         }
 
-        if (cache.cmdSuccessPhraseExists)
+        /* Dispatch admin reply formatting by translation phrase availability:
+         *   case 1: "Client Command Success" phrase exists -> emit localized %T reply.
+         *   default: Phrase missing -> emit built-in English fallback reply. */
+        switch (view_as<int>(cache.cmdSuccessPhraseExists))
         {
-            ReplyToCommand(client, "[SM] %T %s", "Client Command Success", client, resolvedTarget);
-        }
-        else
-        {
-            ReplyToCommand(client, "[SM] Displayed rules menu to %s.", resolvedTarget);
+            case 1:
+            {
+                ReplyToCommand(client, "[SM] %T %s", "Client Command Success", client, resolvedTarget);
+            }
+            default:
+            {
+                ReplyToCommand(client, "[SM] Displayed rules menu to %s.", resolvedTarget);
+            }
         }
         return Plugin_Handled;
     }
