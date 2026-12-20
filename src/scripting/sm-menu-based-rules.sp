@@ -2482,6 +2482,89 @@ void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footer
 }
 
 /**
+ * @brief Broadcasts a translated rules-disagreement notice to eligible connected players.
+ *
+ * Isolated from MenuHandler_RulesPanel() so common Agree/Cancel callbacks do not
+ * zero-initialize 378 bytes of broadcast formatting buffers on the Pawn VM stack.
+ *
+ * @param[in] targetClient  Client index of the player who selected Disagree.
+ * @return                  None.
+ */
+void BroadcastDisagreeMessage(int targetClient)
+{
+    /* Skip formatting and SayText2 usermessages when "Player disagreed public"
+     * is absent from loaded translation files. */
+    if (!g_DisagreePublicPhraseExists || !IsClientInGame(targetClient))
+    {
+        return;
+    }
+
+    int requiredFlags = g_PluginState.disagreeFlags;
+    char safeClientName[MAX_NAME_LENGTH];
+    bool nameReady = false;
+    /* Hoist fallback buffer outside the loop so spcomp64 emits a single VM stack
+     * allocation/zero-fill and formats LANG_SERVER at most once per broadcast. */
+    char fallbackChatMsg[250];
+    bool fallbackReady = false;
+
+    /* Cache formatted messages per language ID so FormatEx() and
+     * TrimIncompleteUtf8() execute once per distinct active language
+     * using a global generation-stamped buffer to avoid 8 KB VM stack zero-fills. */
+    int langCount = g_CachedLangLimit;
+    /* Skip 0 on 32-bit wrap-around so broadcastGen never matches initial zeroed entries. */
+    if (++g_DisagreeBroadcastGen == 0)
+    {
+        g_DisagreeBroadcastGen = 1;
+    }
+    int broadcastGen = g_DisagreeBroadcastGen;
+
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) && !IsFakeClient(i))
+        {
+            /* When sm_showrules_disagreeflag is configured, restrict disagree
+             * notices to clients holding the required flag(s) or command override. */
+            if (requiredFlags != 0 && !CheckCommandAccess(i, "sm_showrules_disagree_notify", requiredFlags, true))
+            {
+                continue;
+            }
+
+            int langId = GetClientLanguage(i);
+            if (langId >= 0 && langId < langCount)
+            {
+                if (g_CachedDisagreeMsgGen[langId] != broadcastGen)
+                {
+                    FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
+                    int msgLen = FormatEx(g_CachedDisagreeMsg[langId], sizeof(g_CachedDisagreeMsg[]), "[SM] %s %T", safeClientName, "Player disagreed public", i);
+                    if (msgLen > 0)
+                    {
+                        TrimIncompleteUtf8(g_CachedDisagreeMsg[langId], 0, msgLen);
+                    }
+                    g_CachedDisagreeMsgGen[langId] = broadcastGen;
+                }
+                PrintToChat(i, "%s", g_CachedDisagreeMsg[langId]);
+            }
+            else
+            {
+                /* Format using LANG_SERVER so clients with language IDs >= MAX_CACHED_LANGUAGES never
+                 * receive another player's non-default language string. */
+                if (!fallbackReady)
+                {
+                    FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
+                    int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", LANG_SERVER);
+                    if (msgLen > 0)
+                    {
+                        TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
+                    }
+                    fallbackReady = true;
+                }
+                PrintToChat(i, "%s", fallbackChatMsg);
+            }
+        }
+    }
+}
+
+/**
  * @brief Menu callback handling selections and cancellations on the rules panel.
  *
  * @param[in] menu      Menu/Panel handle.
@@ -2575,75 +2658,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             /* Reset retryTimer metadata (fastRetry, deferredGraceTick, displayCount) cleanly. */
             g_Player[param1].ClearRetryTimerRef();
 
-            /* Skip formatting and SayText2 usermessages when "Player disagreed public"
-             * is absent from loaded translation files. */
-            if (g_DisagreePublicPhraseExists && IsClientInGame(param1))
-            {
-                int requiredFlags = g_PluginState.disagreeFlags;
-                char safeClientName[MAX_NAME_LENGTH];
-                bool nameReady = false;
-                /* Hoist fallback buffer outside the loop so spcomp64 emits a single VM stack
-                 * allocation/zero-fill and formats LANG_SERVER at most once per broadcast. */
-                char fallbackChatMsg[250];
-                bool fallbackReady = false;
-
-                /* Cache formatted messages per language ID so FormatEx() and
-                 * TrimIncompleteUtf8() execute once per distinct active language
-                 * using a global generation-stamped buffer to avoid 4 KB VM stack zero-fills. */
-                int langCount = g_CachedLangLimit;
-                /* Skip 0 on 32-bit wrap-around so broadcastGen never matches initial zeroed entries. */
-                if (++g_DisagreeBroadcastGen == 0)
-                {
-                    g_DisagreeBroadcastGen = 1;
-                }
-                int broadcastGen = g_DisagreeBroadcastGen;
-
-                for (int i = 1; i <= MaxClients; i++)
-                {
-                    if (IsClientInGame(i) && !IsFakeClient(i))
-                    {
-                        /* When sm_showrules_disagreeflag is configured, restrict disagree
-                         * notices to clients holding the required flag(s) or command override. */
-                        if (requiredFlags != 0 && !CheckCommandAccess(i, "sm_showrules_disagree_notify", requiredFlags, true))
-                        {
-                            continue;
-                        }
-
-                        int langId = GetClientLanguage(i);
-                        if (langId >= 0 && langId < langCount)
-                        {
-                            if (g_CachedDisagreeMsgGen[langId] != broadcastGen)
-                            {
-                                FormatSafeClientName(param1, safeClientName, sizeof(safeClientName), nameReady);
-                                int msgLen = FormatEx(g_CachedDisagreeMsg[langId], sizeof(g_CachedDisagreeMsg[]), "[SM] %s %T", safeClientName, "Player disagreed public", i);
-                                if (msgLen > 0)
-                                {
-                                    TrimIncompleteUtf8(g_CachedDisagreeMsg[langId], 0, msgLen);
-                                }
-                                g_CachedDisagreeMsgGen[langId] = broadcastGen;
-                            }
-                            PrintToChat(i, "%s", g_CachedDisagreeMsg[langId]);
-                        }
-                        else
-                        {
-                            /* Format using LANG_SERVER so clients with language IDs >= MAX_CACHED_LANGUAGES never
-                             * receive another player's non-default language string. */
-                            if (!fallbackReady)
-                            {
-                                FormatSafeClientName(param1, safeClientName, sizeof(safeClientName), nameReady);
-                                int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", LANG_SERVER);
-                                if (msgLen > 0)
-                                {
-                                    TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
-                                }
-                                fallbackReady = true;
-                            }
-                            PrintToChat(i, "%s", fallbackChatMsg);
-                        }
-                    }
-                }
-            }
-
+            BroadcastDisagreeMessage(param1);
             g_Player[param1].ScheduleKick();
             return 0;
         }
