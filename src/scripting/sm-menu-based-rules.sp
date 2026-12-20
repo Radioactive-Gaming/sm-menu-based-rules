@@ -2258,42 +2258,50 @@ public Action Timer_KickPlayer(Handle timer, int userid)
 {
     int client = GetClientOfUserId(userid);
 
-    if (client > 0)
+    if (client <= 0 || client > MaxClients)
     {
-        g_Player[client].kickTimer = null;
-        g_Player[client].kickPending = false;
+        return Plugin_Stop;
+    }
 
-        if (IsClientInGame(client) && !IsClientInKickQueue(client) && g_PluginState.enabled)
+    /* Ignore stale timer callbacks if kickTimer was superseded or cleared. */
+    if (g_Player[client].kickTimer != timer)
+    {
+        return Plugin_Stop;
+    }
+
+    g_Player[client].kickTimer = null;
+    g_Player[client].kickPending = false;
+
+    if (IsClientInGame(client) && !IsClientInKickQueue(client) && g_PluginState.enabled)
+    {
+        char safeClientName[MAX_NAME_LENGTH];
+        bool nameReady = false;
+        FormatSafeClientName(client, safeClientName, sizeof(safeClientName), nameReady);
+
+        char authId[32] = "STEAM_ID_PENDING";
+        /* Require backend Steam authorization (validate = true) before logging
+         * the kicked client's SteamID. */
+        if (!IsClientAuthorized(client) || !GetClientAuthId(client, AuthId_Steam2, authId, sizeof(authId), true))
         {
-            char safeClientName[MAX_NAME_LENGTH];
-            bool nameReady = false;
-            FormatSafeClientName(client, safeClientName, sizeof(safeClientName), nameReady);
-
-            char authId[32] = "STEAM_ID_PENDING";
-            /* Require backend Steam authorization (validate = true) before logging
-             * the kicked client's SteamID. */
-            if (!IsClientAuthorized(client) || !GetClientAuthId(client, AuthId_Steam2, authId, sizeof(authId), true))
-            {
-                strcopy(authId, sizeof(authId), "STEAM_ID_PENDING");
-            }
-            LogAction(0, client, "Kicked \"%s<%d><%s>\" (rules agreement declined or timed out)", safeClientName, userid, authId);
-            /* Bound and UTF-8 sanitize the translated kick reason within Source's
-             * ~255-byte SVC_Disconnect message limit before disconnecting the client. */
-            char kickReason[250];
-            int reasonLen = FormatEx(kickReason, sizeof(kickReason), "%T", "Player disagrees to rules", client);
-            if (reasonLen >= sizeof(kickReason) - 1)
-            {
-                TrimIncompleteUtf8(kickReason, 0, reasonLen);
-            }
-            KickClient(client, "%s", kickReason);
-            if (g_LogKickPhraseExists)
-            {
-                LogMessage("%t %s", "Log kick message", safeClientName);
-            }
-            else
-            {
-                LogMessage("Kicked player %s (disagreed with rules).", safeClientName);
-            }
+            strcopy(authId, sizeof(authId), "STEAM_ID_PENDING");
+        }
+        LogAction(0, client, "Kicked \"%s<%d><%s>\" (rules agreement declined or timed out)", safeClientName, userid, authId);
+        /* Bound and UTF-8 sanitize the translated kick reason within Source's
+         * ~255-byte SVC_Disconnect message limit before disconnecting the client. */
+        char kickReason[250];
+        int reasonLen = FormatEx(kickReason, sizeof(kickReason), "%T", "Player disagrees to rules", client);
+        if (reasonLen >= sizeof(kickReason) - 1)
+        {
+            TrimIncompleteUtf8(kickReason, 0, reasonLen);
+        }
+        KickClient(client, "%s", kickReason);
+        if (g_LogKickPhraseExists)
+        {
+            LogMessage("%t %s", "Log kick message", safeClientName);
+        }
+        else
+        {
+            LogMessage("Kicked player %s (disagreed with rules).", safeClientName);
         }
     }
 
