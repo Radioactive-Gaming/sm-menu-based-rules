@@ -1569,9 +1569,11 @@ enum struct TextSanitizer
 
         for (int i = 0; writeIdx < maxInput && src[i] != '\0'; i++)
         {
+            /* Mask signed Pawn cell to unsigned byte (0x00..0xFF) for UTF-8 inspection. */
             int b0 = src[i] & 0xFF;
 
-            /* Fast-path safe printable ASCII bytes (0x21..0x7E except '"', '%', '\'). */
+            /* Fast-path safe printable ASCII bytes (0x21 '!' .. 0x7E '~'), excluding
+             * 0x22 ('"'), 0x25 ('%'), and 0x5C ('\') which require special handling below. */
             if (b0 > 0x20 && b0 < 0x7F && b0 != 0x22 && b0 != 0x25 && b0 != 0x5C)
             {
                 dest[writeIdx++] = src[i];
@@ -1600,7 +1602,8 @@ enum struct TextSanitizer
                     lastNonSpaceEnd = writeIdx;
                     continue;
                 }
-                /* Format specifier '%', escape '\', DEL, and overlong UTF-8 leads (0xC0, 0xC1). */
+                /* Replace format specifier '%' (0x25), backslash '\' (0x5C), ASCII DEL (0x7F),
+                 * and RFC 3629 overlong 2-byte UTF-8 lead bytes (0xC0, 0xC1) with a single space. */
                 case 0x25, 0x5C, 0x7F, 0xC0, 0xC1:
                 {
                     if (seenNonSpace && dest[writeIdx - 1] != ' ')
@@ -1609,7 +1612,9 @@ enum struct TextSanitizer
                     }
                     continue;
                 }
-                /* Strip ASCII C0 controls (0x01..0x1F), orphaned continuations (0x80..0xBF), and invalid leads (0xF5..0xFF). */
+                /* Normalize ASCII C0 control bytes (0x01..0x1F), orphaned UTF-8 continuation
+                 * bytes (0x80..0xBF), and invalid UTF-8 lead bytes > U+10FFFF (0xF5..0xFF)
+                 * into a single space so control codes cannot corrupt logs or chat. */
                 case 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F,
                      0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F,
                      0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F,
@@ -1626,19 +1631,24 @@ enum struct TextSanitizer
                 }
             }
 
-            /* Dispatch valid multi-byte UTF-8 lead ranges via top-5-bit prefix mask. */
+            /* Dispatch valid multi-byte UTF-8 lead ranges via top-5-bit prefix mask (0xF8 = 11111000b):
+             * 110xxxxx (0xC0..0xD8) = 2-byte, 1110xxxx (0xE0..0xE8) = 3-byte, 11110xxx (0xF0) = 4-byte. */
             switch (b0 & 0xF8)
             {
                 /* Handle 2-byte UTF-8 sequences (lead byte 0xC2..0xDF). */
                 case 0xC0, 0xC8, 0xD0, 0xD8:
             {
+                /* Verify trailing byte is a valid UTF-8 continuation byte (10xxxxxx / 0x80..0xBF). */
                 if (src[i + 1] != '\0' && (src[i + 1] & 0xC0) == 0x80)
                 {
                     int b1 = src[i + 1] & 0xFF;
                     switch (b0)
                     {
+                        /* Lead byte 0xC2 covers U+0080..U+00BF (C1 controls and Latin-1 punctuation). */
                         case 0xC2:
                         {
+                            /* Normalize C1 controls (U+0080..U+009F: 0xC2 0x80..0x9F), No-Break Space
+                             * (U+00A0: 0xC2 0xA0), and Soft Hyphen (U+00AD: 0xC2 0xAD) into a single space. */
                             if (b1 <= 0xA0 || b1 == 0xAD)
                             {
                                 if (seenNonSpace && dest[writeIdx - 1] != ' ')
@@ -1671,6 +1681,7 @@ enum struct TextSanitizer
                         }
                         case 0xD7:
                         {
+                            /* U+05C1 (0x81), U+05C2 (0x82), U+05C4 (0x84), U+05C5 (0x85), U+05C7 (0x87). */
                             if (b1 == 0x81 || b1 == 0x82 || b1 == 0x84 || b1 == 0x85 || b1 == 0x87)
                             {
                                 i += 1;
@@ -1681,6 +1692,7 @@ enum struct TextSanitizer
                          * marks (U+0610..U+061A: 0xD8 0x90..0x9A) that spoof direction or stack. */
                         case 0xD8:
                         {
+                            /* U+061C (0xD8 0x9C): Arabic Letter Mark (invisible directional control). */
                             if (b1 == 0x9C)
                             {
                                 if (seenNonSpace && dest[writeIdx - 1] != ' ')
@@ -1690,6 +1702,7 @@ enum struct TextSanitizer
                                 i += 1;
                                 continue;
                             }
+                            /* U+0610..U+061A (0xD8 0x90..0x9A): Arabic honorifics and combining signs. */
                             if (b1 >= 0x90 && b1 <= 0x9A)
                             {
                                 i += 1;
@@ -1700,6 +1713,7 @@ enum struct TextSanitizer
                          * to prevent vertical stacking exploits in Source VGUI chat. */
                         case 0xD9:
                         {
+                            /* U+064B..U+065F (0xD9 0x8B..0x9F) and U+0670 Superscript Alef (0xD9 0xB0). */
                             if ((b1 >= 0x8B && b1 <= 0x9F) || b1 == 0xB0)
                             {
                                 i += 1;
@@ -1708,12 +1722,16 @@ enum struct TextSanitizer
                         }
                         case 0xDB:
                         {
+                            /* U+06D6..U+06ED (0xDB 0x96..0xAD): Arabic small high/low Quranic marks. */
                             if (b1 >= 0x96 && b1 <= 0xAD)
                             {
                                 i += 1;
                                 continue;
                             }
                         }
+                        /* Strip Combining Diacritical Marks block (U+0300..U+036F:
+                         * 0xCC 0x80..0xBF = U+0300..U+033F, 0xCD 0x80..0xAF = U+0340..U+036F)
+                         * to prevent Latin Zalgo text stacking. */
                         case 0xCC, 0xCD:
                         {
                             if (b0 == 0xCC || b1 <= 0xAF)
@@ -1734,6 +1752,7 @@ enum struct TextSanitizer
                     i += 1;
                     continue;
                 }
+                /* Malformed/truncated 2-byte UTF-8 sequence; replace orphaned lead byte with space. */
                 if (seenNonSpace && dest[writeIdx - 1] != ' ')
                 {
                     dest[writeIdx++] = ' ';
