@@ -2513,7 +2513,6 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 int requiredFlags = g_PluginState.disagreeFlags;
                 char safeClientName[MAX_NAME_LENGTH];
                 bool nameReady = false;
-                FormatSafeClientName(param1, safeClientName, sizeof(safeClientName), nameReady);
 
                 /* Cache formatted messages per language ID so FormatEx() and
                  * TrimIncompleteUtf8() execute once per distinct active language
@@ -2525,8 +2524,6 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_DisagreeBroadcastGen = 1;
                 }
                 int broadcastGen = g_DisagreeBroadcastGen;
-                char fallbackChatMsg[250];
-                bool fallbackReady = false;
 
                 for (int i = 1; i <= MaxClients; i++)
                 {
@@ -2544,6 +2541,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         {
                             if (g_CachedDisagreeMsgGen[langId] != broadcastGen)
                             {
+                                FormatSafeClientName(param1, safeClientName, sizeof(safeClientName), nameReady);
                                 int msgLen = FormatEx(g_CachedDisagreeMsg[langId], sizeof(g_CachedDisagreeMsg[]), "[SM] %s %T", safeClientName, "Player disagreed public", i);
                                 if (msgLen > 0)
                                 {
@@ -2555,16 +2553,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         }
                         else
                         {
-                            if (!fallbackReady)
+                            /* Format using LANG_SERVER so clients with language IDs >= 16 never
+                             * receive another player's non-default language string. */
+                            char fallbackChatMsg[250];
+                            FormatSafeClientName(param1, safeClientName, sizeof(safeClientName), nameReady);
+                            int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", LANG_SERVER);
+                            if (msgLen > 0)
                             {
-                                /* Format using LANG_SERVER so clients with language IDs >= 16 never
-                                 * receive another player's non-default language string. */
-                                int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", LANG_SERVER);
-                                if (msgLen > 0)
-                                {
-                                    TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
-                                }
-                                fallbackReady = true;
+                                TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
                             }
                             PrintToChat(i, "%s", fallbackChatMsg);
                         }
