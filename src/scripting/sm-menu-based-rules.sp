@@ -1051,6 +1051,8 @@ enum struct RulesPanelRenderer
     {
         if (!skipClientCheck && (!IsClientInGame(client) || IsFakeClient(client) || IsClientInKickQueue(client)))
         {
+            /* Clear any pending admin-forced option flag when aborting early on an invalid/disconnecting client. */
+            player.forceOptions = false;
             return;
         }
 
@@ -2587,13 +2589,10 @@ public Action Command_AdminShowRules(int client, int args)
     }
 
     int successCount = 0;
-    int adminUserId = 0;
-    char safeAdminName[MAX_NAME_LENGTH];
-    /* Leave adminAuth uninitialized on the VM stack; populated lazily only for in-game admins. */
-    char adminAuth[32];
-    bool adminInfoReady = false;
-    /* Cache invoking admin client validity once before iterating targets. */
+    /* Cache invoking admin client validity and pre-formatted log prefix once before iterating targets. */
     bool validAdminClient = (client > 0 && IsClientInGame(client));
+    bool adminInfoReady = false;
+    char adminIdentity[MAX_NAME_LENGTH + 48];
     /* Hoist per-target string buffers outside the loop so spcomp64 emits a single
      * VM stack allocation and zero-fill instead of re-zeroing 160 bytes per target
      * when matching multi-target filters such as @all or @blue. */
@@ -2686,15 +2685,26 @@ public Action Command_AdminShowRules(int client, int args)
 
         /* Lazily resolve and sanitize invoking admin metadata only once at least
          * one eligible target is processed, avoiding wasted native calls on no-ops. */
-        if (!adminInfoReady && validAdminClient)
+        if (!adminInfoReady)
         {
-            adminUserId = (g_Player[client].userId > 0) ? g_Player[client].userId : GetClientUserId(client);
-            g_Sanitizer.FormatSafeClientName(client, safeAdminName, sizeof(safeAdminName), adminInfoReady);
-            /* GetClientAuthId(..., validate = true) enforces backend Steam ticket
-             * validation internally without a separate IsClientAuthorized() native call. */
-            if (!GetClientAuthId(client, AuthId_Steam2, adminAuth, sizeof(adminAuth), true))
+            if (validAdminClient)
             {
-                adminAuth = "STEAM_ID_PENDING";
+                int adminUserId = (g_Player[client].userId > 0) ? g_Player[client].userId : GetClientUserId(client);
+                char safeAdminName[MAX_NAME_LENGTH];
+                char adminAuth[32];
+                g_Sanitizer.FormatSafeClientName(client, safeAdminName, sizeof(safeAdminName), adminInfoReady);
+                /* GetClientAuthId(..., validate = true) enforces backend Steam ticket
+                 * validation internally without a separate IsClientAuthorized() native call. */
+                if (!GetClientAuthId(client, AuthId_Steam2, adminAuth, sizeof(adminAuth), true))
+                {
+                    adminAuth = "STEAM_ID_PENDING";
+                }
+                FormatEx(adminIdentity, sizeof(adminIdentity), "\"%s<%d><%s>\"", safeAdminName, adminUserId, adminAuth);
+            }
+            else
+            {
+                /* Pre-populate console identity once so multi-target commands avoid repeated branching. */
+                adminIdentity = "\"Console<0><Console>\"";
             }
             adminInfoReady = true;
         }
@@ -2707,31 +2717,15 @@ public Action Command_AdminShowRules(int client, int args)
             targetAuth = "STEAM_ID_PENDING";
         }
 
-        if (adminUserId > 0)
-        {
-            LogAction(
-                client,
-                target,
-                "\"%s<%d><%s>\" forced rules menu on \"%s<%d><%s>\"",
-                safeAdminName,
-                adminUserId,
-                adminAuth,
-                safeTargetName,
-                g_Player[target].userId,
-                targetAuth
-            );
-        }
-        else
-        {
-            LogAction(
-                0,
-                target,
-                "\"Console<0><Console>\" forced rules menu on \"%s<%d><%s>\"",
-                safeTargetName,
-                g_Player[target].userId,
-                targetAuth
-            );
-        }
+        LogAction(
+            validAdminClient ? client : 0,
+            target,
+            "%s forced rules menu on \"%s<%d><%s>\"",
+            adminIdentity,
+            safeTargetName,
+            g_Player[target].userId,
+            targetAuth
+        );
         successCount++;
     }
 
@@ -2800,7 +2794,8 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
      * StripQuotes() / TrimString() natives so everyday short chat lines (e.g.
      * "medic!", "thanks", "gg wp!") exit with zero C++ native overhead. */
     int firstIdx = 0;
-    while (firstIdx < len && (text[firstIdx] == ' ' || text[firstIdx] == '\t' || text[firstIdx] == '"'))
+    /* Also skip leading CR/LF bytes so console-injected `say "\n/rules"` payloads cannot bypass suppression. */
+    while (firstIdx < len && (text[firstIdx] == ' ' || text[firstIdx] == '\t' || text[firstIdx] == '\r' || text[firstIdx] == '\n' || text[firstIdx] == '"'))
     {
         firstIdx++;
     }
