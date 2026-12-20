@@ -2119,6 +2119,44 @@ enum struct RulesPanelRenderer
     }
 
     /**
+     * @brief Renders the single-button Close-only panel layout.
+     *
+     * @param[in]     panel             Target Panel handle.
+     * @param[in]     client            Target client index.
+     * @param[in,out] player            Target client Player state struct.
+     * @param[in]     hasByteLimit      True if the active menu style enforces a payload byte cap.
+     * @param[in]     initialRemaining  Initial Panel.TextRemaining capacity before drawing title.
+     * @param[in]     cache             Cached translation phrase metadata.
+     * @param[in]     sanitizer         UTF-8 and panel text sanitizer helper.
+     * @param[in,out] textBuffer        Scratch buffer for translated line formatting.
+     * @param[in]     textBufferLen     Capacity of textBuffer.
+     * @return                          None.
+     */
+    void DrawCloseOnlyLayout(Panel panel, int client, Player player, bool hasByteLimit, int initialRemaining, TranslationCache cache, TextSanitizer sanitizer, char[] textBuffer, int textBufferLen)
+    {
+        char optionBuffer[64];
+        int cLen = this.FormatOptionLabel(optionBuffer, sizeof(optionBuffer), "Close Option", "Close", 5, client, sanitizer);
+
+        int footerBytes = cLen + 10;
+        int titleCost = this.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, footerBytes, sanitizer, textBuffer, textBufferLen);
+        int styleRemaining = hasByteLimit ? (initialRemaining - titleCost) : -1;
+        int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
+
+        if (hasByteLimit && remainingBytes < 0)
+        {
+            this.LogHeaderOverflow(client, player, footerBytes, styleRemaining, sanitizer);
+        }
+
+        if (!hasByteLimit || remainingBytes >= 3)
+        {
+            this.DrawRuleLines(panel, client, player, hasByteLimit, remainingBytes, cache, sanitizer, textBuffer, textBufferLen);
+        }
+
+        panel.CurrentKey = 4;
+        panel.DrawItem(optionBuffer);
+    }
+
+    /**
      * @brief Builds and sends the translated rules panel to a client.
      *
      * @param[in]     client           Target client index.
@@ -2163,8 +2201,13 @@ enum struct RulesPanelRenderer
         bool hasOptions = (!voluntary && (state.showMenuOptions || player.forceOptions));
         char textBuffer[MAX_RULE_LINE_LENGTH];
 
-        if (hasOptions)
+        /* Dispatch panel layout rendering by selectable option mode:
+         *   case 1: Mandatory Agree/Disagree prompt with "Agree Question" footer.
+         *   default: Single "Close" button layout (voluntary !rules or showmenuoptions = 0). */
+        switch (view_as<int>(hasOptions))
         {
+            case 1:
+            {
             char yesBuffer[64];
             char noBuffer[64];
 
@@ -2226,31 +2269,11 @@ enum struct RulesPanelRenderer
             panel.CurrentKey = 4;
             panel.DrawItem(yesBuffer);
             panel.DrawItem(noBuffer);
-        }
-        else
-        {
-            char optionBuffer[64];
-            int cLen = this.FormatOptionLabel(optionBuffer, sizeof(optionBuffer), "Close Option", "Close", 5, client, sanitizer);
-
-            int footerBytes = cLen + 10;
-            /* Compute post-title remaining bytes directly from titleCost to avoid a redundant C++ native call. */
-            int titleCost = this.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, footerBytes, sanitizer, textBuffer, sizeof(textBuffer));
-            int styleRemaining = hasByteLimit ? (initialRemaining - titleCost) : -1;
-            int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
-
-            if (hasByteLimit && remainingBytes < 0)
-            {
-                this.LogHeaderOverflow(client, player, footerBytes, styleRemaining, sanitizer);
             }
-
-            /* Skip DrawRuleLines() if header/footer already exhausted the ShowMenu payload budget. */
-            if (!hasByteLimit || remainingBytes >= 3)
+            default:
             {
-                this.DrawRuleLines(panel, client, player, hasByteLimit, remainingBytes, cache, sanitizer, textBuffer, sizeof(textBuffer));
+                this.DrawCloseOnlyLayout(panel, client, player, hasByteLimit, initialRemaining, cache, sanitizer, textBuffer, sizeof(textBuffer));
             }
-
-            panel.CurrentKey = 4;
-            panel.DrawItem(optionBuffer);
         }
 
         this.DispatchPanel(panel, client, player, state, voluntary, hasOptions);
