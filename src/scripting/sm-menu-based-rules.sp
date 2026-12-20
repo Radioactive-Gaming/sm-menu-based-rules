@@ -1726,10 +1726,13 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Timeout:
             {
-                /* Do not kick players who let an admin-forced sm_showrules panel time out. */
+                /* Do not kick players when Agree/Disagree options or automatic join
+                 * enforcement are disabled, or when an admin-forced panel times out. */
                 if (!g_PluginState.intermissionCalled &&
                     IsServerProcessing() &&
                     hadOptions &&
+                    g_PluginState.showMenuOptions &&
+                    g_PluginState.showOnJoin &&
                     !g_Player[param1].adminForced)
                 {
                     /**
