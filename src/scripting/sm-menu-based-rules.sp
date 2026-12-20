@@ -3554,15 +3554,35 @@ enum struct RulesCommandHandler
      */
     int ClassifyPanelSelection(int slot, bool hadOptions, bool intermissionCalled)
     {
-        if (slot == 4)
+        /* Dispatch menu slot selection into discrete outcome codes via switch:
+         *   case 4: Agree / Close button -> return 0
+         *   case 5: Disagree button (when Agree/Disagree options were shown) -> return 1
+         *   default: Any unexpected slot -> return 3 during intermission, or 2 otherwise */
+        switch (slot)
         {
-            return 0;
+            case 4:
+            {
+                return 0;
+            }
+            case 5:
+            {
+                switch (view_as<int>(hadOptions))
+                {
+                    case 1:
+                    {
+                        return 1;
+                    }
+                }
+            }
         }
-        if (slot == 5 && hadOptions)
+        switch (view_as<int>(intermissionCalled))
         {
-            return 1;
+            case 1:
+            {
+                return 3;
+            }
         }
-        return intermissionCalled ? 3 : 2;
+        return 2;
     }
 
     /**
