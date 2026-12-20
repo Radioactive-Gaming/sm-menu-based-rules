@@ -961,6 +961,62 @@ enum struct RulesPanelRenderer
         g_Sanitizer.FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
         LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", ruleLine, safeClientName);
     }
+
+    /**
+     * @brief Formats and appends translated rule lines into a Panel within payload limits.
+     *
+     * @param[in]     panel             Target Panel handle.
+     * @param[in]     client            Target client index for translation formatting.
+     * @param[in]     hasByteLimit      True if the active menu style enforces a payload byte cap.
+     * @param[in]     footerBytes       Exact byte count reserved for post-rule prompt items.
+     * @param[in,out] remainingBytes    Mutable remaining byte budget inside ShowMenu limit.
+     * @param[in,out] textBuffer        Scratch buffer for translated line formatting.
+     * @param[in]     textBufferLen     Capacity of textBuffer.
+     * @return                          None.
+     */
+    void DrawRuleLines(Panel panel, int client, bool hasByteLimit, int footerBytes, int &remainingBytes, char[] textBuffer, int textBufferLen)
+    {
+        for (int i = 1; i <= MAX_RULE_LINES; i++)
+        {
+            if (!g_TranslationCache.ruleLines[i].exists)
+            {
+                continue;
+            }
+
+            /* Reuse remainingBytes tracked from initial budget and post-DrawText() syncs
+             * to avoid redundant C++ Panel.TextRemaining native calls on every loop tick. */
+            int liveRemaining = remainingBytes;
+            if (hasByteLimit && liveRemaining < 3)
+            {
+                this.LogPayloadTruncation(client, i);
+                break;
+            }
+
+            int lineLen = FormatEx(textBuffer, textBufferLen, "%T", g_TranslationCache.ruleLines[i].phrase, client);
+            if (lineLen > 0)
+            {
+                lineLen = g_Sanitizer.TrimIncompleteUtf8(textBuffer, 0, lineLen);
+                lineLen = g_Sanitizer.SanitizePanelText(textBuffer, lineLen);
+            }
+
+            if (lineLen > 0 && textBuffer[0] != '\0')
+            {
+                /* DrawText appends a trailing newline (+1 byte) inside Radio menus. */
+                int lineCost = lineLen + 1;
+                if (hasByteLimit && lineCost > liveRemaining)
+                {
+                    this.LogPayloadTruncation(client, i);
+                    break;
+                }
+
+                panel.DrawText(textBuffer);
+                if (hasByteLimit)
+                {
+                    remainingBytes = panel.TextRemaining - footerBytes;
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -986,6 +1042,12 @@ TranslationCache g_TranslationCache;
  * @var g_Sanitizer Global TextSanitizer singleton struct.
  */
 TextSanitizer g_Sanitizer;
+
+/**
+ * @brief Global stateless bounded panel rendering helper instance.
+ * @var g_PanelRenderer Global RulesPanelRenderer singleton struct.
+ */
+RulesPanelRenderer g_PanelRenderer;
 
 /* ============================================================================
  * Plugin Metadata
