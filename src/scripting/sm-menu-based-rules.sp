@@ -828,15 +828,29 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
 }
 
 /**
- * Event callback invoked when a TF2 round starts. Clears intermission state.
+ * Event callback invoked when a round starts. Clears intermission state and
+ * resets prior-round input activity timestamps so players who went AFK during
+ * round-end humiliation or round transitions must send fresh input in the new
+ * round before timeout or display-failure kicks can trigger.
  *
- * @param event         Handle to the teamplay_round_start event.
+ * @param event         Handle to the round_start event.
  * @param name          Event name string.
  * @param dontBroadcast True if the event was not broadcast to clients.
  */
 public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 {
     g_PluginState.intermissionCalled = false;
+
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) && !IsFakeClient(i))
+        {
+            g_Player[i].hasActed       = false;
+            g_Player[i].actedSinceTime = 0.0;
+            g_Player[i].lastInputTime  = 0.0;
+            g_Player[i].lastButtons    = GetClientButtons(i);
+        }
+    }
 }
 
 /**
