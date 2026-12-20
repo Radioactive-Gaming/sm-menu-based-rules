@@ -1567,6 +1567,11 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                                 g_Player[i].StartRetryTimer(false);
                             }
                         }
+                        else
+                        {
+                            /* Clear any accumulated retry counter when not re-queuing the prompt. */
+                            g_Player[i].ClearRetryTimerRef();
+                        }
                     }
                 }
                 else if (g_Player[i].mandatoryActive && g_Player[i].panelHasOptions && !g_Player[i].forceOptions)
@@ -1577,12 +1582,17 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     /* Bump activePanelGen before cancelling so MenuHandler_RulesPanel ignores
                      * the synthetic MenuCancel_Interrupted callback cleanly. */
                     g_Player[i].activePanelGen++;
-                        g_Player[i].CancelPanelIfOpen();
+                    g_Player[i].CancelPanelIfOpen();
                     /* Only re-queue automatic prompts while sm_showrules_showonjoin remains enabled. */
                     if (g_PluginState.showOnJoin)
                     {
                         /* Preserve accumulated displayCount so toggling options does not forgive prior failures. */
                         g_Player[i].StartRetryTimer(false);
+                    }
+                    else
+                    {
+                        /* Clear any accumulated retry counter when not re-queuing the prompt. */
+                        g_Player[i].ClearRetryTimerRef();
                     }
                 }
             }
