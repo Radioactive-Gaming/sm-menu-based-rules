@@ -2820,7 +2820,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                 if (hadOptions && IsClientInGame(param1))
                 {
-                    PrintToChat(param1, "[SM] %T", "Player agrees to rules", param1);
+                    char agreeMsg[250];
+                    int msgLen = FormatEx(agreeMsg, sizeof(agreeMsg), "[SM] %T", "Player agrees to rules", param1);
+                    if (msgLen > 0)
+                    {
+                        msgLen = g_Sanitizer.TrimIncompleteUtf8(agreeMsg, 0, msgLen);
+                        g_Sanitizer.SanitizePanelText(agreeMsg, msgLen);
+                    }
+                    PrintToChat(param1, "%s", agreeMsg);
                 }
                 return 0;
             }
