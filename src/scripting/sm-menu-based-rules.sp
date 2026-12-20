@@ -966,47 +966,55 @@ enum struct PluginState
                 continue;
             }
 
-            if (!this.showToAdmins)
+            switch (view_as<int>(this.showToAdmins))
             {
-                if (players[i].forceOptions ||
-                    (!players[i].mandatoryActive && players[i].retryTimer == null &&
-                     !players[i].kickPending && !players[i].joinRulesEvaluated))
+                case 0:
                 {
-                    continue;
-                }
-
-                if (CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
-                {
-                    players[i].DismissPrompt(false, false);
-                }
-            }
-            else if (players[i].joinRulesEvaluated &&
-                     !players[i].kickPending &&
-                     !players[i].mandatoryActive &&
-                     players[i].retryTimer == null)
-            {
-                int agreedTimestamp = players[i].agreedTimestamp;
-                if (agreedTimestamp > 0)
-                {
-                    if (this.expiration <= 0)
+                    if (players[i].forceOptions ||
+                        (!players[i].mandatoryActive && players[i].retryTimer == null &&
+                         !players[i].kickPending && !players[i].joinRulesEvaluated))
                     {
                         continue;
                     }
 
-                    if (now == 0)
+                    if (CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
                     {
-                        now = GetTime();
+                        players[i].DismissPrompt(false, false);
                     }
-                    if (agreedTimestamp <= now && (now - agreedTimestamp) < this.expiration)
+                }
+                default:
+                {
+                    if (!players[i].joinRulesEvaluated ||
+                        players[i].kickPending ||
+                        players[i].mandatoryActive ||
+                        players[i].retryTimer != null)
                     {
                         continue;
                     }
-                }
 
-                if (CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
-                {
-                    players[i].joinRulesEvaluated = false;
-                    controller.EvaluateJoinRules(i, players[i], this, now);
+                    int agreedTimestamp = players[i].agreedTimestamp;
+                    if (agreedTimestamp > 0)
+                    {
+                        if (this.expiration <= 0)
+                        {
+                            continue;
+                        }
+
+                        if (now == 0)
+                        {
+                            now = GetTime();
+                        }
+                        if (agreedTimestamp <= now && (now - agreedTimestamp) < this.expiration)
+                        {
+                            continue;
+                        }
+                    }
+
+                    if (CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+                    {
+                        players[i].joinRulesEvaluated = false;
+                        controller.EvaluateJoinRules(i, players[i], this, now);
+                    }
                 }
             }
         }
