@@ -3218,46 +3218,52 @@ enum struct RulesCommandHandler
         player.joinRulesEvaluated = true;
         player.forceOptions = true;
 
-        if (slotUnobstructed)
+        /* Dispatch admin-forced rules presentation:
+         *   case 1: Target has an active team and unobstructed menu slot -> display panel immediately.
+         *   default: Target is on team 0 or viewing a competing menu -> queue retry timer with initial grace tick. */
+        switch (view_as<int>(slotUnobstructed))
         {
-            if (wasPluginPanelOpen)
+            case 1:
             {
-                player.mandatoryActive = false;
-                player.voluntaryActive = false;
-                player.panelHasOptions = false;
-                player.activePanelGen++;
-                if (currentMenu == MenuSource_Normal)
+                if (wasPluginPanelOpen)
                 {
-                    player.CancelPanelIfOpen(false);
+                    player.mandatoryActive = false;
+                    player.voluntaryActive = false;
+                    player.panelHasOptions = false;
+                    player.activePanelGen++;
+                    if (currentMenu == MenuSource_Normal)
+                    {
+                        player.CancelPanelIfOpen(false);
+                    }
+                }
+
+                delete player.retryTimer;
+                player.ClearRetryTimerRef();
+                player.CancelKick();
+                player.deferredGraceTick = false;
+
+                renderer.SendToClient(target, player, state, cache, sanitizer, false, true);
+                if (player.kickPending)
+                {
+                    return false;
                 }
             }
-
-            delete player.retryTimer;
-            player.ClearRetryTimerRef();
-            player.CancelKick();
-            player.deferredGraceTick = false;
-
-            renderer.SendToClient(target, player, state, cache, sanitizer, false, true);
-            if (player.kickPending)
+            default:
             {
-                return false;
-            }
-        }
-        else
-        {
-            if (wasPluginPanelOpen)
-            {
-                player.mandatoryActive = false;
-                player.voluntaryActive = false;
-                player.panelHasOptions = false;
-                player.activePanelGen++;
-                if (targetTeam != 0 && currentMenu == MenuSource_Normal)
+                if (wasPluginPanelOpen)
                 {
-                    player.CancelPanelIfOpen(false);
+                    player.mandatoryActive = false;
+                    player.voluntaryActive = false;
+                    player.panelHasOptions = false;
+                    player.activePanelGen++;
+                    if (targetTeam != 0 && currentMenu == MenuSource_Normal)
+                    {
+                        player.CancelPanelIfOpen(false);
+                    }
                 }
+                player.StartRetryTimer();
+                player.deferredGraceTick = true;
             }
-            player.StartRetryTimer();
-            player.deferredGraceTick = true;
         }
 
         char safeTargetName[MAX_NAME_LENGTH];
