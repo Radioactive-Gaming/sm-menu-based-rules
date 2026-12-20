@@ -555,7 +555,8 @@ public void OnConfigsExecuted()
             g_Player[i].userId = GetClientUserId(i);
         }
 
-        if (!g_Player[i].cookiesCached && AreClientCookiesCached(i))
+        /* Fall back immediately when cookie registration failed so late-loaded clients are still evaluated. */
+        if (!g_Player[i].cookiesCached && (g_PluginState.cookie == null || AreClientCookiesCached(i)))
         {
             OnClientCookiesCached(i);
         }
@@ -666,7 +667,8 @@ public void OnClientPostAdminCheck(int client)
 
     g_Player[client].adminChecked = true;
 
-    if (!g_Player[client].cookiesCached && AreClientCookiesCached(client))
+    /* Fall back immediately when cookie registration failed so join rules still enforce in-memory. */
+    if (!g_Player[client].cookiesCached && (g_PluginState.cookie == null || AreClientCookiesCached(client)))
     {
         OnClientCookiesCached(client);
     }
@@ -680,44 +682,51 @@ public void OnClientPostAdminCheck(int client)
 /**
  * @brief Called when a client's ClientPrefs cookies have loaded from storage.
  *
+ * Falls back cleanly to in-memory session agreement state if cookie
+ * registration failed during plugin startup.
+ *
  * @param client    Client index.
  * @return          None.
  */
 public void OnClientCookiesCached(int client)
 {
     /* Guard against out-of-bounds client indices before indexing g_Player. */
-    if (client <= 0 || client > MAXPLAYERS || g_PluginState.cookie == null || !IsClientConnected(client) || IsFakeClient(client))
+    if (client <= 0 || client > MAXPLAYERS || !IsClientConnected(client) || IsFakeClient(client))
     {
         return;
     }
 
     g_Player[client].cookiesCached = true;
 
-    char cookieValue[32];
-    g_PluginState.cookie.Get(client, cookieValue, sizeof(cookieValue));
-    int trimmedLen = TrimString(cookieValue);
-
     int cookieTimestamp = 0;
-    if (trimmedLen > 0)
+    /* Only query ClientPrefs storage when the cookie handle registered successfully. */
+    if (g_PluginState.cookie != null)
     {
-        int parsed = 0;
-        int bytesConsumed = StringToIntEx(cookieValue, parsed);
-        int now = GetTime();
+        char cookieValue[32];
+        g_PluginState.cookie.Get(client, cookieValue, sizeof(cookieValue));
+        int trimmedLen = TrimString(cookieValue);
 
-        if (bytesConsumed == trimmedLen && parsed > 0)
+        if (trimmedLen > 0)
         {
-            /* Accept timestamps not in the future; if the server clock stepped backward
-             * (parsed > now), treat in-memory state as expired without wiping storage. */
-            if (parsed <= now)
+            int parsed = 0;
+            int bytesConsumed = StringToIntEx(cookieValue, parsed);
+            int now = GetTime();
+
+            if (bytesConsumed == trimmedLen && parsed > 0)
             {
-                cookieTimestamp = parsed;
+                /* Accept timestamps not in the future; if the server clock stepped backward
+                 * (parsed > now), treat in-memory state as expired without wiping storage. */
+                if (parsed <= now)
+                {
+                    cookieTimestamp = parsed;
+                }
             }
-        }
-        else
-        {
-            /* Normalize genuinely corrupted/non-numeric cookie values to 0 regardless of
-             * current plugin enable state so ClientPrefs storage stays clean. */
-            g_PluginState.cookie.SetInt(client, 0);
+            else
+            {
+                /* Normalize genuinely corrupted/non-numeric cookie values to 0 regardless of
+                 * current plugin enable state so ClientPrefs storage stays clean. */
+                g_PluginState.cookie.SetInt(client, 0);
+            }
         }
     }
 
