@@ -937,7 +937,9 @@ void CancelPendingKicks()
 
 /**
  * Event callback invoked when a player spawns into the world. Marks the client
- * as having actively entered gameplay so timeout enforcement is no longer deferred.
+ * as having spawned and clears stale pre-death input activity flags when
+ * spawning alive so players who went AFK while dead are not kicked on the
+ * exact tick they respawn before sending fresh post-spawn input.
  *
  * @param event         Handle to the player_spawn event.
  * @param name          Event name string.
@@ -949,6 +951,14 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
     if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client))
     {
         g_Player[client].hasSpawned = true;
+
+        if (IsPlayerAlive(client))
+        {
+            g_Player[client].hasActed       = false;
+            g_Player[client].actedSinceTime = 0.0;
+            g_Player[client].lastInputTime  = 0.0;
+            g_Player[client].lastButtons    = GetClientButtons(client);
+        }
     }
 }
 
