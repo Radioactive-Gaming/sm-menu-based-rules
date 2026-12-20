@@ -469,6 +469,75 @@ enum struct TranslationCache
 enum struct TextSanitizer
 {
     /**
+     * @brief Trims a trailing incomplete multi-byte UTF-8 sequence at endIdx.
+     *
+     * Preserves complete 2-, 3-, and 4-byte UTF-8 characters that end cleanly
+     * at the buffer boundary while null-terminating truncated multi-byte
+     * sequences, returning the resulting byte length without rescanning.
+     *
+     * @param[in,out] buffer    Null-terminated UTF-8 string buffer to validate and trim.
+     * @param[in]     startIdx  Minimum index to inspect.
+     * @param[in]     endIdx    Index of the null terminator.
+     * @return                  Resulting byte length of buffer after any truncation.
+     */
+    int TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
+    {
+        if (endIdx <= startIdx)
+        {
+            return (endIdx > 0) ? endIdx : 0;
+        }
+
+        /* Fast-path pure ASCII trailing byte: a single-byte 0x00..0x7F code point cannot be truncated. */
+        if ((buffer[endIdx - 1] & 0x80) == 0)
+        {
+            return endIdx;
+        }
+
+        int i = endIdx - 1;
+        while (i > startIdx && (buffer[i] & 0xC0) == 0x80)
+        {
+            i--;
+        }
+
+        int lead = buffer[i] & 0xFF;
+        if ((lead & 0xC0) == 0x80)
+        {
+            buffer[i] = '\0';
+            return i;
+        }
+
+        if ((lead & 0x80) == 0)
+        {
+            return endIdx;
+        }
+
+        int expectedLen = 1;
+        switch (lead & 0xF8)
+        {
+            case 0xC0, 0xC8, 0xD0, 0xD8:
+            {
+                expectedLen = 2;
+            }
+            case 0xE0, 0xE8:
+            {
+                expectedLen = 3;
+            }
+            case 0xF0:
+            {
+                expectedLen = 4;
+            }
+        }
+
+        if ((endIdx - i) < expectedLen)
+        {
+            buffer[i] = '\0';
+            return i;
+        }
+
+        return endIdx;
+    }
+
+    /**
      * @brief Strips ASCII control characters from translated panel strings in place.
      *
      * Replaces embedded newlines, carriage returns, tabs, and chat color control
@@ -2164,75 +2233,6 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
     dest[lastNonSpaceEnd] = '\0';
 }
 
-/**
- * @brief Trims a trailing incomplete multi-byte UTF-8 sequence at endIdx.
- *
- * Preserves complete 2-, 3-, and 4-byte UTF-8 characters that end cleanly
- * at the buffer boundary while null-terminating truncated multi-byte
- * sequences, returning the resulting byte length without rescanning.
- *
- * @param[in,out] buffer    Null-terminated UTF-8 string buffer to validate and trim.
- * @param[in]     startIdx  Minimum index to inspect.
- * @param[in]     endIdx    Index of the null terminator.
- * @return                  Resulting byte length of buffer after any truncation.
- */
-int TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
-{
-    if (endIdx <= startIdx)
-    {
-        return (endIdx > 0) ? endIdx : 0;
-    }
-
-    /* Fast-path pure ASCII trailing byte: a single-byte 0x00..0x7F code point cannot be truncated. */
-    if ((buffer[endIdx - 1] & 0x80) == 0)
-    {
-        return endIdx;
-    }
-
-    int i = endIdx - 1;
-    while (i > startIdx && (buffer[i] & 0xC0) == 0x80)
-    {
-        i--;
-    }
-
-    int lead = buffer[i] & 0xFF;
-    if ((lead & 0xC0) == 0x80)
-    {
-        buffer[i] = '\0';
-        return i;
-    }
-
-    if ((lead & 0x80) == 0)
-    {
-        return endIdx;
-    }
-
-    int expectedLen = 1;
-    switch (lead & 0xF8)
-    {
-        case 0xC0, 0xC8, 0xD0, 0xD8:
-        {
-            expectedLen = 2;
-        }
-        case 0xE0, 0xE8:
-        {
-            expectedLen = 3;
-        }
-        case 0xF0:
-        {
-            expectedLen = 4;
-        }
-    }
-
-    if ((endIdx - i) < expectedLen)
-    {
-        buffer[i] = '\0';
-        return i;
-    }
-
-    return endIdx;
-}
-
 /* ============================================================================
  * Menu Display & Timers
  * ============================================================================ */
@@ -2298,14 +2298,14 @@ void ShowRulesMenu(int client, bool voluntary = false)
         int qLen = FormatEx(questionBuffer, sizeof(questionBuffer), "%T", "Agree Question", client);
         if (qLen > 0)
         {
-            qLen = TrimIncompleteUtf8(questionBuffer, 0, qLen);
+            qLen = g_Sanitizer.TrimIncompleteUtf8(questionBuffer, 0, qLen);
             qLen = g_Sanitizer.SanitizePanelText(questionBuffer, qLen);
         }
 
         int yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
         if (yLen > 0)
         {
-            yLen = TrimIncompleteUtf8(yesBuffer, 0, yLen);
+            yLen = g_Sanitizer.TrimIncompleteUtf8(yesBuffer, 0, yLen);
             yLen = g_Sanitizer.SanitizePanelText(yesBuffer, yLen);
         }
         /* Guarantee non-empty selectable item labels so misconfigured translation
@@ -2319,7 +2319,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         int nLen = FormatEx(noBuffer, sizeof(noBuffer), "%T", "No Option", client);
         if (nLen > 0)
         {
-            nLen = TrimIncompleteUtf8(noBuffer, 0, nLen);
+            nLen = g_Sanitizer.TrimIncompleteUtf8(noBuffer, 0, nLen);
             nLen = g_Sanitizer.SanitizePanelText(noBuffer, nLen);
         }
         if (nLen == 0)
@@ -2350,7 +2350,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
             if (qLen > maxQuestionBytes)
             {
                 questionBuffer[maxQuestionBytes] = '\0';
-                qLen = TrimIncompleteUtf8(questionBuffer, 0, maxQuestionBytes);
+                qLen = g_Sanitizer.TrimIncompleteUtf8(questionBuffer, 0, maxQuestionBytes);
             }
             footerBytes = fixedOptionsBytes + qLen;
 
@@ -2376,7 +2376,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         int cLen = FormatEx(closeBuffer, sizeof(closeBuffer), "%T", "Close Option", client);
         if (cLen > 0)
         {
-            cLen = TrimIncompleteUtf8(closeBuffer, 0, cLen);
+            cLen = g_Sanitizer.TrimIncompleteUtf8(closeBuffer, 0, cLen);
             cLen = g_Sanitizer.SanitizePanelText(closeBuffer, cLen);
         }
         if (cLen == 0)
@@ -2489,7 +2489,7 @@ void SetBoundedPanelTitle(Panel panel, int client, bool hasByteLimit, int initia
     int titleLen = FormatEx(textBuffer, textBufferLen, "%T", "Rules menu title", client);
     if (titleLen > 0)
     {
-        titleLen = TrimIncompleteUtf8(textBuffer, 0, titleLen);
+        titleLen = g_Sanitizer.TrimIncompleteUtf8(textBuffer, 0, titleLen);
         titleLen = g_Sanitizer.SanitizePanelText(textBuffer, titleLen);
     }
 
@@ -2504,7 +2504,7 @@ void SetBoundedPanelTitle(Panel panel, int client, bool hasByteLimit, int initia
         if (titleLen > maxTitleBytes)
         {
             textBuffer[maxTitleBytes] = '\0';
-            titleLen = TrimIncompleteUtf8(textBuffer, 0, maxTitleBytes);
+            titleLen = g_Sanitizer.TrimIncompleteUtf8(textBuffer, 0, maxTitleBytes);
         }
     }
 
@@ -2583,7 +2583,7 @@ void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footer
         int lineLen = FormatEx(textBuffer, textBufferLen, "%T", g_TranslationCache.ruleLines[i].phrase, client);
         if (lineLen > 0)
         {
-            lineLen = TrimIncompleteUtf8(textBuffer, 0, lineLen);
+            lineLen = g_Sanitizer.TrimIncompleteUtf8(textBuffer, 0, lineLen);
             lineLen = g_Sanitizer.SanitizePanelText(textBuffer, lineLen);
         }
 
@@ -2654,7 +2654,7 @@ void BroadcastDisagreeMessage(int targetClient)
                     int msgLen = FormatEx(g_TranslationCache.langCache[langId].msg, sizeof(CachedLangMsg::msg), "[SM] %s %T", safeClientName, "Player disagreed public", i);
                     if (msgLen > 0)
                     {
-                        msgLen = TrimIncompleteUtf8(g_TranslationCache.langCache[langId].msg, 0, msgLen);
+                        msgLen = g_Sanitizer.TrimIncompleteUtf8(g_TranslationCache.langCache[langId].msg, 0, msgLen);
                         g_Sanitizer.SanitizePanelText(g_TranslationCache.langCache[langId].msg, msgLen);
                     }
                     g_TranslationCache.langCache[langId].gen = broadcastGen;
@@ -2684,7 +2684,7 @@ void SendDisagreeFallbackChat(int recipient, const char[] safeClientName)
     int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", LANG_SERVER);
     if (msgLen > 0)
     {
-        msgLen = TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
+        msgLen = g_Sanitizer.TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
         g_Sanitizer.SanitizePanelText(fallbackChatMsg, msgLen);
     }
     PrintToChat(recipient, "%s", fallbackChatMsg);
@@ -3158,6 +3158,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
         if (reasonLen > 0)
         {
             reasonLen = TrimIncompleteUtf8(kickReason, 0, reasonLen);
+            reasonLen = g_Sanitizer.TrimIncompleteUtf8(kickReason, 0, reasonLen);
             g_Sanitizer.SanitizePanelText(kickReason, reasonLen);
         }
         KickClient(client, "%s", kickReason);
