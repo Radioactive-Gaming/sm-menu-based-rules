@@ -877,6 +877,7 @@ enum struct TextSanitizer
 
         if (!seenNonSpace)
         {
+            dest[0] = '\0';
             strcopy(dest, maxlen, "Unnamed");
             return;
         }
@@ -3216,7 +3217,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
         /* GetClientAuthId(..., validate = true) checks backend Steam validation directly. */
         if (!GetClientAuthId(client, AuthId_Steam2, authId, sizeof(authId), true))
         {
-            strcopy(authId, sizeof(authId), "STEAM_ID_PENDING");
+            authId = "STEAM_ID_PENDING";
         }
         LogAction(0, client, "Kicked \"%s<%d><%s>\" (rules agreement declined or timed out)", safeClientName, userid, authId);
         /* Bound and UTF-8 sanitize the translated kick reason within Source's
