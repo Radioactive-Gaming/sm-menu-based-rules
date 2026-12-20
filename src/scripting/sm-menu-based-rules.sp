@@ -209,6 +209,43 @@ enum struct Player
     }
 
     /**
+     * @brief Stops and closes any active retry timer and clears admin-forced option state.
+     *
+     * @return          None.
+     */
+    void StopRetryAndClearForce()
+    {
+        this.forceOptions = false;
+        delete this.retryTimer;
+        this.ClearRetryTimerRef();
+    }
+
+    /**
+     * @brief Records a valid rules agreement timestamp in memory and ClientPrefs storage.
+     *
+     * Clears any active retry timer and forced-option flag before persisting
+     * the current Unix timestamp when positive (guarding against Year 2038 /
+     * clock-skew wraparound).
+     *
+     * @param[in] cookie    Registered ClientPrefs Cookie handle (or null if unavailable).
+     * @return              None.
+     */
+    void RecordAgreement(Cookie cookie)
+    {
+        this.StopRetryAndClearForce();
+
+        int now = GetTime();
+        if (now > 0)
+        {
+            this.agreedTimestamp = now;
+            if (cookie != null && this.cookiesCached)
+            {
+                cookie.SetInt(this.index, now);
+            }
+        }
+    }
+
+    /**
      * @brief Schedules a single delayed kick timer for this client.
      *
      * Prevents duplicate timer allocations and log entries if a kick is
@@ -2940,23 +2977,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 /* Slot 4 is either "Agree" (hadOptions == true) or "Close" (!hadOptions):
                  * clear retry state and persist the acknowledgment timestamp so
                  * sm_showrules_expiration prevents re-prompting on subsequent maps. */
-                g_Player[param1].forceOptions = false;
-                delete g_Player[param1].retryTimer;
-                /* Reset retryTimer metadata (fastRetry, deferredGraceTick, displayCount) cleanly. */
-                g_Player[param1].ClearRetryTimerRef();
-
-                int now = GetTime();
-                /* Guard against negative/wrapped 32-bit signed timestamps (e.g. clock
-                 * skew or Year 2038 overflow) so invalid values are never persisted. */
-                if (now > 0)
-                {
-                    g_Player[param1].agreedTimestamp = now;
-
-                    if (g_PluginState.cookie != null && g_Player[param1].cookiesCached)
-                    {
-                        g_PluginState.cookie.SetInt(param1, now);
-                    }
-                }
+                g_Player[param1].RecordAgreement(g_PluginState.cookie);
 
                 /* Delegate optional SayText2 confirmation to g_ChatNotifier to keep stack frame lean. */
                 if (hadOptions)
@@ -2971,10 +2992,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 if (hadOptions)
                 {
                     /* Client selected Disagree (slot 5): clear retry state, announce if enabled, and queue delayed kick */
-                    g_Player[param1].forceOptions = false;
-                    delete g_Player[param1].retryTimer;
-                    /* Reset retryTimer metadata (fastRetry, deferredGraceTick, displayCount) cleanly. */
-                    g_Player[param1].ClearRetryTimerRef();
+                    g_Player[param1].StopRetryAndClearForce();
 
                     /* Delegate localized disagree chat announcement to g_ChatNotifier. */
                     g_ChatNotifier.Broadcast(param1, g_PluginState, g_TranslationCache, g_Sanitizer);
@@ -2996,10 +3014,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         }
         else
         {
-            g_Player[param1].forceOptions = false;
             /* Ensure any active retryTimer is closed and cleared if intermission began mid-selection. */
-            delete g_Player[param1].retryTimer;
-            g_Player[param1].ClearRetryTimerRef();
+            g_Player[param1].StopRetryAndClearForce();
         }
         return 0;
     }
@@ -3337,7 +3353,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
         /* GetClientAuthId(..., validate = true) checks backend Steam validation directly. */
         if (!GetClientAuthId(client, AuthId_Steam2, authId, sizeof(authId), true))
         {
-            authId = "STEAM_ID_PENDING";
+            strcopy(authId, sizeof(authId), "STEAM_ID_PENDING");
         }
         LogAction(0, client, "Kicked \"%s<%d><%s>\" (rules agreement declined or timed out)", safeClientName, userid, authId);
         /* Bound and UTF-8 sanitize the translated kick reason within Source's
