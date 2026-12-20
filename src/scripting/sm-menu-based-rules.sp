@@ -2310,6 +2310,75 @@ enum struct RulesController
             }
         }
     }
+
+    /**
+     * @brief Advances one polling tick of a client's repeating menu-display retry timer.
+     *
+     * Checks whether the client has selected a team with an unobstructed menu slot
+     * (or our own voluntary `!rules` panel), dispatches the mandatory panel when
+     * ready, or records a failed display attempt and manages fast-retry backoff.
+     *
+     * @param[in]     timer      Active repeating timer handle passed from Timer_CheckForMenu.
+     * @param[in]     client     Validated in-game client index.
+     * @param[in,out] player     Target client Player state struct.
+     * @param[in]     state      Global PluginState configuration struct.
+     * @param[in]     renderer   Stateless bounded panel renderer helper.
+     * @param[in]     cache      Cached translation phrase metadata.
+     * @param[in]     sanitizer  UTF-8 and panel text sanitizer helper.
+     * @return                   Plugin_Continue to keep polling, or Plugin_Stop when finished.
+     */
+    Action ProcessMenuRetryTick(Handle timer, int client, Player player, PluginState state, RulesPanelRenderer renderer, TranslationCache cache, TextSanitizer sanitizer)
+    {
+        if (!state.enabled || state.intermissionCalled)
+        {
+            player.ClearRetryTimerRef();
+            player.forceOptions = false;
+            return Plugin_Stop;
+        }
+
+        int clientTeam = GetClientTeam(client);
+        MenuSource currentMenu = (clientTeam != 0) ? GetClientMenu(client) : MenuSource_None;
+        if (clientTeam != 0 &&
+            (currentMenu == MenuSource_None || (currentMenu == MenuSource_Normal && player.voluntaryActive)))
+        {
+            player.deferredGraceTick = false;
+            renderer.SendToClient(client, player, state, cache, sanitizer, false, true);
+
+            if (player.mandatoryActive)
+            {
+                player.ClearRetryTimerRef();
+                return Plugin_Stop;
+            }
+
+            return (player.retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
+        }
+
+        /* Consume the one-time grace tick for deferred admin prompts without incrementing displayCount. */
+        if (player.deferredGraceTick)
+        {
+            player.deferredGraceTick = false;
+            return Plugin_Continue;
+        }
+
+        /* Back off sub-second fast-reprompt timers to 3.0s if the player is on team 0. */
+        if (player.fastRetry && clientTeam == 0)
+        {
+            player.StartRetryTimer(false, 3.0);
+            return Plugin_Stop;
+        }
+
+        bool kickOnFail = state.displayFailureKick && (state.showMenuOptions || player.forceOptions);
+        player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, false);
+
+        /* Reset fast-reprompt interval back to 3.0s when the menu slot remains obstructed. */
+        if (player.retryTimer == timer && player.fastRetry)
+        {
+            player.StartRetryTimer(false, 3.0);
+            return Plugin_Stop;
+        }
+
+        return (player.retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
+    }
 }
 
 /* ============================================================================
@@ -3214,71 +3283,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    if (!g_PluginState.enabled || g_PluginState.intermissionCalled)
-    {
-        g_Player[client].ClearRetryTimerRef();
-        g_Player[client].forceOptions = false;
-        return Plugin_Stop;
-    }
-
-    /* Cache GetClientTeam() once per timer tick to avoid duplicate C++ native calls. */
-    int clientTeam = GetClientTeam(client);
-
-    /* Only query GetClientMenu() once the client has joined a team (including Spectator)
-     * so unassigned players on team 0 do not incur a C++ native call every poll tick.
-     * If the client is viewing our own voluntary (!rules) panel, dismiss it so the
-     * mandatory prompt can take over immediately instead of counting failed attempts. */
-    MenuSource currentMenu = (clientTeam != 0) ? GetClientMenu(client) : MenuSource_None;
-    if (clientTeam != 0 &&
-        (currentMenu == MenuSource_None || (currentMenu == MenuSource_Normal && g_Player[client].voluntaryActive)))
-    {
-        /* SendToClient() natively supersedes an active voluntary (!rules) panel on
-         * Panel.Send() success while preserving voluntaryActive if Panel.Send() fails,
-         * preventing subsequent timer ticks from misidentifying our own open panel. */
-        g_Player[client].deferredGraceTick = false;
-        g_PanelRenderer.SendToClient(client, g_Player[client], g_PluginState, g_TranslationCache, g_Sanitizer, false, true);
-
-        /* If SendToClient() succeeded, mandatoryActive is now true. Stop the
-         * repeating retry timer immediately so subsequent ticks do not mistake
-         * our own active rules panel for a competing menu and kick the client. */
-        if (g_Player[client].mandatoryActive)
-        {
-            g_Player[client].ClearRetryTimerRef();
-            return Plugin_Stop;
-        }
-
-        return (g_Player[client].retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
-    }
-
-    /* Consume the one-time grace tick for deferred admin prompts without incrementing displayCount. */
-    if (g_Player[client].deferredGraceTick)
-    {
-        g_Player[client].deferredGraceTick = false;
-        return Plugin_Continue;
-    }
-
-    /* If the player returned to the team-selection screen (team 0) during a 0.1s
-     * fast-reprompt tick, switch back to the normal 3.0s polling interval before
-     * counting a failed attempt so they are not kicked in 0.1s while picking a team. */
-    if (g_Player[client].fastRetry && clientTeam == 0)
-    {
-        g_Player[client].StartRetryTimer(false, 3.0);
-        return Plugin_Stop;
-    }
-
-    bool kickOnFail = g_PluginState.displayFailureKick && (g_PluginState.showMenuOptions || g_Player[client].forceOptions);
-    g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, kickOnFail, false);
-
-    /* If this tick ran on a 0.1s fast-reprompt timer and the menu slot is busy,
-     * reset the repeating interval back to the standard 3.0s polling cadence so
-     * remaining attempts are not exhausted in sub-second bursts. */
-    if (g_Player[client].retryTimer == timer && g_Player[client].fastRetry)
-    {
-        g_Player[client].StartRetryTimer(false, 3.0);
-        return Plugin_Stop;
-    }
-
-    return (g_Player[client].retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
+    return g_RulesController.ProcessMenuRetryTick(timer, client, g_Player[client], g_PluginState, g_PanelRenderer, g_TranslationCache, g_Sanitizer);
 }
 
 /**
