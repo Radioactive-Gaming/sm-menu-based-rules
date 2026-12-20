@@ -1348,7 +1348,12 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                         }
                     }
                 }
-                else if (!g_Player[i].kickPending && !g_Player[i].mandatoryActive && g_Player[i].retryTimer == null)
+                /* Only players previously skipped by EvaluateClientJoinRules (joinRulesEvaluated == true)
+                 * need re-evaluation when sm_showrules_showtoadmins is toggled on. */
+                else if (g_Player[i].joinRulesEvaluated &&
+                         !g_Player[i].kickPending &&
+                         !g_Player[i].mandatoryActive &&
+                         g_Player[i].retryTimer == null)
                 {
                     /* Skip C++ CheckCommandAccess() lookups for players who already hold a
                      * valid, unexpired rules agreement timestamp and would not be prompted. */
@@ -1556,7 +1561,8 @@ public Action Command_AdminShowRules(int client, int args)
     int successCount = 0;
     int adminUserId = 0;
     char safeAdminName[MAX_NAME_LENGTH];
-    char adminAuth[32] = "STEAM_ID_PENDING";
+    /* Leave adminAuth uninitialized on the VM stack; populated lazily only for in-game admins. */
+    char adminAuth[32];
     bool adminInfoReady = false;
     /* Cache invoking admin client validity once before iterating targets. */
     bool validAdminClient = (client > 0 && IsClientInGame(client));
