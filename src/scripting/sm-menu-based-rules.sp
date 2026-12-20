@@ -1095,6 +1095,13 @@ enum struct PluginState
         if (this.HandleScalarConVarChange(convar, newValue, players))
         {
             return;
+            }
+        }
+
+        /* Skip automatic join prompt for admins when sm_showrules_showtoadmins is disabled */
+        if (!state.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+        {
+            return;
         }
 
         if (convar == this.cvExpiration)
@@ -2231,16 +2238,16 @@ enum struct ChatNotifier
             return;
         }
 
-        char phraseBuf[240];
-        int msgLen = sanitizer.FormatSanitizedPhrase(phraseBuf, sizeof(phraseBuf), "Player agrees to rules", client);
-        if (msgLen <= 0 || phraseBuf[0] == '\0')
+        /* Format "[SM] %T" directly into a single 240-byte buffer (within SayText2's
+         * 255-byte usermessage payload limit) so the Pawn VM avoids zero-initializing
+         * a second 240-byte stack buffer and running UTF-8/control sanitization twice. */
+        char agreeMsg[240];
+        int msgLen = FormatEx(agreeMsg, sizeof(agreeMsg), "[SM] %T", "Player agrees to rules", client);
+        if (msgLen <= 5 || agreeMsg[5] == '\0')
         {
             return;
         }
 
-        /* Keep confirmation message within 240 bytes so SayText2 usermessage framing never truncates UTF-8 output. */
-        char agreeMsg[240];
-        msgLen = FormatEx(agreeMsg, sizeof(agreeMsg), "[SM] %s", phraseBuf);
         msgLen = sanitizer.TrimIncompleteUtf8(agreeMsg, 0, msgLen);
         sanitizer.SanitizePanelText(agreeMsg, msgLen);
         PrintToChat(client, "%s", agreeMsg);
@@ -2282,13 +2289,10 @@ enum struct RulesController
         /* Mark join evaluation complete so duplicate triggers do not reset active retry timers */
         player.joinRulesEvaluated = true;
 
-        /* Skip automatic join prompt and timestamp checks for admins when sm_showrules_showtoadmins is disabled */
-        if (!state.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
-        {
-            return;
-        }
-
-        /* Check whether the player holds a valid, unexpired rules agreement timestamp */
+        /* Check whether the player holds a valid, unexpired rules agreement timestamp
+         * before calling CheckCommandAccess(): pure Pawn integer comparisons exempt
+         * previously agreed players on map transitions without crossing the C++ native
+         * boundary for admin flag lookups. */
         int agreedTimestamp = player.agreedTimestamp;
         if (agreedTimestamp > 0)
         {
