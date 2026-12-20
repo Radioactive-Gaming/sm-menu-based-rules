@@ -495,12 +495,16 @@ enum struct TextSanitizer
             return endIdx;
         }
 
+        /* Walk backward past any UTF-8 continuation bytes (10xxxxxx / 0x80..0xBF)
+         * to locate the leading byte of the final code point sequence. */
         int i = endIdx - 1;
         while (i > startIdx && (buffer[i] & 0xC0) == 0x80)
         {
             i--;
         }
 
+        /* If the earliest inspected byte is still a continuation byte (10xxxxxx),
+         * there is no valid leading byte within [startIdx, endIdx); strip the orphan. */
         int lead = buffer[i] & 0xFF;
         if ((lead & 0xC0) == 0x80)
         {
@@ -508,28 +512,36 @@ enum struct TextSanitizer
             return i;
         }
 
+        /* Single-byte ASCII (0xxxxxxx) requires no trailing continuation bytes. */
         if ((lead & 0x80) == 0)
         {
             return endIdx;
         }
 
+        /* Decode expected total UTF-8 sequence length from the leading byte's
+         * high bit prefix per RFC 3629 (110xxxxx = 2, 1110xxxx = 3, 11110xxx = 4). */
         int expectedLen = 1;
         switch (lead & 0xF8)
         {
+            /* 2-byte sequence lead (0xC0..0xDF -> top 5 bits 0xC0..0xD8). */
             case 0xC0, 0xC8, 0xD0, 0xD8:
             {
                 expectedLen = 2;
             }
+            /* 3-byte sequence lead (0xE0..0xEF -> top 5 bits 0xE0..0xE8). */
             case 0xE0, 0xE8:
             {
                 expectedLen = 3;
             }
+            /* 4-byte sequence lead (0xF0..0xF7 -> top 5 bits 0xF0). */
             case 0xF0:
             {
                 expectedLen = 4;
             }
         }
 
+        /* If fewer bytes remain from the lead byte to endIdx than the code point
+         * requires, null-terminate at the lead byte to prevent split UTF-8 output. */
         if ((endIdx - i) < expectedLen)
         {
             buffer[i] = '\0';
