@@ -1416,13 +1416,45 @@ enum struct TextSanitizer
         if ((i + 1) < endIdx)
         {
             int b1 = buffer[i + 1] & 0xFF;
-            if ((lead == 0xE0 && b1 < 0xA0) ||
-                (lead == 0xED && b1 >= 0xA0) ||
-                (lead == 0xF0 && b1 < 0x90) ||
-                (lead == 0xF4 && b1 >= 0x90))
+            /* Dispatch second-byte RFC 3629 boundary validation by lead byte value:
+             *   0xE0: Reject overlong 3-byte sequences (< U+0800: b1 < 0xA0).
+             *   0xED: Reject UTF-16 surrogate halves (U+D800..U+DFFF: b1 >= 0xA0).
+             *   0xF0: Reject overlong 4-byte sequences (< U+10000: b1 < 0x90).
+             *   0xF4: Reject out-of-range scalar values (> U+10FFFF: b1 >= 0x90). */
+            switch (lead)
             {
-                buffer[i] = '\0';
-                return i;
+                case 0xE0:
+                {
+                    if (b1 < 0xA0)
+                    {
+                        buffer[i] = '\0';
+                        return i;
+                    }
+                }
+                case 0xED:
+                {
+                    if (b1 >= 0xA0)
+                    {
+                        buffer[i] = '\0';
+                        return i;
+                    }
+                }
+                case 0xF0:
+                {
+                    if (b1 < 0x90)
+                    {
+                        buffer[i] = '\0';
+                        return i;
+                    }
+                }
+                case 0xF4:
+                {
+                    if (b1 >= 0x90)
+                    {
+                        buffer[i] = '\0';
+                        return i;
+                    }
+                }
             }
         }
 
