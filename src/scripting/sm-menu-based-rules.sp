@@ -1317,9 +1317,11 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         }
 
         bool isSlash = (prefix == '/');
-        if (g_Player[client].mandatoryActive ||
+        if (g_PluginState.intermissionCalled ||
+            g_Player[client].mandatoryActive ||
             g_Player[client].retryTimer != null ||
             g_Player[client].kickPending ||
+            GetClientTeam(client) == 0 ||
             GetClientMenu(client) != MenuSource_None)
         {
             return isSlash ? Plugin_Handled : Plugin_Continue;
