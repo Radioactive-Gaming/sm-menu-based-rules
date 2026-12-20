@@ -3031,9 +3031,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_Disconnected:
             {
                 /* Client disconnected while panel was open: clean up all active timers and flags */
-                g_Player[param1].forceOptions = false;
-                delete g_Player[param1].retryTimer;
-                g_Player[param1].ClearRetryTimerRef();
+                g_Player[param1].StopRetryAndClearForce();
                 delete g_Player[param1].kickTimer;
                 g_Player[param1].kickPending = false;
                 g_Player[param1].kickFromFailure = false;
@@ -3041,87 +3039,44 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Timeout:
             {
-                /* Mandatory Agree/Disagree panel expired without response: queue kick unless in intermission */
-                if (hadOptions)
+                if (g_PluginState.intermissionCalled)
                 {
-                    g_Player[param1].forceOptions = false;
-                    delete g_Player[param1].retryTimer;
-                    g_Player[param1].ClearRetryTimerRef();
-
-                    if (!g_PluginState.intermissionCalled)
-                    {
-                        g_Player[param1].ScheduleKick();
-                    }
-                    else
-                    {
-                        g_Player[param1].joinRulesEvaluated = false;
-                    }
-                }
-                else if (g_PluginState.intermissionCalled)
-                {
-                    g_Player[param1].forceOptions = false;
-                    delete g_Player[param1].retryTimer;
-                    g_Player[param1].ClearRetryTimerRef();
+                    g_Player[param1].StopRetryAndClearForce();
                     g_Player[param1].joinRulesEvaluated = false;
+                }
+                else if (hadOptions)
+                {
+                    /* Mandatory Agree/Disagree panel expired without response: queue kick */
+                    g_Player[param1].StopRetryAndClearForce();
+                    g_Player[param1].ScheduleKick();
                 }
                 else
                 {
                     /* Informational panels (sm_showrules_showmenuoptions 0) have no Agree/Disagree
                      * requirement; once displayed, a timeout completes the prompt and records
                      * the acknowledgment timestamp so sm_showrules_expiration is respected. */
-                    g_Player[param1].forceOptions = false;
-                    delete g_Player[param1].retryTimer;
-                    g_Player[param1].ClearRetryTimerRef();
-
-                    int now = GetTime();
-                    if (now > 0)
-                    {
-                        g_Player[param1].agreedTimestamp = now;
-
-                        if (g_PluginState.cookie != null && g_Player[param1].cookiesCached)
-                        {
-                            g_PluginState.cookie.SetInt(param1, now);
-                        }
-                    }
+                    g_Player[param1].RecordAgreement(g_PluginState.cookie);
                 }
             }
             case MenuCancel_Exit:
             {
-                if (!hadOptions)
+                if (g_PluginState.intermissionCalled || g_Player[param1].kickPending)
+                {
+                    g_Player[param1].StopRetryAndClearForce();
+                }
+                else if (!hadOptions)
                 {
                     /* Informational panels (sm_showrules_showmenuoptions 0) have no Agree/Disagree
                      * requirement; dismissing the panel via key 0 (Exit) acknowledges the rules
                      * identically to pressing slot 4 (Close) or letting the panel time out. */
-                    g_Player[param1].forceOptions = false;
-                    delete g_Player[param1].retryTimer;
-                    g_Player[param1].ClearRetryTimerRef();
-
-                    if (!g_PluginState.intermissionCalled)
-                    {
-                        int now = GetTime();
-                        if (now > 0)
-                        {
-                            g_Player[param1].agreedTimestamp = now;
-
-                            if (g_PluginState.cookie != null && g_Player[param1].cookiesCached)
-                            {
-                                g_PluginState.cookie.SetInt(param1, now);
-                            }
-                        }
-                    }
+                    g_Player[param1].RecordAgreement(g_PluginState.cookie);
                 }
-                else if (!g_PluginState.intermissionCalled && !g_Player[param1].kickPending)
+                else
                 {
                     /* Player explicitly pressed 0 (Exit) on a mandatory Agree/Disagree panel;
                      * count the attempt toward displayAttempts and re-display after 0.1s
                      * instead of giving a 3.0s gameplay window per dismissal. */
                     g_Player[param1].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick, true, 0.1);
-                }
-                else
-                {
-                    g_Player[param1].forceOptions = false;
-                    delete g_Player[param1].retryTimer;
-                    g_Player[param1].ClearRetryTimerRef();
                 }
             }
             case MenuCancel_Interrupted:
