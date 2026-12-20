@@ -2510,14 +2510,19 @@ enum struct RulesPanelRenderer
                 {
                     player.forceOptions = false;
                 }
-                if (voluntary)
+                /* Dispatch active panel mode flags by voluntary vs. mandatory state
+                 * rather than branching with if/else. */
+                switch (view_as<int>(voluntary))
                 {
-                    player.voluntaryActive = true;
-                    player.forceOptions = false;
-                }
-                else
-                {
-                    player.mandatoryActive = true;
+                    case 1:
+                    {
+                        player.voluntaryActive = true;
+                        player.forceOptions = false;
+                    }
+                    default:
+                    {
+                        player.mandatoryActive = true;
+                    }
                 }
             }
             case 1:
