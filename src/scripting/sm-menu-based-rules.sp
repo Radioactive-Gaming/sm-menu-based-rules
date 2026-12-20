@@ -2148,17 +2148,20 @@ int TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
     }
 
     int expectedLen = 1;
-    if ((lead & 0xE0) == 0xC0)
+    switch (lead & 0xF8)
     {
-        expectedLen = 2;
-    }
-    else if ((lead & 0xF0) == 0xE0)
-    {
-        expectedLen = 3;
-    }
-    else if ((lead & 0xF8) == 0xF0)
-    {
-        expectedLen = 4;
+        case 0xC0, 0xC8, 0xD0, 0xD8:
+        {
+            expectedLen = 2;
+        }
+        case 0xE0, 0xE8:
+        {
+            expectedLen = 3;
+        }
+        case 0xF0:
+        {
+            expectedLen = 4;
+        }
     }
 
     if ((endIdx - i) < expectedLen)
@@ -2732,47 +2735,53 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         g_Player[param1].mandatoryActive = false;
         g_Player[param1].panelHasOptions = false;
 
-        if (param2 == 4)
+        switch (param2)
         {
-            /* Slot 4 is either "Agree" (hadOptions == true) or "Close" (!hadOptions):
-             * clear retry state and persist the acknowledgment timestamp so
-             * sm_showrules_expiration prevents re-prompting on subsequent maps. */
-            g_Player[param1].forceOptions = false;
-            delete g_Player[param1].retryTimer;
-            /* Reset retryTimer metadata (fastRetry, deferredGraceTick, displayCount) cleanly. */
-            g_Player[param1].ClearRetryTimerRef();
-
-            int now = GetTime();
-            /* Guard against negative/wrapped 32-bit signed timestamps (e.g. clock
-             * skew or Year 2038 overflow) so invalid values are never persisted. */
-            if (now > 0)
+            case 4:
             {
-                g_Player[param1].agreedTimestamp = now;
+                /* Slot 4 is either "Agree" (hadOptions == true) or "Close" (!hadOptions):
+                 * clear retry state and persist the acknowledgment timestamp so
+                 * sm_showrules_expiration prevents re-prompting on subsequent maps. */
+                g_Player[param1].forceOptions = false;
+                delete g_Player[param1].retryTimer;
+                /* Reset retryTimer metadata (fastRetry, deferredGraceTick, displayCount) cleanly. */
+                g_Player[param1].ClearRetryTimerRef();
 
-                if (g_PluginState.cookie != null && g_Player[param1].cookiesCached)
+                int now = GetTime();
+                /* Guard against negative/wrapped 32-bit signed timestamps (e.g. clock
+                 * skew or Year 2038 overflow) so invalid values are never persisted. */
+                if (now > 0)
                 {
-                    g_PluginState.cookie.SetInt(param1, now);
+                    g_Player[param1].agreedTimestamp = now;
+
+                    if (g_PluginState.cookie != null && g_Player[param1].cookiesCached)
+                    {
+                        g_PluginState.cookie.SetInt(param1, now);
+                    }
+                }
+
+                if (hadOptions && IsClientInGame(param1))
+                {
+                    PrintToChat(param1, "[SM] %T", "Player agrees to rules", param1);
+                }
+                return 0;
+            }
+            case 5:
+            {
+                /* Require hadOptions so manually sending `menuselect 5` on a Close-only panel cannot trigger a Disagree kick. */
+                if (hadOptions)
+                {
+                    /* Client selected Disagree (slot 5): clear retry state, announce if enabled, and queue delayed kick */
+                    g_Player[param1].forceOptions = false;
+                    delete g_Player[param1].retryTimer;
+                    /* Reset retryTimer metadata (fastRetry, deferredGraceTick, displayCount) cleanly. */
+                    g_Player[param1].ClearRetryTimerRef();
+
+                    BroadcastDisagreeMessage(param1);
+                    g_Player[param1].ScheduleKick();
+                    return 0;
                 }
             }
-
-            if (hadOptions && IsClientInGame(param1))
-            {
-                PrintToChat(param1, "[SM] %T", "Player agrees to rules", param1);
-            }
-            return 0;
-        }
-        /* Require hadOptions so manually sending `menuselect 5` on a Close-only panel cannot trigger a Disagree kick. */
-        else if (hadOptions && param2 == 5)
-        {
-            /* Client selected Disagree (slot 5): clear retry state, announce if enabled, and queue delayed kick */
-            g_Player[param1].forceOptions = false;
-            delete g_Player[param1].retryTimer;
-            /* Reset retryTimer metadata (fastRetry, deferredGraceTick, displayCount) cleanly. */
-            g_Player[param1].ClearRetryTimerRef();
-
-            BroadcastDisagreeMessage(param1);
-            g_Player[param1].ScheduleKick();
-            return 0;
         }
 
         /* A client can manually send `menuselect <slot>` for an unbound key (e.g., 1-3 or 6-9),
@@ -3202,6 +3211,10 @@ void EvaluateClientJoinRules(int client, int currentTime = 0)
         if (agreedTimestamp > now)
         {
             g_Player[client].agreedTimestamp = 0;
+            if (g_PluginState.cookie != null && g_Player[client].cookiesCached)
+            {
+                g_PluginState.cookie.SetInt(client, 0);
+            }
         }
         else if ((now - agreedTimestamp) < g_PluginState.expiration)
         {
