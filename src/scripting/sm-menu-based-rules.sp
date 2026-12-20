@@ -987,6 +987,14 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 return;
             }
 
+            /* Do not penalize displayCount or kick if the client is no longer in-game
+             * or has not yet selected a team (team 0, e.g., still viewing MOTD/loading). */
+            if (!IsClientInGame(client) || GetClientTeam(client) == 0)
+            {
+                g_Player[client].StartRetryTimer(false);
+                return;
+            }
+
             g_Player[client].displayCount++;
 
             if (g_Player[client].displayCount >= g_PluginState.displayAttempts)
