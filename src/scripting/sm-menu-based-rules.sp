@@ -605,10 +605,12 @@ public void OnPluginStart()
 
     /* Initialize cached ConVar values immediately */
     g_PluginState.enabled            = g_cvEnabled.BoolValue;
-    g_PluginState.menuTime           = g_cvMenuTime.IntValue;
+    int initMenuTime                 = g_cvMenuTime.IntValue;
+    g_PluginState.menuTime           = (initMenuTime > 0) ? initMenuTime : 1;
     g_PluginState.showOnJoin         = g_cvShowOnJoin.BoolValue;
     g_PluginState.showToAdmins       = g_cvShowToAdmins.BoolValue;
-    g_PluginState.displayAttempts    = g_cvDisplayAttempts.IntValue;
+    int initAttempts                 = g_cvDisplayAttempts.IntValue;
+    g_PluginState.displayAttempts    = (initAttempts > 0) ? initAttempts : 1;
     g_PluginState.displayFailureKick = g_cvDisplayFailureKick.BoolValue;
     g_PluginState.showMenuOptions    = g_cvShowMenuOptions.BoolValue;
     g_PluginState.SetExpirationHours(g_cvExpiration.IntValue);
@@ -1042,12 +1044,15 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
 {
     if (convar == g_cvMenuTime)
     {
-        /* Update cached panel display timeout duration for future panel.Send() calls */
-        g_PluginState.menuTime = convar.IntValue;
+        /* Clamp menuTime >= 1 so forcing 0 via sm_cvar cannot turn timed panels
+         * into MENU_TIME_FOREVER (0) panels that never expire. */
+        int newMenuTime = convar.IntValue;
+        g_PluginState.menuTime = (newMenuTime > 0) ? newMenuTime : 1;
     }
     else if (convar == g_cvDisplayAttempts)
     {
-        g_PluginState.displayAttempts = convar.IntValue;
+        int newAttempts = convar.IntValue;
+        g_PluginState.displayAttempts = (newAttempts > 0) ? newAttempts : 1;
 
         /* Immediately enforce a lowered attempt limit on any client whose
          * accumulated retry count already meets or exceeds the new threshold. */
