@@ -3965,7 +3965,20 @@ enum struct RulesCommandHandler
         player.EnsureUserId();
         bool wasPluginPanelOpen = (player.mandatoryActive || player.voluntaryActive);
         int targetTeam = GetClientTeam(target);
-        MenuSource currentMenu = (targetTeam != 0) ? GetClientMenu(target) : MenuSource_None;
+        MenuSource currentMenu = MenuSource_None;
+        /* Dispatch active menu lookup by target team assignment to avoid calling
+         * GetClientMenu() on unassigned (team 0) clients and match ProcessMenuRetryTick(). */
+        switch (targetTeam)
+        {
+            case 0:
+            {
+                currentMenu = MenuSource_None;
+            }
+            default:
+            {
+                currentMenu = GetClientMenu(target);
+            }
+        }
         bool slotUnobstructed = (targetTeam != 0 && (currentMenu == MenuSource_None || (currentMenu == MenuSource_Normal && wasPluginPanelOpen)));
 
         player.joinRulesEvaluated = true;
