@@ -1620,6 +1620,16 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
     {
         int b0 = src[i] & 0xFF;
 
+        /* Fast-path safe printable ASCII bytes (0x21..0x7E except '"', '%', '\')
+         * so standard player names bypass multi-byte UTF-8 branch checks. */
+        if (b0 > 0x20 && b0 < 0x7F && b0 != 0x22 && b0 != 0x25 && b0 != 0x5C)
+        {
+            dest[writeIdx++] = src[i];
+            seenNonSpace = true;
+            lastNonSpaceEnd = writeIdx;
+            continue;
+        }
+
         /* Convert double quotes to single quotes so log delimiters cannot be spoofed */
         if (b0 == 0x22)
         {
@@ -1785,14 +1795,8 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
             continue;
         }
 
-        /* Copy printable ASCII bytes verbatim while collapsing consecutive spaces */
-        if (src[i] != ' ')
-        {
-            dest[writeIdx++] = src[i];
-            seenNonSpace = true;
-            lastNonSpaceEnd = writeIdx;
-        }
-        else if (seenNonSpace && dest[writeIdx - 1] != ' ')
+        /* Collapse consecutive ASCII spaces (0x20) while trimming leading whitespace */
+        if (b0 == 0x20 && seenNonSpace && dest[writeIdx - 1] != ' ')
         {
             dest[writeIdx++] = ' ';
         }
