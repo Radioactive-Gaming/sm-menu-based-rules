@@ -4002,15 +4002,28 @@ enum struct RulesCommandHandler
      */
     int HandlePanelAction(MenuAction action, int client, int param2, Player player, PluginState state, TranslationCache cache, TextSanitizer sanitizer, ChatNotifier notifier)
     {
-        if (player.expectedEndGen != player.activePanelGen)
+        /* Encode stale generation (expectedEndGen != activePanelGen) and active mandatory state
+         * (mandatoryActive) into a 2-bit integer for switch dispatch:
+         *   bit 1 (2..3): stale panel generation -> return 0 without clearing current voluntaryActive.
+         *   bit 0 (1):    generation matches and mandatoryActive is true -> clear flags and dispatch action.
+         *   0:            generation matches and mandatoryActive is false (voluntary panel) -> clear voluntaryActive and return 0. */
+        int panelStateBits = (view_as<int>(player.expectedEndGen != player.activePanelGen) << 1) |
+                             view_as<int>(player.mandatoryActive);
+        switch (panelStateBits)
         {
-            return 0;
-        }
-
-        player.voluntaryActive = false;
-        if (!player.mandatoryActive)
-        {
-            return 0;
+            case 1:
+            {
+                player.voluntaryActive = false;
+            }
+            case 0:
+            {
+                player.voluntaryActive = false;
+                return 0;
+            }
+            default:
+            {
+                return 0;
+            }
         }
 
         bool hadOptions = player.panelHasOptions;
