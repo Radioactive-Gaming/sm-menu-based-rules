@@ -1054,12 +1054,13 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                  * (deferredGraceTick == true) before enforcing a lowered attempt limit. */
                 if (g_Player[i].retryTimer != null && !g_Player[i].deferredGraceTick && g_Player[i].displayCount >= g_PluginState.displayAttempts)
                 {
+                    bool hadForceOptions = g_Player[i].forceOptions;
                     delete g_Player[i].retryTimer;
                     g_Player[i].ClearRetryTimerRef();
                     g_Player[i].forceOptions = false;
 
                     /* Only kick on display-attempt exhaustion when Agree/Disagree options are required. */
-                    if (g_PluginState.displayFailureKick && (g_PluginState.showMenuOptions || g_Player[i].forceOptions))
+                    if (g_PluginState.displayFailureKick && (g_PluginState.showMenuOptions || hadForceOptions))
                     {
                         g_Player[i].ScheduleKick(0.5, true);
                     }
@@ -1518,26 +1519,28 @@ public Action Command_AdminShowRules(int client, int args)
             g_Player[target].userId = GetClientUserId(target);
         }
 
-        /* Close any active mandatory OR voluntary (!rules) panel owned by this plugin
-         * so an open read-only rules panel is never mistaken for a competing menu. */
-        if (g_Player[target].mandatoryActive || g_Player[target].voluntaryActive)
+        bool wasPluginPanelOpen = (g_Player[target].mandatoryActive || g_Player[target].voluntaryActive);
+        MenuSource currentMenu = GetClientMenu(target);
+        bool slotUnobstructed = (currentMenu == MenuSource_None || (currentMenu == MenuSource_Normal && wasPluginPanelOpen));
+
+        /* Clear active plugin panel flags before dispatching or queuing so an open
+         * read-only (!rules) panel is never mistaken for a competing menu. */
+        if (wasPluginPanelOpen)
         {
             g_Player[target].mandatoryActive = false;
             g_Player[target].voluntaryActive = false;
             g_Player[target].panelHasOptions = false;
-            /* Bump activePanelGen before cancelling so MenuHandler_RulesPanel ignores
-             * the synthetic MenuCancel_Interrupted callback cleanly. */
             g_Player[target].activePanelGen++;
-            CancelRulesPanelIfOpen(target);
         }
 
         g_Player[target].joinRulesEvaluated = true;
         g_Player[target].forceOptions = true;
 
-        /* Any active voluntary (!rules) panel owned by this plugin was already
-         * closed above, so only check whether the target's menu slot is unobstructed. */
-        if (GetClientTeam(target) != 0 && GetClientMenu(target) == MenuSource_None)
+        if (GetClientTeam(target) != 0 && slotUnobstructed)
         {
+            /* When ShowRulesMenu() sends immediately, Panel.Send() natively supersedes any
+             * open plugin panel on the client without needing a separate CancelClientMenu()
+             * ShowMenu usermessage over the network. */
             /* Clear any prior retry or pending kick state before immediate dispatch;
              * if ShowRulesMenu() fails synchronously, HandleDisplayAttemptFailed()
              * allocates retryTimer only when remaining attempts allow a retry. */
@@ -1559,6 +1562,12 @@ public Action Command_AdminShowRules(int client, int args)
         }
         else
         {
+            /* Target is on team 0 or viewing an external menu; explicitly dismiss any
+             * lingering plugin panel before queuing the retry timer. */
+            if (wasPluginPanelOpen && currentMenu == MenuSource_Normal)
+            {
+                CancelClientMenu(target, true);
+            }
             g_Player[target].StartRetryTimer();
             /* Grant a single non-penalized poll tick when the target is on team 0 or
              * viewing a competing menu at command execution so sm_showrules_displayattempts 1
@@ -2857,11 +2866,10 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     if (clientTeam != 0 &&
         (currentMenu == MenuSource_None || (currentMenu == MenuSource_Normal && g_Player[client].voluntaryActive)))
     {
-        if (currentMenu == MenuSource_Normal && g_Player[client].voluntaryActive)
-        {
-            g_Player[client].voluntaryActive = false;
-            CancelRulesPanelIfOpen(client);
-        }
+        /* ShowRulesMenu() increments activePanelGen and calls Panel.Send(), which
+         * natively supersedes an active voluntary (!rules) panel on the client
+         * without sending an extra empty ShowMenu usermessage first. */
+        g_Player[client].voluntaryActive = false;
 
         g_Player[client].deferredGraceTick = false;
         ShowRulesMenu(client, false);
