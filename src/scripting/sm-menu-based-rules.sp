@@ -346,6 +346,92 @@ enum struct PluginState
     }
 }
 
+/**
+ * @brief Single rule-line phrase key and translation availability entry.
+ */
+enum struct RuleLineEntry
+{
+    bool exists;     /**< True if the rule line phrase exists in loaded translations. */
+    char phrase[16]; /**< Pre-formatted translation phrase key ("Rule Line 1".."Rule Line 10"). */
+}
+
+/**
+ * @brief Per-language cached disagree announcement string and generation stamp.
+ */
+enum struct CachedLangMsg
+{
+    char msg[250]; /**< Formatted and sanitized chat announcement for this language ID. */
+    int gen;       /**< Broadcast generation ID when msg was last populated. */
+}
+
+/**
+ * @brief Cached translation phrase availability flags and per-language broadcast buffers.
+ */
+enum struct TranslationCache
+{
+    RuleLineEntry ruleLines[MAX_RULE_LINES + 1];           /**< Per-line translation phrase keys and availability flags. */
+    bool logKickPhraseExists;                              /**< Cached availability flag for "Log kick message". */
+    bool cmdSuccessPhraseExists;                           /**< Cached availability flag for "Client Command Success". */
+    bool disagreePublicPhraseExists;                       /**< Cached availability flag for "Player disagreed public". */
+    CachedLangMsg langCache[MAX_CACHED_LANGUAGES];         /**< Reusable per-language formatted chat buffers and generation stamps. */
+    int disagreeBroadcastGen;                              /**< Monotonic generation counter incremented on each disagree broadcast. */
+    int cachedLangLimit;                                   /**< Cached number of server languages clamped to MAX_CACHED_LANGUAGES. */
+
+    /**
+     * @brief Pre-formats static rule line translation keys and refreshes phrase availability.
+     *
+     * @return          None.
+     */
+    void Init()
+    {
+        for (int i = 1; i <= MAX_RULE_LINES; i++)
+        {
+            FormatEx(this.ruleLines[i].phrase, sizeof(RuleLineEntry::phrase), "Rule Line %d", i);
+        }
+        this.Refresh();
+    }
+
+    /**
+     * @brief Re-queries TranslationPhraseExists() and server language count.
+     *
+     * Called on plugin start and map transitions so edits applied via
+     * sm_reload_translations take effect without reloading the plugin.
+     *
+     * @return          None.
+     */
+    void Refresh()
+    {
+        for (int i = 1; i <= MAX_RULE_LINES; i++)
+        {
+            this.ruleLines[i].exists = TranslationPhraseExists(this.ruleLines[i].phrase);
+        }
+
+        this.logKickPhraseExists = TranslationPhraseExists("Log kick message");
+        this.cmdSuccessPhraseExists = TranslationPhraseExists("Client Command Success");
+        this.disagreePublicPhraseExists = TranslationPhraseExists("Player disagreed public");
+
+        this.cachedLangLimit = GetLanguageCount();
+        if (this.cachedLangLimit > MAX_CACHED_LANGUAGES)
+        {
+            this.cachedLangLimit = MAX_CACHED_LANGUAGES;
+        }
+    }
+
+    /**
+     * @brief Advances and returns a non-zero generation ID for disagree broadcasts.
+     *
+     * @return          Non-zero monotonic broadcast generation ID.
+     */
+    int NextBroadcastGen()
+    {
+        if (++this.disagreeBroadcastGen == 0)
+        {
+            this.disagreeBroadcastGen = 1;
+        }
+        return this.disagreeBroadcastGen;
+    }
+}
+
 /* ============================================================================
  * ConVars
  * ============================================================================ */
@@ -421,61 +507,10 @@ Player g_Player[MAXPLAYERS + 1];
 PluginState g_PluginState;
 
 /**
- * @brief Cached availability flags for "Rule Line 1" through "Rule Line 10" translation phrases.
- * @var g_RuleLineExists Global phrase presence cache array.
+ * @brief Global cached translation phrase metadata and per-language broadcast buffers.
+ * @var g_TranslationCache Global TranslationCache singleton struct.
  */
-bool g_RuleLineExists[MAX_RULE_LINES + 1];
-
-/**
- * @brief Pre-formatted translation phrase keys ("Rule Line 1" .. "Rule Line 10") to avoid runtime FormatEx calls.
- * @var g_RuleLinePhrase Global pre-formatted phrase key table.
- */
-char g_RuleLinePhrase[MAX_RULE_LINES + 1][16];
-
-/**
- * @brief Cached availability flag for the "Log kick message" translation phrase.
- * @var g_LogKickPhraseExists Global phrase presence flag.
- */
-bool g_LogKickPhraseExists;
-
-/**
- * @brief Cached availability flag for the "Client Command Success" translation phrase.
- * @var g_CmdSuccessPhraseExists Global phrase presence flag.
- */
-bool g_CmdSuccessPhraseExists;
-
-/**
- * @brief Cached availability flag for the "Player disagreed public" translation phrase.
- * @var g_DisagreePublicPhraseExists Global phrase presence flag.
- */
-bool g_DisagreePublicPhraseExists;
-
-/**
- * @brief Reusable per-language formatted chat buffer for public disagree announcements.
- *
- * Stored globally to avoid 8 KB Pawn VM stack zero-initialization on every Disagree selection.
- *
- * @var g_CachedDisagreeMsg Global per-language message cache.
- */
-char g_CachedDisagreeMsg[MAX_CACHED_LANGUAGES][250];
-
-/**
- * @brief Generation tracking array for g_CachedDisagreeMsg to invalidate entries per broadcast.
- * @var g_CachedDisagreeMsgGen Global per-language cache generation array.
- */
-int g_CachedDisagreeMsgGen[MAX_CACHED_LANGUAGES];
-
-/**
- * @brief Monotonic generation counter incremented for each disagree chat broadcast.
- * @var g_DisagreeBroadcastGen Global broadcast generation ID.
- */
-int g_DisagreeBroadcastGen;
-
-/**
- * @brief Cached number of server languages clamped to MAX_CACHED_LANGUAGES cache capacity.
- * @var g_CachedLangLimit Global clamped language count.
- */
-int g_CachedLangLimit;
+TranslationCache g_TranslationCache;
 
 /* ============================================================================
  * Plugin Metadata
@@ -655,11 +690,7 @@ public void OnPluginStart()
     LoadTranslations("showrulesdata.phrases");
 
     /* Pre-format rule line keys once and populate cached phrase availability flags */
-    for (int i = 1; i <= MAX_RULE_LINES; i++)
-    {
-        FormatEx(g_RuleLinePhrase[i], sizeof(g_RuleLinePhrase[]), "Rule Line %d", i);
-    }
-    RefreshTranslationPhraseCache();
+    g_TranslationCache.Init();
 
     /* Register ClientPrefs cookie for rule acceptance timestamps */
     g_PluginState.cookie = RegClientCookie("showrules", "Rules Agreement Timestamp", CookieAccess_Protected);
@@ -687,32 +718,6 @@ public void OnPluginStart()
 }
 
 /**
- * @brief Refreshes cached availability flags for optional translation phrases.
- *
- * Re-queries TranslationPhraseExists() on plugin start and map transitions so
- * edits applied via sm_reload_translations take effect without reloading the plugin.
- *
- * @return          None.
- */
-void RefreshTranslationPhraseCache()
-{
-    for (int i = 1; i <= MAX_RULE_LINES; i++)
-    {
-        g_RuleLineExists[i] = TranslationPhraseExists(g_RuleLinePhrase[i]);
-    }
-
-    g_LogKickPhraseExists = TranslationPhraseExists("Log kick message");
-    g_CmdSuccessPhraseExists = TranslationPhraseExists("Client Command Success");
-    g_DisagreePublicPhraseExists = TranslationPhraseExists("Player disagreed public");
-
-    g_CachedLangLimit = GetLanguageCount();
-    if (g_CachedLangLimit > sizeof(g_CachedDisagreeMsg))
-    {
-        g_CachedLangLimit = sizeof(g_CachedDisagreeMsg);
-    }
-}
-
-/**
  * @brief Called when the map starts.
  *
  * Ensures intermission tracking state and any stale map-scoped timer references
@@ -725,7 +730,7 @@ public void OnMapStart()
     g_PluginState.intermissionCalled = false;
 
     /* Re-sync cached phrase flags in case sm_reload_translations ran since last map */
-    RefreshTranslationPhraseCache();
+    g_TranslationCache.Refresh();
 
     /* Keep lateLoaded active across OnMapStart() transitions so connected clients
      * are never evaluated before OnConfigsExecuted() (or Timer_FinalizeLateLoad)
@@ -1734,7 +1739,7 @@ public Action Command_AdminShowRules(int client, int args)
             SanitizeClientName(targetName, resolvedTarget, sizeof(resolvedTarget));
         }
 
-        if (g_CmdSuccessPhraseExists)
+        if (g_TranslationCache.cmdSuccessPhraseExists)
         {
             ReplyToCommand(client, "[SM] %T %s", "Client Command Success", client, resolvedTarget);
         }
@@ -2590,7 +2595,7 @@ void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footer
 {
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
-        if (!g_RuleLineExists[i])
+        if (!g_TranslationCache.ruleLines[i].exists)
         {
             continue;
         }
@@ -2604,7 +2609,7 @@ void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footer
             break;
         }
 
-        int lineLen = FormatEx(textBuffer, textBufferLen, "%T", g_RuleLinePhrase[i], client);
+        int lineLen = FormatEx(textBuffer, textBufferLen, "%T", g_TranslationCache.ruleLines[i].phrase, client);
         if (lineLen > 0)
         {
             lineLen = TrimIncompleteUtf8(textBuffer, 0, lineLen);
@@ -2643,7 +2648,7 @@ void BroadcastDisagreeMessage(int targetClient)
 {
     /* Skip formatting and SayText2 usermessages when "Player disagreed public"
      * is absent from loaded translation files. */
-    if (!g_DisagreePublicPhraseExists || !IsClientInGame(targetClient))
+    if (!g_TranslationCache.disagreePublicPhraseExists || !IsClientInGame(targetClient))
     {
         return;
     }
@@ -2655,13 +2660,8 @@ void BroadcastDisagreeMessage(int targetClient)
     /* Cache formatted messages per language ID so FormatEx() and
      * TrimIncompleteUtf8() execute once per distinct active language
      * using a global generation-stamped buffer to avoid 8 KB VM stack zero-fills. */
-    int langCount = g_CachedLangLimit;
-    /* Skip 0 on 32-bit wrap-around so broadcastGen never matches initial zeroed entries. */
-    if (++g_DisagreeBroadcastGen == 0)
-    {
-        g_DisagreeBroadcastGen = 1;
-    }
-    int broadcastGen = g_DisagreeBroadcastGen;
+    int langCount = g_TranslationCache.cachedLangLimit;
+    int broadcastGen = g_TranslationCache.NextBroadcastGen();
 
     for (int i = 1; i <= MaxClients; i++)
     {
@@ -2677,18 +2677,18 @@ void BroadcastDisagreeMessage(int targetClient)
             int langId = GetClientLanguage(i);
             if (langId >= 0 && langId < langCount)
             {
-                if (g_CachedDisagreeMsgGen[langId] != broadcastGen)
+                if (g_TranslationCache.langCache[langId].gen != broadcastGen)
                 {
                     FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
-                    int msgLen = FormatEx(g_CachedDisagreeMsg[langId], sizeof(g_CachedDisagreeMsg[]), "[SM] %s %T", safeClientName, "Player disagreed public", i);
+                    int msgLen = FormatEx(g_TranslationCache.langCache[langId].msg, sizeof(CachedLangMsg::msg), "[SM] %s %T", safeClientName, "Player disagreed public", i);
                     if (msgLen > 0)
                     {
-                        msgLen = TrimIncompleteUtf8(g_CachedDisagreeMsg[langId], 0, msgLen);
-                        SanitizePanelText(g_CachedDisagreeMsg[langId], msgLen);
+                        msgLen = TrimIncompleteUtf8(g_TranslationCache.langCache[langId].msg, 0, msgLen);
+                        SanitizePanelText(g_TranslationCache.langCache[langId].msg, msgLen);
                     }
-                    g_CachedDisagreeMsgGen[langId] = broadcastGen;
+                    g_TranslationCache.langCache[langId].gen = broadcastGen;
                 }
-                PrintToChat(i, "%s", g_CachedDisagreeMsg[langId]);
+                PrintToChat(i, "%s", g_TranslationCache.langCache[langId].msg);
             }
             else
             {
@@ -3184,7 +3184,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
             SanitizePanelText(kickReason, reasonLen);
         }
         KickClient(client, "%s", kickReason);
-        if (g_LogKickPhraseExists)
+        if (g_TranslationCache.logKickPhraseExists)
         {
             LogMessage("%t %s", "Log kick message", safeClientName);
         }
