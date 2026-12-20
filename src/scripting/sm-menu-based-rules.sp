@@ -643,7 +643,8 @@ public void OnPluginEnd()
  */
 public void OnClientPostAdminCheck(int client)
 {
-    if (IsFakeClient(client))
+    /* Guard against out-of-bounds client indices before indexing g_Player. */
+    if (client <= 0 || client > MAXPLAYERS || IsFakeClient(client))
     {
         return;
     }
@@ -674,7 +675,8 @@ public void OnClientPostAdminCheck(int client)
  */
 public void OnClientCookiesCached(int client)
 {
-    if (g_PluginState.cookie == null || !IsClientConnected(client) || IsFakeClient(client))
+    /* Guard against out-of-bounds client indices before indexing g_Player. */
+    if (client <= 0 || client > MAXPLAYERS || g_PluginState.cookie == null || !IsClientConnected(client) || IsFakeClient(client))
     {
         return;
     }
@@ -727,6 +729,12 @@ public void OnClientCookiesCached(int client)
  */
 public void OnClientDisconnect(int client)
 {
+    /* Guard against out-of-bounds client indices before indexing g_Player. */
+    if (client <= 0 || client > MAXPLAYERS)
+    {
+        return;
+    }
+
     g_Player[client].Reset();
 }
 
@@ -1261,17 +1269,17 @@ public Action Command_AdminShowRules(int client, int args)
  */
 public Action Command_PlayerShowRules(int client, const char[] command, int argc)
 {
-    if (!g_PluginState.enabled || client <= 0 || !IsClientInGame(client) || IsFakeClient(client))
+    if (!g_PluginState.enabled || client <= 0 || client > MAXPLAYERS || !IsClientInGame(client) || IsFakeClient(client))
     {
         return Plugin_Continue;
     }
 
     /* Use a compact 64-byte buffer to keep per-message Pawn VM zero-fill minimal
-     * on high-traffic chat while accommodating heavily padded "!rules" and
-     * "/rules" commands without mid-token truncation. */
+     * on high-traffic chat while rejecting truncated multi-word messages so
+     * "!rules <padding> <extra text>" cannot falsely match after truncation. */
     char text[64];
     int len = GetCmdArgString(text, sizeof(text));
-    if (len < 6)
+    if (len < 6 || len >= sizeof(text) - 1)
     {
         return Plugin_Continue;
     }
