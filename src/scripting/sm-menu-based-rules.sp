@@ -468,6 +468,8 @@ enum struct TranslationCache
  */
 enum struct TextSanitizer
 {
+    int dummy; /**< Required placeholder field for SourcePawn 1.12 enum struct compliance. */
+
     /**
      * @brief Trims a trailing incomplete multi-byte UTF-8 sequence at endIdx.
      *
