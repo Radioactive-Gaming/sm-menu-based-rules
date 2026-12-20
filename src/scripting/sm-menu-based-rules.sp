@@ -216,27 +216,20 @@ enum struct Player
                 int parsed = 0;
                 int bytesConsumed = StringToIntEx(cookieValue, parsed);
 
-                if (bytesConsumed == trimmedLen && parsed > 0)
+                /* Dispatch cookie parsing and timestamp validation into mutually exclusive cases:
+                 *   0: Valid positive integer and expiration disabled (0 = never expires) -> accept without GetTime().
+                 *   1: Valid positive integer and timestamp <= current time -> accept valid timestamp.
+                 *   default: Non-numeric/corrupted string, non-positive value, or clock-skewed future timestamp -> reset cookie to 0. */
+                switch ((bytesConsumed != trimmedLen || parsed <= 0) ? 2 : ((expiration <= 0) ? 0 : ((parsed <= GetTime()) ? 1 : 2)))
                 {
-                    /* Dispatch timestamp validation into three mutually exclusive cases:
-                     *   0: Expiration disabled (0 = never expires) -> accept without GetTime().
-                     *   1: Expiration active and timestamp <= current time -> accept valid timestamp.
-                     *   2: Expiration active and timestamp > current time -> normalize clock-skewed future value to 0. */
-                    switch ((expiration <= 0) ? 0 : ((parsed <= GetTime()) ? 1 : 2))
+                    case 0, 1:
                     {
-                        case 0, 1:
-                        {
-                            cookieTimestamp = parsed;
-                        }
-                        default:
-                        {
-                            cookie.SetInt(this.index, 0);
-                        }
+                        cookieTimestamp = parsed;
                     }
-                }
-                else
-                {
-                    cookie.SetInt(this.index, 0);
+                    default:
+                    {
+                        cookie.SetInt(this.index, 0);
+                    }
                 }
             }
         }
