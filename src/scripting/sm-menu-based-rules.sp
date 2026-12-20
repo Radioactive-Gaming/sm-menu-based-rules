@@ -671,6 +671,60 @@ enum struct PluginState
         }
         return false;
     }
+
+    /**
+     * @brief Applies live updates for sm_showrules_expiration across connected clients.
+     *
+     * @param[in]     hours       New expiration window in hours.
+     * @param[in,out] players     Global per-slot Player state array.
+     * @param[in]     controller  Stateless rules evaluation controller.
+     * @return                    None.
+     */
+    void HandleExpirationChange(int hours, Player[] players, RulesController controller)
+    {
+        this.SetExpirationHours(hours);
+
+        if (!this.enabled || !this.showOnJoin || this.lateLoaded)
+        {
+            return;
+        }
+
+        int now = 0;
+        for (int i = 1; i <= MaxClients; i++)
+        {
+            if (!IsClientInGame(i) || IsFakeClient(i) || players[i].kickPending)
+            {
+                continue;
+            }
+
+            if (!players[i].adminChecked || !players[i].cookiesCached)
+            {
+                continue;
+            }
+
+            if (now == 0)
+            {
+                now = GetTime();
+            }
+
+            if (players[i].mandatoryActive || players[i].retryTimer != null)
+            {
+                int agreedTimestamp = players[i].agreedTimestamp;
+                if (!players[i].forceOptions &&
+                    agreedTimestamp > 0 &&
+                    agreedTimestamp <= now &&
+                    (this.expiration <= 0 || (now - agreedTimestamp) < this.expiration))
+                {
+                    players[i].DismissPrompt(false, true);
+                }
+            }
+            else
+            {
+                players[i].joinRulesEvaluated = false;
+                controller.EvaluateJoinRules(i, players[i], this, now);
+            }
+        }
+    }
 }
 
 /**
@@ -2247,55 +2301,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
 
     if (convar == g_PluginState.cvExpiration)
     {
-        g_PluginState.SetExpirationHours(convar.IntValue);
-
-        /* Re-evaluate connected clients when the expiration window changes:
-         * 1. Dismiss active or queued automatic join prompts if a newly lengthened
-         *    expiration window (or 0 = never expires) makes a prior agreement valid again.
-         * 2. Trigger join-rules evaluation for idle players whose prior agreement now
-         *    falls outside a newly shortened expiration window. */
-        if (g_PluginState.enabled && g_PluginState.showOnJoin && !g_PluginState.lateLoaded)
-        {
-            int now = 0;
-            for (int i = 1; i <= MaxClients; i++)
-            {
-                if (!IsClientInGame(i) || IsFakeClient(i) || g_Player[i].kickPending)
-                {
-                    continue;
-                }
-
-                if (!g_Player[i].adminChecked || !g_Player[i].cookiesCached)
-                {
-                    continue;
-                }
-
-                /* Query current server time lazily once an eligible client is found */
-                if (now == 0)
-                {
-                    now = GetTime();
-                }
-
-                if (g_Player[i].mandatoryActive || g_Player[i].retryTimer != null)
-                {
-                    /* Dismiss active or pending automatic prompts if the updated expiration window now covers their prior agreement */
-                    int agreedTimestamp = g_Player[i].agreedTimestamp;
-                    if (!g_Player[i].forceOptions &&
-                        agreedTimestamp > 0 &&
-                        agreedTimestamp <= now &&
-                        (g_PluginState.expiration <= 0 || (now - agreedTimestamp) < g_PluginState.expiration))
-                    {
-                        g_Player[i].DismissPrompt(false, true);
-                    }
-                }
-                else
-                {
-                    /* Re-evaluate idle players in case a shortened expiration window invalidated their prior agreement */
-                    g_Player[i].joinRulesEvaluated = false;
-                    /* Pass cached timestamp to avoid redundant GetTime() native calls per player. */
-                    g_RulesController.EvaluateJoinRules(i, g_Player[i], g_PluginState, now);
-                }
-            }
-        }
+        g_PluginState.HandleExpirationChange(convar.IntValue, g_Player, g_RulesController);
     }
     else if (convar == g_PluginState.cvEnabled)
     {
