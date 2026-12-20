@@ -2589,7 +2589,8 @@ void BroadcastDisagreeMessage(int targetClient)
                     int msgLen = FormatEx(g_CachedDisagreeMsg[langId], sizeof(g_CachedDisagreeMsg[]), "[SM] %s %T", safeClientName, "Player disagreed public", i);
                     if (msgLen > 0)
                     {
-                        TrimIncompleteUtf8(g_CachedDisagreeMsg[langId], 0, msgLen);
+                        msgLen = TrimIncompleteUtf8(g_CachedDisagreeMsg[langId], 0, msgLen);
+                        SanitizePanelText(g_CachedDisagreeMsg[langId], msgLen);
                     }
                     g_CachedDisagreeMsgGen[langId] = broadcastGen;
                 }
@@ -2605,7 +2606,8 @@ void BroadcastDisagreeMessage(int targetClient)
                     int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", LANG_SERVER);
                     if (msgLen > 0)
                     {
-                        TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
+                        msgLen = TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
+                        SanitizePanelText(fallbackChatMsg, msgLen);
                     }
                     fallbackReady = true;
                 }
@@ -3064,7 +3066,8 @@ public Action Timer_KickPlayer(Handle timer, int userid)
          * translation phrases never send invalid UTF-8 in SVC_Disconnect. */
         if (reasonLen > 0)
         {
-            TrimIncompleteUtf8(kickReason, 0, reasonLen);
+            reasonLen = TrimIncompleteUtf8(kickReason, 0, reasonLen);
+            SanitizePanelText(kickReason, reasonLen);
         }
         KickClient(client, "%s", kickReason);
         if (g_LogKickPhraseExists)
