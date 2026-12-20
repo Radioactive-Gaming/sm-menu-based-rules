@@ -1570,6 +1570,17 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     hadOptions &&
                     !g_Player[param1].adminForced)
                 {
+                    /**
+                     * Defer timeout kicks if ClientPrefs cookies have not finished
+                     * caching yet so returning players with a stored agreement are
+                     * never kicked due to database latency.
+                     */
+                    if (g_PluginState.cookie != null && !g_Player[param1].cookiesCached)
+                    {
+                        g_Player[param1].StartRetryTimer(false);
+                        return 0;
+                    }
+
                     /* Abort timeout enforcement if the client now holds a valid,
                      * unexpired agreement (e.g., sm_showrules_expiration raised live). */
                     if (g_Player[param1].HasValidAgreement(GetTime(), g_PluginState.expiration))
@@ -1653,6 +1664,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_NoDisplay:
             {
+                /**
+                 * Defer display-failure retries/kicks while ClientPrefs cookies are
+                 * still loading so stored agreements are evaluated once cached.
+                 */
+                if (g_PluginState.cookie != null && !g_Player[param1].cookiesCached)
+                {
+                    g_Player[param1].StartRetryTimer(false);
+                    return 0;
+                }
+
                 /* Stop retrying or kicking if a non-forced client now holds a valid
                  * agreement (e.g., sm_showrules_expiration increased live). */
                 if (!g_Player[param1].adminForced &&
@@ -1821,6 +1842,16 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
          * 0.5-second kick delay timer was pending. */
         if (!g_PluginState.showOnJoin)
         {
+            return Plugin_Stop;
+        }
+
+        /**
+         * Abort kick and re-queue if ClientPrefs cookies are still uncached
+         * (e.g., database stall) unless the player explicitly disagreed.
+         */
+        if (g_PluginState.cookie != null && !g_Player[client].cookiesCached)
+        {
+            g_Player[client].StartRetryTimer(false);
             return Plugin_Stop;
         }
 
