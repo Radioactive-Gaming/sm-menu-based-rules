@@ -395,6 +395,12 @@ bool g_LogKickPhraseExists;
 bool g_CmdSuccessPhraseExists;
 
 /**
+ * @brief Cached availability flag for the "Player disagreed public" translation phrase.
+ * @var g_DisagreePublicPhraseExists Global phrase presence flag.
+ */
+bool g_DisagreePublicPhraseExists;
+
+/**
  * @brief Reusable per-language formatted chat buffer for public disagree announcements.
  *
  * Stored globally to avoid 4 KB Pawn VM stack zero-initialization on every Disagree selection.
@@ -633,6 +639,7 @@ void RefreshTranslationPhraseCache()
 
     g_LogKickPhraseExists = TranslationPhraseExists("Log kick message");
     g_CmdSuccessPhraseExists = TranslationPhraseExists("Client Command Success");
+    g_DisagreePublicPhraseExists = TranslationPhraseExists("Player disagreed public");
 
     g_CachedLangLimit = GetLanguageCount();
     if (g_CachedLangLimit > sizeof(g_CachedDisagreeMsg))
@@ -2428,14 +2435,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             /* Reset retryTimer metadata (fastRetry, deferredGraceTick, displayCount) cleanly. */
             g_Player[param1].ClearRetryTimerRef();
 
-            if (IsClientInGame(param1))
+            /* Skip formatting and SayText2 usermessages when "Player disagreed public"
+             * is absent from loaded translation files. */
+            if (g_DisagreePublicPhraseExists && IsClientInGame(param1))
             {
-                /* Probe the server's default translation first; if the server admin cleared
-                 * "Player disagreed public" to mute public notices, skip formatting and
-                 * dispatching SayText2 network usermessages to every connected player. */
-                char probePhrase[64];
-                FormatEx(probePhrase, sizeof(probePhrase), "%T", "Player disagreed public", LANG_SERVER);
-                if (TrimString(probePhrase) > 0)
                 {
                     char safeClientName[MAX_NAME_LENGTH];
                     bool nameReady = false;
@@ -2466,11 +2469,15 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                                     int msgLen = FormatEx(g_CachedDisagreeMsg[langId], sizeof(g_CachedDisagreeMsg[]), "[SM] %s %T", safeClientName, "Player disagreed public", i);
                                     if (msgLen > 0)
                                     {
-                                        TrimIncompleteUtf8(g_CachedDisagreeMsg[langId], 0, msgLen);
+                                        msgLen = TrimIncompleteUtf8(g_CachedDisagreeMsg[langId], 0, msgLen);
                                     }
                                     g_CachedDisagreeMsgGen[langId] = broadcastGen;
                                 }
-                                PrintToChat(i, "%s", g_CachedDisagreeMsg[langId]);
+                                /* Skip PrintToChat if the admin set the translation to empty/whitespace. */
+                                if (g_CachedDisagreeMsg[langId][0] != '\0')
+                                {
+                                    PrintToChat(i, "%s", g_CachedDisagreeMsg[langId]);
+                                }
                             }
                             else
                             {
@@ -2481,11 +2488,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                                     int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", LANG_SERVER);
                                     if (msgLen > 0)
                                     {
-                                        TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
+                                        msgLen = TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
                                     }
                                     fallbackReady = true;
                                 }
-                                PrintToChat(i, "%s", fallbackChatMsg);
+                                if (fallbackChatMsg[0] != '\0')
+                                {
+                                    PrintToChat(i, "%s", fallbackChatMsg);
+                                }
                             }
                         }
                     }
