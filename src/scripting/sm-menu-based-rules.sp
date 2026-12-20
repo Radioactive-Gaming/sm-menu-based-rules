@@ -2595,9 +2595,9 @@ void DrawRuleLinesToPanel(Panel panel, int client, bool hasByteLimit, int footer
             continue;
         }
 
-        /* Sync against SourceMod's live remaining buffer count after each DrawText()
-         * so internal newline/encoding overhead can never erode the footer reserve. */
-        int liveRemaining = hasByteLimit ? (panel.TextRemaining - footerBytes) : remainingBytes;
+        /* Reuse remainingBytes tracked from initial budget and post-DrawText() syncs
+         * to avoid redundant C++ Panel.TextRemaining native calls on every loop tick. */
+        int liveRemaining = remainingBytes;
         if (hasByteLimit && liveRemaining < 3)
         {
             LogPanelPayloadTruncation(client, i);
