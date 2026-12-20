@@ -1661,7 +1661,7 @@ public Action Command_AdminShowRules(int client, int args)
  */
 public Action Command_PlayerShowRules(int client, const char[] command, int argc)
 {
-    if (!g_PluginState.enabled || client <= 0 || client > MAXPLAYERS || !IsClientInGame(client) || IsFakeClient(client))
+    if (!g_PluginState.enabled || client <= 0 || client > MaxClients)
     {
         return Plugin_Continue;
     }
@@ -1715,6 +1715,12 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
             {
                 return Plugin_Continue;
             }
+        }
+
+        /* Defer C++ client validity checks until after the fast Pawn prefix match succeeds. */
+        if (!IsClientInGame(client) || IsFakeClient(client))
+        {
+            return Plugin_Continue;
         }
 
         bool isSlash = (prefix == '/');
