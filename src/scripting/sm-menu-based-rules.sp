@@ -263,6 +263,7 @@ enum struct PluginState
     int menuTime;            /**< Cached duration in seconds of sm_showrules_menutime. */
     int displayAttempts;     /**< Cached retry limit of sm_showrules_displayattempts. */
     int expiration;          /**< Cached agreement expiration window in seconds. */
+    int disagreeFlags;       /**< Cached admin flag bitmask for sm_showrules_disagreeflag (0 = broadcast to all). */
 
     Cookie cookie;           /**< ClientPrefs cookie handle storing agreement Unix timestamps. */
 
@@ -299,6 +300,30 @@ enum struct PluginState
         {
             this.expiration = hours * 3600;
         }
+    }
+
+    /**
+     * @brief Parses and caches admin flag characters from sm_showrules_disagreeflag.
+     *
+     * @param flagStr  Admin flag string (empty string broadcasts to all clients).
+     * @return         None.
+     */
+    void SetDisagreeFlags(const char[] flagStr)
+    {
+        char trimmed[32];
+        strcopy(trimmed, sizeof(trimmed), flagStr);
+        if (TrimString(trimmed) == 0)
+        {
+            this.disagreeFlags = 0;
+            return;
+        }
+
+        int flags = ReadFlagString(trimmed);
+        if (flags == 0)
+        {
+            LogError("Invalid admin flag string \"%s\" in sm_showrules_disagreeflag; defaulting to broadcasting to all players.", trimmed);
+        }
+        this.disagreeFlags = flags;
     }
 }
 
@@ -353,6 +378,12 @@ ConVar g_cvShowMenuOptions;
  * @var g_cvExpiration Global ConVar handle.
  */
 ConVar g_cvExpiration;
+
+/**
+ * @brief ConVar handle restricting disagree chat announcements to a specific admin flag (`sm_showrules_disagreeflag`).
+ * @var g_cvDisagreeFlag Global ConVar handle.
+ */
+ConVar g_cvDisagreeFlag;
 
 /* ============================================================================
  * Globals
@@ -555,6 +586,13 @@ public void OnPluginStart()
         87600.0
     );
 
+    g_cvDisagreeFlag = CreateConVar(
+        "sm_showrules_disagreeflag",
+        "",
+        "Admin flag(s) required to see disagree chat announcements. (Empty = broadcast to all players)",
+        FCVAR_NONE
+    );
+
     /* Initialize cached ConVar values immediately */
     g_PluginState.enabled            = g_cvEnabled.BoolValue;
     g_PluginState.menuTime           = g_cvMenuTime.IntValue;
@@ -565,6 +603,10 @@ public void OnPluginStart()
     g_PluginState.showMenuOptions    = g_cvShowMenuOptions.BoolValue;
     g_PluginState.SetExpirationHours(g_cvExpiration.IntValue);
 
+    char flagBuf[32];
+    g_cvDisagreeFlag.GetString(flagBuf, sizeof(flagBuf));
+    g_PluginState.SetDisagreeFlags(flagBuf);
+
     /* Hook live ConVar changes */
     g_cvEnabled.AddChangeHook(OnConVarChanged);
     g_cvMenuTime.AddChangeHook(OnConVarChanged);
@@ -574,6 +616,7 @@ public void OnPluginStart()
     g_cvDisplayFailureKick.AddChangeHook(OnConVarChanged);
     g_cvShowMenuOptions.AddChangeHook(OnConVarChanged);
     g_cvExpiration.AddChangeHook(OnConVarChanged);
+    g_cvDisagreeFlag.AddChangeHook(OnConVarChanged);
 
     /* Register admin commands and chat command listeners */
     RegAdminCmd("sm_showrules", Command_AdminShowRules, ADMFLAG_KICK, "sm_showrules <#userid|name>");
@@ -1336,6 +1379,10 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 }
             }
         }
+    }
+    else if (convar == g_cvDisagreeFlag)
+    {
+        g_PluginState.SetDisagreeFlags(newValue);
     }
 }
 
@@ -2439,64 +2486,63 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
              * is absent from loaded translation files. */
             if (g_DisagreePublicPhraseExists && IsClientInGame(param1))
             {
+                int requiredFlags = g_PluginState.disagreeFlags;
+                char safeClientName[MAX_NAME_LENGTH];
+                bool nameReady = false;
+                FormatSafeClientName(param1, safeClientName, sizeof(safeClientName), nameReady);
+
+                /* Cache formatted messages per language ID so FormatEx() and
+                 * TrimIncompleteUtf8() execute once per distinct active language
+                 * using a global generation-stamped buffer to avoid 4 KB VM stack zero-fills. */
+                int langCount = g_CachedLangLimit;
+                /* Skip 0 on 32-bit wrap-around so broadcastGen never matches initial zeroed entries. */
+                if (++g_DisagreeBroadcastGen == 0)
                 {
-                    char safeClientName[MAX_NAME_LENGTH];
-                    bool nameReady = false;
-                    FormatSafeClientName(param1, safeClientName, sizeof(safeClientName), nameReady);
+                    g_DisagreeBroadcastGen = 1;
+                }
+                int broadcastGen = g_DisagreeBroadcastGen;
+                char fallbackChatMsg[250];
+                bool fallbackReady = false;
 
-                    /* Cache formatted messages per language ID so FormatEx() and
-                     * TrimIncompleteUtf8() execute once per distinct active language
-                     * using a global generation-stamped buffer to avoid 4 KB VM stack zero-fills. */
-                    int langCount = g_CachedLangLimit;
-                    /* Skip 0 on 32-bit wrap-around so broadcastGen never matches initial zeroed entries. */
-                    if (++g_DisagreeBroadcastGen == 0)
+                for (int i = 1; i <= MaxClients; i++)
+                {
+                    if (IsClientInGame(i) && !IsFakeClient(i))
                     {
-                        g_DisagreeBroadcastGen = 1;
-                    }
-                    int broadcastGen = g_DisagreeBroadcastGen;
-                    char fallbackChatMsg[250];
-                    bool fallbackReady = false;
-
-                    for (int i = 1; i <= MaxClients; i++)
-                    {
-                        if (IsClientInGame(i) && !IsFakeClient(i))
+                        /* When sm_showrules_disagreeflag is configured, restrict disagree
+                         * notices to clients holding the required flag(s) or command override. */
+                        if (requiredFlags != 0 && !CheckCommandAccess(i, "sm_showrules_disagree_notify", requiredFlags, true))
                         {
-                            int langId = GetClientLanguage(i);
-                            if (langId >= 0 && langId < langCount)
+                            continue;
+                        }
+
+                        int langId = GetClientLanguage(i);
+                        if (langId >= 0 && langId < langCount)
+                        {
+                            if (g_CachedDisagreeMsgGen[langId] != broadcastGen)
                             {
-                                if (g_CachedDisagreeMsgGen[langId] != broadcastGen)
+                                int msgLen = FormatEx(g_CachedDisagreeMsg[langId], sizeof(g_CachedDisagreeMsg[]), "[SM] %s %T", safeClientName, "Player disagreed public", i);
+                                if (msgLen > 0)
                                 {
-                                    int msgLen = FormatEx(g_CachedDisagreeMsg[langId], sizeof(g_CachedDisagreeMsg[]), "[SM] %s %T", safeClientName, "Player disagreed public", i);
-                                    if (msgLen > 0)
-                                    {
-                                        msgLen = TrimIncompleteUtf8(g_CachedDisagreeMsg[langId], 0, msgLen);
-                                    }
-                                    g_CachedDisagreeMsgGen[langId] = broadcastGen;
+                                    TrimIncompleteUtf8(g_CachedDisagreeMsg[langId], 0, msgLen);
                                 }
-                                /* Skip PrintToChat if the admin set the translation to empty/whitespace. */
-                                if (g_CachedDisagreeMsg[langId][0] != '\0')
-                                {
-                                    PrintToChat(i, "%s", g_CachedDisagreeMsg[langId]);
-                                }
+                                g_CachedDisagreeMsgGen[langId] = broadcastGen;
                             }
-                            else
+                            PrintToChat(i, "%s", g_CachedDisagreeMsg[langId]);
+                        }
+                        else
+                        {
+                            if (!fallbackReady)
                             {
-                                if (!fallbackReady)
+                                /* Format using LANG_SERVER so clients with language IDs >= 16 never
+                                 * receive another player's non-default language string. */
+                                int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", LANG_SERVER);
+                                if (msgLen > 0)
                                 {
-                                    /* Format using LANG_SERVER so clients with language IDs >= 16 never
-                                     * receive another player's non-default language string. */
-                                    int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", LANG_SERVER);
-                                    if (msgLen > 0)
-                                    {
-                                        msgLen = TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
-                                    }
-                                    fallbackReady = true;
+                                    TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
                                 }
-                                if (fallbackChatMsg[0] != '\0')
-                                {
-                                    PrintToChat(i, "%s", fallbackChatMsg);
-                                }
+                                fallbackReady = true;
                             }
+                            PrintToChat(i, "%s", fallbackChatMsg);
                         }
                     }
                 }
