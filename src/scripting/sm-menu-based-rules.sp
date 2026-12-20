@@ -1284,7 +1284,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
     if (action == MenuAction_Select)
     {
-        bool hadOptions = g_Player[param1].optionsActive;
+        bool hadOptions     = g_Player[param1].optionsActive;
+        bool wasAdminForced = g_Player[param1].adminForced;
         g_Player[param1].mandatoryActive = false;
         g_Player[param1].optionsActive = false;
         g_Player[param1].adminForced = false;
@@ -1333,7 +1334,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 }
             }
 
-            g_Player[param1].ScheduleKick();
+            /* Do not kick players when the rules panel was triggered manually
+             * via sm_showrules rather than automatic join enforcement. */
+            if (!wasAdminForced)
+            {
+                g_Player[param1].ScheduleKick();
+            }
             return 0;
         }
 
