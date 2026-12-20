@@ -3832,7 +3832,24 @@ enum struct RulesCommandHandler
                     }
                     default:
                     {
-                        float retryDelay = (reason == MenuCancel_Interrupted && IsClientInGame(client) && GetClientTeam(client) != 0) ? 0.5 : 3.0;
+                        float retryDelay = 3.0;
+                        /* Dispatch retry interval selection by cancellation reason:
+                         *   MenuCancel_Interrupted: Fast-reprompt (0.5s) when client is in-game on a valid team.
+                         *   default (MenuCancel_ExitBack / MenuCancel_NoDisplay): Use standard 3.0s retry delay. */
+                        switch (reason)
+                        {
+                            case MenuCancel_Interrupted:
+                            {
+                                if (IsClientInGame(client) && GetClientTeam(client) != 0)
+                                {
+                                    retryDelay = 0.5;
+                                }
+                            }
+                            default:
+                            {
+                                retryDelay = 3.0;
+                            }
+                        }
                         bool kickOnFail = (hadOptions && state.displayFailureKick);
                         player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, true, retryDelay);
                     }
