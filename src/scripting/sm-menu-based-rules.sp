@@ -711,8 +711,11 @@ enum struct TextSanitizer
                 }
             }
 
-            /* Handle 2-byte UTF-8 sequences (lead byte 0xC2..0xDF). */
-            if (b0 >= 0xC2 && b0 <= 0xDF)
+            /* Dispatch valid multi-byte UTF-8 lead ranges via top-5-bit prefix mask. */
+            switch (b0 & 0xF8)
+            {
+                /* Handle 2-byte UTF-8 sequences (lead byte 0xC2..0xDF). */
+                case 0xC0, 0xC8, 0xD0, 0xD8:
             {
                 if (src[i + 1] != '\0' && (src[i + 1] & 0xC0) == 0x80)
                 {
@@ -748,9 +751,8 @@ enum struct TextSanitizer
                 }
                 continue;
             }
-
-            /* Handle 3-byte UTF-8 sequences (lead byte 0xE0..0xEF). */
-            if (b0 >= 0xE0 && b0 <= 0xEF)
+                /* Handle 3-byte UTF-8 sequences (lead byte 0xE0..0xEF). */
+                case 0xE0, 0xE8:
             {
                 if (src[i + 1] != '\0' && src[i + 2] != '\0' && (src[i + 1] & 0xC0) == 0x80 && (src[i + 2] & 0xC0) == 0x80)
                 {
@@ -822,9 +824,8 @@ enum struct TextSanitizer
                 }
                 continue;
             }
-
-            /* Handle 4-byte UTF-8 sequences (lead byte 0xF0..0xF4). */
-            if (b0 >= 0xF0 && b0 <= 0xF4)
+                /* Handle 4-byte UTF-8 sequences (lead byte 0xF0..0xF4). */
+                case 0xF0:
             {
                 if (src[i + 1] != '\0' &&
                     src[i + 2] != '\0' &&
@@ -867,6 +868,7 @@ enum struct TextSanitizer
                     dest[writeIdx++] = ' ';
                 }
                 continue;
+            }
             }
         }
 
