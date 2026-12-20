@@ -725,6 +725,50 @@ enum struct PluginState
             }
         }
     }
+
+    /**
+     * @brief Applies live updates for sm_showrules_enabled across connected clients.
+     *
+     * @param[in]     newEnabled  New boolean state of sm_showrules_enabled.
+     * @param[in,out] players     Global per-slot Player state array.
+     * @param[in]     controller  Stateless rules evaluation controller.
+     * @return                    None.
+     */
+    void HandleEnabledChange(bool newEnabled, Player[] players, RulesController controller)
+    {
+        bool wasEnabled = this.enabled;
+        this.enabled = newEnabled;
+        LogMessage("[INFO] Plugin %s.", this.enabled ? "enabled" : "disabled");
+
+        if (!this.enabled)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!IsClientConnected(i) || IsFakeClient(i))
+                {
+                    continue;
+                }
+
+                players[i].DismissPrompt(true, false);
+            }
+        }
+        else if (!wasEnabled && !this.lateLoaded)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!IsClientInGame(i) || IsFakeClient(i))
+                {
+                    continue;
+                }
+
+                if (players[i].adminChecked && players[i].cookiesCached)
+                {
+                    players[i].joinRulesEvaluated = false;
+                    controller.EvaluateJoinRules(i, players[i], this);
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -2305,44 +2349,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     }
     else if (convar == g_PluginState.cvEnabled)
     {
-        bool wasEnabled = g_PluginState.enabled;
-        g_PluginState.enabled = convar.BoolValue;
-        LogMessage("[INFO] Plugin %s.", g_PluginState.enabled ? "enabled" : "disabled");
-
-        if (!g_PluginState.enabled)
-        {
-            /* Cancel all active panels, retry timers, and pending kicks immediately when disabled */
-            for (int i = 1; i <= MaxClients; i++)
-            {
-                /* Skip empty slots and bots immediately; disconnected slots are already reset in OnClientDisconnect(). */
-                if (!IsClientConnected(i) || IsFakeClient(i))
-                {
-                    continue;
-                }
-
-                /* Dismiss both mandatory and voluntary panels when disabling so an open
-                 * voluntary (!rules) panel cannot be mistaken for a competing menu on re-enable. */
-                g_Player[i].DismissPrompt(true, false);
-            }
-        }
-        else if (!wasEnabled && !g_PluginState.lateLoaded)
-        {
-            for (int i = 1; i <= MaxClients; i++)
-            {
-                if (!IsClientInGame(i) || IsFakeClient(i))
-                {
-                    continue;
-                }
-
-                if (g_Player[i].adminChecked && g_Player[i].cookiesCached)
-                {
-                    /* Reset joinRulesEvaluated so re-enabling the plugin mid-map always performs
-                     * a fresh eligibility and cookie expiration check for every connected player. */
-                    g_Player[i].joinRulesEvaluated = false;
-                    g_RulesController.EvaluateJoinRules(i, g_Player[i], g_PluginState);
-                }
-            }
-        }
+        g_PluginState.HandleEnabledChange(convar.BoolValue, g_Player, g_RulesController);
     }
     else if (convar == g_PluginState.cvShowOnJoin)
     {
