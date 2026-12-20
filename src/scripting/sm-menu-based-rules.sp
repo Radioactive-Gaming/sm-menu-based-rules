@@ -389,6 +389,7 @@ public void OnPluginStart()
     HookEventEx("ins_round_end",            Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("nmrih_round_end",          Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("player_spawn",             Event_PlayerSpawn, EventHookMode_Post);
+    HookEventEx("player_team",              Event_PlayerTeam,  EventHookMode_Post);
 
     /* Hook universal Source engine intermission/end-game entity inputs so custom
      * maps and mods without standard round-end events also pause kicks cleanly. */
@@ -634,10 +635,14 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
     /* Require IsClientReadyForMenu() plus a 1.0s post-readiness settle window before
      * recording player input so clicks or keypresses used to dismiss initial MOTD
      * or team-select VGUI screens (including in non-class games like CS:S/HL2DM/L4D2)
-     * do not prematurely flag an idle or Alt-Tabbed player as active in-game. */
+     * do not prematurely flag an idle or Alt-Tabbed player as active in-game.
+     * Active-team players (team > 1) must also be alive so clicking to dismiss
+     * VGUI screens while dead mid-round does not count as active gameplay input. */
+    int team = GetClientTeam(client);
     if (!g_Player[client].hasActed &&
         (buttons != 0 || impulse != 0) &&
         !IsFakeClient(client) &&
+        (team == 1 || (team > 1 && IsPlayerAlive(client))) &&
         IsClientReadyForMenu(client) &&
         (GetEngineTime() - g_Player[client].readySinceTime) >= 1.0)
     {
@@ -810,6 +815,7 @@ public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
 {
     g_PluginState.intermissionCalled = true;
+    CancelPendingKicks();
 }
 
 /**
@@ -822,6 +828,7 @@ public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
 public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
 {
     g_PluginState.intermissionCalled = true;
+    CancelPendingKicks();
 }
 
 /**
@@ -837,6 +844,24 @@ public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
 public void EntityOutput_GameOver(const char[] output, int caller, int activator, float delay)
 {
     g_PluginState.intermissionCalled = true;
+    CancelPendingKicks();
+}
+
+/**
+ * Invalidates all pending delayed kick timers across all client slots so
+ * kicks queued right before round end or intermission cannot execute if a
+ * rapid round restart clears intermissionCalled within the 0.5s delay window.
+ */
+void CancelPendingKicks()
+{
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (g_Player[i].kickPending)
+        {
+            g_Player[i].kickPending = false;
+            g_Player[i].kickSerial++;
+        }
+    }
 }
 
 /**
@@ -853,6 +878,46 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
     if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client))
     {
         g_Player[client].hasSpawned = true;
+    }
+}
+
+/**
+ * Event callback invoked when a player changes teams. Resets prior input
+ * activity flags when transitioning to Unassigned (0) or Spectator (1) so
+ * players moved to Spectator by an AFK manager or manually switching teams
+ * are not kicked on timeout due to stale gameplay inputs from earlier in the map.
+ *
+ * @param event         Handle to the player_team event.
+ * @param name          Event name string.
+ * @param dontBroadcast True if the event was not broadcast to clients.
+ */
+public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
+{
+    if (event.GetBool("disconnect"))
+    {
+        return;
+    }
+
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    int newTeam = event.GetInt("team");
+
+    if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client) && newTeam <= 1)
+    {
+        /* Clear stale gameplay input flags so the client must actively interact
+         * while in Spectator before timeout or display-failure kicks can trigger. */
+        g_Player[client].hasActed = false;
+        g_Player[client].actedSinceTime = 0.0;
+        g_Player[client].readySinceTime = (newTeam == 1) ? GetEngineTime() : 0.0;
+
+        /* Cancel any pending delayed kick if an AFK manager or team switch moved
+         * the client into Unassigned or Spectator during the 0.5s kick delay window,
+         * and re-queue the prompt so they are evaluated cleanly on their new team. */
+        if (g_Player[client].kickPending)
+        {
+            g_Player[client].kickPending = false;
+            g_Player[client].kickSerial++;
+            g_Player[client].StartRetryTimer(false);
+        }
     }
 }
 
@@ -1496,6 +1561,15 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     hadOptions &&
                     !g_Player[param1].adminForced)
                 {
+                    /* Abort timeout enforcement if the client now holds a valid,
+                     * unexpired agreement (e.g., sm_showrules_expiration raised live). */
+                    if (g_Player[param1].HasValidAgreement(GetTime(), g_PluginState.expiration))
+                    {
+                        g_Player[param1].displayCount = 0;
+                        g_Player[param1].adminForced = false;
+                        return 0;
+                    }
+
                     int team = GetClientTeam(param1);
 
                     /* Defer timeout kicks and re-queue if the client is currently in an
@@ -1514,6 +1588,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
                 }
+                else if (g_PluginState.intermissionCalled && hadOptions)
+                {
+                    /* Re-queue the mandatory prompt for the next round if it timed out
+                     * during round-end/intermission rather than dropping enforcement. */
+                    g_Player[param1].displayCount = 0;
+                    g_Player[param1].StartRetryTimer(false);
+                    return 0;
+                }
                 g_Player[param1].adminForced = false;
             }
             case MenuCancel_Interrupted:
@@ -1522,7 +1604,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                  * Reset displayCount since the panel was actively displayed prior to interruption,
                  * and re-queue cleanly so competing server menus do not kick players. */
                 g_Player[param1].displayCount = 0;
-                if (!g_PluginState.intermissionCalled)
+                /* Only re-queue if the interrupted panel required mandatory Agree/Disagree options. */
+                if (!g_PluginState.intermissionCalled && hadOptions)
                 {
                     g_Player[param1].StartRetryTimer(false);
                 }
@@ -1549,7 +1632,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 /* Pressing 0 (slot10) dismisses the panel but is not a display failure
                  * or an explicit disagreement; reset displayCount since the panel displayed. */
                 g_Player[param1].displayCount = 0;
-                if (!g_PluginState.intermissionCalled)
+                /* Do not re-queue informational Close-only panels when dismissed via slot 10. */
+                if (!g_PluginState.intermissionCalled && hadOptions)
                 {
                     g_Player[param1].StartRetryTimer(false);
                 }
@@ -1560,6 +1644,15 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_NoDisplay:
             {
+                /* Stop retrying or kicking if a non-forced client now holds a valid
+                 * agreement (e.g., sm_showrules_expiration increased live). */
+                if (!g_Player[param1].adminForced &&
+                    g_Player[param1].HasValidAgreement(GetTime(), g_PluginState.expiration))
+                {
+                    g_Player[param1].ClearRetryTimerRef();
+                    return 0;
+                }
+
                 /* Re-queue without incrementing displayCount if the client has not
                  * finished team/class selection yet, is still within the VGUI/MOTD
                  * settle window, or another menu took the slot on the same tick. */
@@ -1653,6 +1746,15 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     {
         g_Player[client].ClearRetryTimerRef();
         g_Player[client].adminForced = false;
+        return Plugin_Stop;
+    }
+
+    /* Stop polling if a non-forced client's prior agreement became valid again
+     * (e.g., sm_showrules_expiration was raised live while queued). */
+    if (!g_Player[client].adminForced &&
+        g_Player[client].HasValidAgreement(GetTime(), g_PluginState.expiration))
+    {
+        g_Player[client].ClearRetryTimerRef();
         return Plugin_Stop;
     }
 
