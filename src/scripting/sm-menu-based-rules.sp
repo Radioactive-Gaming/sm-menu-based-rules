@@ -803,6 +803,63 @@ enum struct TextSanitizer
     }
 
     /**
+     * @brief Checks whether a raw chat argument string matches `!rules` or `/rules`.
+     *
+     * Performs zero-native-call ASCII prefix/suffix validation in Pawn, ignoring
+     * surrounding quotes and whitespace while rejecting multi-word payloads.
+     *
+     * @param[in]  text      Raw chat argument string returned by GetCmdArgString().
+     * @param[in]  len       Byte length of text.
+     * @param[out] isSlash   Set to true if matched command used a `/` prefix.
+     * @return               True if text matches `!rules` or `/rules`, false otherwise.
+     */
+    bool TryParseRulesCommand(const char[] text, int len, bool &isSlash)
+    {
+        int firstIdx = 0;
+        /* Skip leading whitespace, quotes, and CR/LF bytes so console-injected `say "\n/rules"`
+         * payloads cannot bypass slash-command chat suppression. */
+        while (firstIdx < len && (text[firstIdx] == ' ' || text[firstIdx] == '\t' || text[firstIdx] == '\r' || text[firstIdx] == '\n' || text[firstIdx] == '"'))
+        {
+            firstIdx++;
+        }
+
+        if (firstIdx + 6 > len)
+        {
+            return false;
+        }
+
+        char prefix = text[firstIdx];
+        if ((prefix != '!' && prefix != '/') ||
+            (text[firstIdx + 1] != 'r' && text[firstIdx + 1] != 'R'))
+        {
+            return false;
+        }
+
+        /* Fold ASCII uppercase letters to lowercase via bitwise OR 0x20 to match "ules"
+         * without allocating temporary strings or invoking StrEqual(). */
+        if (((text[firstIdx + 2] | 0x20) != 'u') ||
+            ((text[firstIdx + 3] | 0x20) != 'l') ||
+            ((text[firstIdx + 4] | 0x20) != 'e') ||
+            ((text[firstIdx + 5] | 0x20) != 's'))
+        {
+            return false;
+        }
+
+        /* Reject messages with extra trailing words (e.g., "!rules are broken"). */
+        for (int i = firstIdx + 6; i < len; i++)
+        {
+            char ch = text[i];
+            if (ch != ' ' && ch != '\t' && ch != '\r' && ch != '\n' && ch != '"')
+            {
+                return false;
+            }
+        }
+
+        isSlash = (prefix == '/');
+        return true;
+    }
+
+    /**
      * @brief Lazily retrieves and sanitizes a client's display name on first error/log use.
      *
      * @param[in]     client    Client index.
@@ -2743,74 +2800,32 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         return Plugin_Continue;
     }
 
-    /* Inspect the first non-whitespace, non-quote byte in Pawn before calling
-     * StripQuotes() / TrimString() natives so everyday short chat lines (e.g.
-     * "medic!", "thanks", "gg wp!") exit with zero C++ native overhead. */
-    int firstIdx = 0;
-    /* Also skip leading CR/LF bytes so console-injected `say "\n/rules"` payloads cannot bypass suppression. */
-    while (firstIdx < len && (text[firstIdx] == ' ' || text[firstIdx] == '\t' || text[firstIdx] == '\r' || text[firstIdx] == '\n' || text[firstIdx] == '"'))
-    {
-        firstIdx++;
-    }
-
-    /* Also verify the first command letter is 'r'/'R' in Pawn so unrelated chat
-     * triggers (!rtv, !nominate, !rank, /admin) skip StripQuotes/TrimString/StrEqual. */
-    if (firstIdx + 1 >= len ||
-        (text[firstIdx] != '!' && text[firstIdx] != '/') ||
-        (text[firstIdx + 1] != 'r' && text[firstIdx + 1] != 'R'))
+    bool isSlash = false;
+    if (!g_Sanitizer.TryParseRulesCommand(text, len, isSlash))
     {
         return Plugin_Continue;
     }
 
-    /* Verify "rules" (case-insensitive) and trailing quotes/whitespace directly in
-     * Pawn so !rules / /rules parsing requires zero StripQuotes/TrimString natives. */
-    if (firstIdx + 6 > len)
+    /* Defer C++ client validity checks until after the fast Pawn prefix match succeeds. */
+    if (!IsClientInGame(client) || IsFakeClient(client))
     {
         return Plugin_Continue;
     }
 
-    char prefix = text[firstIdx];
-    /* Fold ASCII uppercase letters to lowercase via bitwise OR 0x20 to match "ules"
-     * without allocating temporary strings or invoking StrEqual(). */
-    if (((text[firstIdx + 2] | 0x20) == 'u') &&
-        ((text[firstIdx + 3] | 0x20) == 'l') &&
-        ((text[firstIdx + 4] | 0x20) == 'e') &&
-        ((text[firstIdx + 5] | 0x20) == 's'))
+    /* Do not overlap team selection, intermission scoreboard, mandatory prompts, or competing menus */
+    if (g_PluginState.intermissionCalled ||
+        g_Player[client].mandatoryActive ||
+        g_Player[client].retryTimer != null ||
+        g_Player[client].kickPending ||
+        GetClientTeam(client) == 0 ||
+        GetClientMenu(client) != MenuSource_None)
     {
-        /* Reject messages with extra trailing words (e.g., "!rules are broken") */
-        for (int i = firstIdx + 6; i < len; i++)
-        {
-            char ch = text[i];
-            if (ch != ' ' && ch != '\t' && ch != '\r' && ch != '\n' && ch != '"')
-            {
-                return Plugin_Continue;
-            }
-        }
-
-        /* Defer C++ client validity checks until after the fast Pawn prefix match succeeds. */
-        if (!IsClientInGame(client) || IsFakeClient(client))
-        {
-            return Plugin_Continue;
-        }
-
-        bool isSlash = (prefix == '/');
-        /* Do not overlap team selection, intermission scoreboard, mandatory prompts, or competing menus */
-        if (g_PluginState.intermissionCalled ||
-            g_Player[client].mandatoryActive ||
-            g_Player[client].retryTimer != null ||
-            g_Player[client].kickPending ||
-            GetClientTeam(client) == 0 ||
-            GetClientMenu(client) != MenuSource_None)
-        {
-            return isSlash ? Plugin_Handled : Plugin_Continue;
-        }
-
-        /* Open the rules panel in voluntary read-only mode and suppress '/' command echo in chat */
-        g_PanelRenderer.SendToClient(client, g_Player[client], g_PluginState, g_TranslationCache, g_Sanitizer, true, true);
         return isSlash ? Plugin_Handled : Plugin_Continue;
     }
 
-    return Plugin_Continue;
+    /* Open the rules panel in voluntary read-only mode and suppress '/' command echo in chat */
+    g_PanelRenderer.SendToClient(client, g_Player[client], g_PluginState, g_TranslationCache, g_Sanitizer, true, true);
+    return isSlash ? Plugin_Handled : Plugin_Continue;
 }
 
 /* ============================================================================
