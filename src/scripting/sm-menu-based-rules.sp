@@ -1060,9 +1060,9 @@ enum struct RulesPanelRenderer
 }
 
 /**
- * @brief Stateless helper encapsulating localized rules-disagreement chat announcements.
+ * @brief Stateless helper encapsulating localized rules agreement and disagreement chat notices.
  */
-enum struct DisagreeBroadcaster
+enum struct ChatNotifier
 {
     int dummy; /**< Required placeholder field for SourcePawn 1.12 enum struct compliance. */
 
@@ -1149,6 +1149,33 @@ enum struct DisagreeBroadcaster
         }
         PrintToChat(recipient, "%s", fallbackChatMsg);
     }
+
+    /**
+     * @brief Sends a localized confirmation message to a client who agreed to the rules.
+     *
+     * Isolated from MenuHandler_RulesPanel() so Close-only panel dismissals and
+     * servers without the optional "Player agrees to rules" phrase avoid
+     * zero-initializing a 250-byte buffer on the Pawn VM stack.
+     *
+     * @param[in] client  Client index of the player who selected Agree.
+     * @return            None.
+     */
+    void SendAgreeConfirmation(int client)
+    {
+        if (!g_TranslationCache.agreePhraseExists || !IsClientInGame(client))
+        {
+            return;
+        }
+
+        char agreeMsg[250];
+        int msgLen = FormatEx(agreeMsg, sizeof(agreeMsg), "[SM] %T", "Player agrees to rules", client);
+        if (msgLen > 0)
+        {
+            msgLen = g_Sanitizer.TrimIncompleteUtf8(agreeMsg, 0, msgLen);
+            g_Sanitizer.SanitizePanelText(agreeMsg, msgLen);
+        }
+        PrintToChat(client, "%s", agreeMsg);
+    }
 }
 
 /**
@@ -1158,10 +1185,10 @@ enum struct DisagreeBroadcaster
 RulesPanelRenderer g_PanelRenderer;
 
 /**
- * @brief Global stateless rules-disagreement broadcast helper instance.
- * @var g_DisagreeBroadcaster Global DisagreeBroadcaster singleton struct.
+ * @brief Global stateless localized chat notification helper instance.
+ * @var g_ChatNotifier Global ChatNotifier singleton struct.
  */
-DisagreeBroadcaster g_DisagreeBroadcaster;
+ChatNotifier g_ChatNotifier;
 
 /* ============================================================================
  * Plugin Metadata
@@ -2831,17 +2858,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     }
                 }
 
-                /* Only format and dispatch the SayText2 confirmation when the translation phrase exists. */
-                if (hadOptions && g_TranslationCache.agreePhraseExists && IsClientInGame(param1))
+                /* Delegate optional SayText2 confirmation to g_ChatNotifier to keep stack frame lean. */
+                if (hadOptions)
                 {
-                    char agreeMsg[250];
-                    int msgLen = FormatEx(agreeMsg, sizeof(agreeMsg), "[SM] %T", "Player agrees to rules", param1);
-                    if (msgLen > 0)
-                    {
-                        msgLen = g_Sanitizer.TrimIncompleteUtf8(agreeMsg, 0, msgLen);
-                        g_Sanitizer.SanitizePanelText(agreeMsg, msgLen);
-                    }
-                    PrintToChat(param1, "%s", agreeMsg);
+                    g_ChatNotifier.SendAgreeConfirmation(param1);
                 }
                 return 0;
             }
@@ -2856,8 +2876,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     /* Reset retryTimer metadata (fastRetry, deferredGraceTick, displayCount) cleanly. */
                     g_Player[param1].ClearRetryTimerRef();
 
-                    /* Delegate localized disagree chat announcement to g_DisagreeBroadcaster. */
-                    g_DisagreeBroadcaster.Broadcast(param1);
+                    /* Delegate localized disagree chat announcement to g_ChatNotifier. */
+                    g_ChatNotifier.Broadcast(param1);
                     g_Player[param1].ScheduleKick();
                     return 0;
                 }
