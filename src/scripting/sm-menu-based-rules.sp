@@ -1139,6 +1139,15 @@ public Action Command_AdminShowRules(int client, int args)
             g_Player[target].StartRetryTimer(true);
             ShowRulesMenu(target, false);
 
+            /* If ShowRulesMenu() succeeded synchronously, mandatoryActive is now true.
+             * Stop and clear retryTimer immediately so the 3-second polling timer does
+             * not mistake our own active rules panel for a competing menu and kick the player. */
+            if (g_Player[target].mandatoryActive)
+            {
+                delete g_Player[target].retryTimer;
+                g_Player[target].ClearRetryTimerRef();
+            }
+
             /* If panel.Send() failed synchronously and sm_showrules_displayattempts is 1,
              * HandleDisplayAttemptFailed() already cleared the prompt and queued a kick.
              * Skip audit success logging and successCount so the admin is not misled. */
