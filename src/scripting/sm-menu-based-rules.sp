@@ -1529,10 +1529,11 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
         {
             if ((i + 1) < maxInput && (src[i + 1] & 0xC0) == 0x80)
             {
-                /* Neutralize UTF-8 Non-Breaking Space (U+00A0 = 0xC2 0xA0) into a
-                 * coalesced ASCII space so names containing only U+00A0 cannot
-                 * bypass !seenNonSpace and spoof blank names in chat or logs. */
-                if (b0 == 0xC2 && (src[i + 1] & 0xFF) == 0xA0)
+                /* Neutralize UTF-8 C1 control characters (U+0080-U+009F = 0xC2 0x80..0x9F,
+                 * including U+0085 NEL) and Non-Breaking Space (U+00A0 = 0xC2 0xA0) into
+                 * a coalesced ASCII space to prevent control injection and blank name spoofing. */
+                int b1 = src[i + 1] & 0xFF;
+                if (b0 == 0xC2 && b1 <= 0xA0)
                 {
                     if (seenNonSpace && dest[writeIdx - 1] != ' ')
                     {
@@ -1575,7 +1576,9 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                 }
 
                 if ((b0 == 0xE1 && b1 == 0xA0 && b2 == 0x8E) ||
-                    (b0 == 0xE2 && ((b1 == 0x80 && ((b2 >= 0x8B && b2 <= 0x8F) || (b2 >= 0xAA && b2 <= 0xAE))) ||
+                    /* Neutralize zero-width chars (U+200B-U+200F), Unicode line/paragraph
+                     * separators (U+2028-U+2029), and bidi overrides (U+202A-U+202E). */
+                    (b0 == 0xE2 && ((b1 == 0x80 && ((b2 >= 0x8B && b2 <= 0x8F) || (b2 >= 0xA8 && b2 <= 0xAE))) ||
                                     (b1 == 0x81 && ((b2 >= 0xA0 && b2 <= 0xA4) || (b2 >= 0xA6 && b2 <= 0xA9))) ||
                                     (b1 == 0xA0 && b2 == 0x80))) ||
                     (b0 == 0xE3 && b1 == 0x85 && b2 == 0xA4) ||
