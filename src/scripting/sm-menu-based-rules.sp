@@ -1163,6 +1163,20 @@ RulesPanelRenderer g_PanelRenderer;
  */
 DisagreeBroadcaster g_DisagreeBroadcaster;
 
+/**
+ * @brief Stateless controller encapsulating late-load finalization, panel dispatch, and join-rule evaluation.
+ */
+enum struct RulesController
+{
+    int dummy; /**< Required placeholder field for SourcePawn 1.12 enum struct compliance. */
+}
+
+/**
+ * @brief Global stateless rules evaluation and panel dispatch controller instance.
+ * @var g_RulesController Global RulesController singleton struct.
+ */
+RulesController g_RulesController;
+
 /* ============================================================================
  * Plugin Metadata
  * ============================================================================ */
@@ -1410,7 +1424,7 @@ public void OnMapStart()
  */
 public void OnConfigsExecuted()
 {
-    FinalizeLateLoadEvaluation();
+    g_RulesController.FinalizeLateLoad();
 }
 
 /**
@@ -1429,7 +1443,7 @@ public Action Timer_FinalizeLateLoad(Handle timer)
     g_PluginState.lateLoadTimer = null;
     if (g_PluginState.lateLoaded)
     {
-        FinalizeLateLoadEvaluation();
+        g_RulesController.FinalizeLateLoad();
     }
 
     return Plugin_Stop;
@@ -1440,7 +1454,7 @@ public Action Timer_FinalizeLateLoad(Handle timer)
  *
  * @return          None.
  */
-void FinalizeLateLoadEvaluation()
+void RulesController::FinalizeLateLoad()
 {
     /* Close any pending fallback timer if OnConfigsExecuted() ran first. */
     delete g_PluginState.lateLoadTimer;
@@ -1477,7 +1491,7 @@ void FinalizeLateLoadEvaluation()
         }
         else if (g_Player[i].adminChecked && g_Player[i].cookiesCached && !g_Player[i].joinRulesEvaluated)
         {
-            EvaluateClientJoinRules(i);
+            this.EvaluateJoinRules(i);
         }
     }
 }
@@ -1587,7 +1601,7 @@ public void OnClientPostAdminCheck(int client)
     /* Proceed to join-rules evaluation once both admin checks and cookies are ready */
     if (g_Player[client].cookiesCached)
     {
-        EvaluateClientJoinRules(client);
+        g_RulesController.EvaluateJoinRules(client);
     }
 }
 
@@ -1665,7 +1679,7 @@ public void OnClientCookiesCached(int client)
     /* Trigger join-rules evaluation if OnClientPostAdminCheck() already completed */
     if (g_Player[client].adminChecked)
     {
-        EvaluateClientJoinRules(client);
+        g_RulesController.EvaluateJoinRules(client);
     }
 }
 
@@ -1806,7 +1820,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     /* Re-evaluate idle players in case a shortened expiration window invalidated their prior agreement */
                     g_Player[i].joinRulesEvaluated = false;
                     /* Pass cached timestamp to avoid redundant GetTime() native calls per player. */
-                    EvaluateClientJoinRules(i, now);
+                    g_RulesController.EvaluateJoinRules(i, now);
                 }
             }
         }
@@ -1866,7 +1880,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     /* Reset joinRulesEvaluated so re-enabling the plugin mid-map always performs
                      * a fresh eligibility and cookie expiration check for every connected player. */
                     g_Player[i].joinRulesEvaluated = false;
-                    EvaluateClientJoinRules(i);
+                    g_RulesController.EvaluateJoinRules(i);
                 }
             }
         }
@@ -1930,7 +1944,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     /* Reset joinRulesEvaluated so players previously marked evaluated
                      * (e.g., via admin prompt while showonjoin was 0) are re-checked. */
                     g_Player[i].joinRulesEvaluated = false;
-                    EvaluateClientJoinRules(i);
+                    g_RulesController.EvaluateJoinRules(i);
                 }
             }
         }
@@ -2025,7 +2039,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     if (CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
                     {
                         g_Player[i].joinRulesEvaluated = false;
-                        EvaluateClientJoinRules(i, now);
+                        g_RulesController.EvaluateJoinRules(i, now);
                     }
                 }
             }
@@ -2290,7 +2304,7 @@ public Action Command_AdminShowRules(int client, int args)
             g_Player[target].kickPending = false;
             g_Player[target].kickFromFailure = false;
 
-            ShowRulesMenu(target, false);
+            g_RulesController.ShowMenu(target, false);
 
             /* If panel.Send() failed synchronously and sm_showrules_displayattempts is 1,
              * HandleDisplayAttemptFailed() already queued a kick; skip audit success
@@ -2497,7 +2511,7 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         }
 
         /* Open the rules panel in voluntary read-only mode and suppress '/' command echo in chat */
-        ShowRulesMenu(client, true);
+        g_RulesController.ShowMenu(client, true);
         return isSlash ? Plugin_Handled : Plugin_Continue;
     }
 
@@ -2518,7 +2532,7 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
  *                       synchronous `MenuCancel_Interrupted` callback from a superseded
  *                       panel is ignored rather than clearing the new panel's state.
  */
-void ShowRulesMenu(int client, bool voluntary = false)
+void RulesController::ShowMenu(int client, bool voluntary = false)
 {
     if (!IsClientInGame(client) || IsFakeClient(client) || IsClientInKickQueue(client))
     {
@@ -3126,7 +3140,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
          * Panel.Send() success while preserving voluntaryActive if Panel.Send() fails,
          * preventing subsequent timer ticks from misidentifying our own open panel. */
         g_Player[client].deferredGraceTick = false;
-        ShowRulesMenu(client, false);
+        g_RulesController.ShowMenu(client, false);
 
         /* If ShowRulesMenu() succeeded, mandatoryActive is now true. Stop the
          * repeating retry timer immediately so subsequent ticks do not mistake
@@ -3254,7 +3268,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
  * @param[in] currentTime Optional pre-fetched Unix timestamp (0 to query GetTime() on demand).
  * @return                  None.
  */
-void EvaluateClientJoinRules(int client, int currentTime = 0)
+void RulesController::EvaluateJoinRules(int client, int currentTime = 0)
 {
     /* All callers already guarantee IsClientConnected(client) / IsClientInGame(client). */
     if (g_PluginState.lateLoaded ||
