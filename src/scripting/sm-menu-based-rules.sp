@@ -71,6 +71,7 @@ enum struct Player
     bool adminForced;      /**< True when the active/queued prompt was triggered manually via sm_showrules. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
     bool hasSpawned;       /**< True once the client has spawned alive at least once this session. */
+    bool hasActed;         /**< True once the client has sent any button/impulse input or menu response. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
     int kickSerial;        /**< Monotonic generation counter invalidating cancelled kick timers. */
     Handle retryTimer;     /**< Active repeating timer handle awaiting an unobstructed menu slot. */
@@ -409,6 +410,15 @@ public void OnPluginStart()
         if (IsPlayerAlive(i))
         {
             g_Player[i].hasSpawned = true;
+
+            /* On late plugin load, assume already-alive players have active input
+             * so existing connected players are not indefinitely deferred. */
+            g_Player[i].hasActed = true;
+        }
+        else if (GetClientButtons(i) != 0)
+        {
+            /* Mark players already pressing buttons on late-load as active. */
+            g_Player[i].hasActed = true;
         }
 
         if (AreClientCookiesCached(i))
@@ -569,6 +579,34 @@ public void OnClientCookiesCached(int client)
 public void OnClientDisconnect(int client)
 {
     g_Player[client].Reset();
+}
+
+/**
+ * Called on every player movement command tick. Records the first non-zero
+ * button or impulse input from a human client so auto-assigned AFK players
+ * who spawn without touching their controls are distinguished from active players.
+ *
+ * @param client    Client index.
+ * @param buttons   Bitmask of IN_* buttons currently held by the client.
+ * @param impulse   Impulse command sent by the client on this tick.
+ * @param vel       Desired movement velocity vector.
+ * @param angles    Desired view angles vector.
+ * @param weapon    Entity index of weapon being switched to (0 if none).
+ * @param subtype   Weapon subtype.
+ * @param cmdnum    Command number.
+ * @param tickcount Server tick count.
+ * @param seed      Random seed.
+ * @param mouse     Mouse delta x/y array.
+ * @return          Plugin_Continue.
+ */
+public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3], float angles[3], int &weapon, int &subtype, int &cmdnum, int &tickcount, int &seed, int mouse[2])
+{
+    if (!g_Player[client].hasActed && (buttons != 0 || impulse != 0) && !IsFakeClient(client))
+    {
+        g_Player[client].hasActed = true;
+    }
+
+    return Plugin_Continue;
 }
 
 /* ============================================================================
@@ -1265,6 +1303,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     {
         if (action == MenuAction_Select && param2 == 4 && g_Player[param1].kickPending)
         {
+            /* Player actively selected Agree; mark input as confirmed. */
+            g_Player[param1].hasActed = true;
+
             int now = GetTime();
             g_Player[param1].agreedTimestamp = now;
             g_Player[param1].kickPending     = false;
@@ -1284,6 +1325,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
     if (action == MenuAction_Select)
     {
+        /* Any menu slot selection proves the client is actively at their keyboard. */
+        g_Player[param1].hasActed = true;
+
         bool hadOptions     = g_Player[param1].optionsActive;
         bool wasAdminForced = g_Player[param1].adminForced;
         g_Player[param1].mandatoryActive = false;
@@ -1374,8 +1418,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     !g_Player[param1].adminForced)
                 {
                     /* If an active-team player auto-assigned while Alt-Tabbed or still
-                     * loading assets and has never spawned, re-queue instead of kicking. */
-                    if (GetClientTeam(param1) > 1 && !g_Player[param1].hasSpawned && !IsPlayerAlive(param1))
+                     * loading assets and has never spawned or sent any control input,
+                     * re-queue instead of kicking. */
+                    if (GetClientTeam(param1) > 1 && (!g_Player[param1].hasActed || (!g_Player[param1].hasSpawned && !IsPlayerAlive(param1))))
                     {
                         g_Player[param1].StartRetryTimer(false);
                         return 0;
@@ -1401,6 +1446,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Exit, MenuCancel_ExitBack:
             {
+                /* Pressing 0 (slot10) is an explicit keypress from the player. */
+                g_Player[param1].hasActed = true;
+
                 /* Pressing 0 (slot10) dismisses the panel but is not a display failure
                  * or an explicit disagreement; re-queue without incrementing displayCount. */
                 if (!g_PluginState.intermissionCalled)
