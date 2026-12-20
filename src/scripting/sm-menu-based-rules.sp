@@ -2223,29 +2223,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
 
                 if (!g_Player[i].forceOptions)
                 {
-                    bool wasActive = g_Player[i].mandatoryActive;
-                    if (g_Player[i].retryTimer != null)
-                    {
-                        delete g_Player[i].retryTimer;
-                        /* Use ClearRetryTimerRef() so fastRetry is also cleared alongside
-                         * displayCount instead of leaving stale sub-second retry state. */
-                        g_Player[i].ClearRetryTimerRef();
-                    }
-                    delete g_Player[i].kickTimer;
-                    g_Player[i].kickPending = false;
-                    g_Player[i].kickFromFailure = false;
-                    g_Player[i].mandatoryActive = false;
-                    /* Preserve voluntaryActive so an open read-only (!rules) panel stays tracked
-                     * and can be cleanly dismissed if an admin later forces sm_showrules. */
-                    g_Player[i].panelHasOptions = false;
-                    g_Player[i].joinRulesEvaluated = false;
-
-                    /* Loop guard above already verified !IsFakeClient(i). */
-                    if (wasActive && IsClientInGame(i))
-                    {
-                        g_Player[i].activePanelGen++;
-                        g_Player[i].CancelPanelIfOpen();
-                    }
+                    g_Player[i].DismissPrompt(false, false);
                 }
             }
         }
@@ -2305,26 +2283,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
 
                     if (CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
                     {
-                        bool wasActive = g_Player[i].mandatoryActive;
-                        delete g_Player[i].retryTimer;
-                        /* Abort any queued join-prompt kick timer alongside the retry timer,
-                         * matching the behavior when sm_showrules_showonjoin is toggled off. */
-                        delete g_Player[i].kickTimer;
-                        g_Player[i].kickPending = false;
-                        g_Player[i].kickFromFailure = false;
-                        /* Reset retryTimer metadata (including fastRetry) cleanly via helper. */
-                        g_Player[i].ClearRetryTimerRef();
-                        g_Player[i].mandatoryActive = false;
-                        /* Preserve voluntaryActive so an open read-only (!rules) panel stays tracked
-                         * and can be cleanly dismissed if an admin later forces sm_showrules. */
-                        g_Player[i].panelHasOptions = false;
-                        g_Player[i].joinRulesEvaluated = false;
-
-                        if (wasActive)
-                        {
-                            g_Player[i].activePanelGen++;
-                            g_Player[i].CancelPanelIfOpen();
-                        }
+                        g_Player[i].DismissPrompt(false, false);
                     }
                 }
                 /* Only players previously skipped by EvaluateClientJoinRules (joinRulesEvaluated == true)
