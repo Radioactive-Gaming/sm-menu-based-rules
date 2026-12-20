@@ -2562,6 +2562,122 @@ enum struct RulesCommandHandler
         renderer.SendToClient(client, players[client], state, cache, sanitizer, true, true);
         return isSlash ? Plugin_Handled : Plugin_Continue;
     }
+
+    /**
+     * @brief Handles `MenuAction_Select` choices on an active mandatory rules panel.
+     *
+     * @param[in]     client      Client index (1..MaxClients).
+     * @param[in]     slot        Selected item slot position.
+     * @param[in]     hadOptions  True if Agree/Disagree options were rendered.
+     * @param[in,out] player      Target client Player state struct.
+     * @param[in]     state       Global PluginState configuration struct.
+     * @param[in,out] cache       Cached translation phrase metadata.
+     * @param[in]     sanitizer   UTF-8 and client/panel text sanitizer helper.
+     * @param[in]     notifier    Stateless localized chat notification helper.
+     * @return                    None.
+     */
+    void HandlePanelSelection(int client, int slot, bool hadOptions, Player player, PluginState state, TranslationCache cache, TextSanitizer sanitizer, ChatNotifier notifier)
+    {
+        switch (slot)
+        {
+            case 4:
+            {
+                player.RecordAgreement(state.cookie);
+                if (hadOptions)
+                {
+                    notifier.SendAgreeConfirmation(client, cache, sanitizer);
+                }
+                return;
+            }
+            case 5:
+            {
+                if (hadOptions)
+                {
+                    player.StopRetryAndClearForce();
+                    notifier.Broadcast(client, player, state, cache, sanitizer);
+                    player.ScheduleKick();
+                    return;
+                }
+            }
+        }
+
+        if (!state.intermissionCalled)
+        {
+            bool kickOnFail = (hadOptions && state.displayFailureKick);
+            player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, true, 0.1);
+        }
+        else
+        {
+            player.StopRetryAndClearForce();
+        }
+    }
+
+    /**
+     * @brief Handles `MenuAction_Cancel` reasons on an active mandatory rules panel.
+     *
+     * @param[in]     client      Client index (1..MaxClients).
+     * @param[in]     reason      `MenuCancel` reason code.
+     * @param[in]     hadOptions  True if Agree/Disagree options were rendered.
+     * @param[in,out] player      Target client Player state struct.
+     * @param[in]     state       Global PluginState configuration struct.
+     * @return                    None.
+     */
+    void HandlePanelCancel(int client, int reason, bool hadOptions, Player player, PluginState state)
+    {
+        switch (reason)
+        {
+            case MenuCancel_Disconnected:
+            {
+                player.StopRetryAndClearForce();
+                player.CancelKick();
+            }
+            case MenuCancel_Timeout:
+            {
+                if (state.intermissionCalled)
+                {
+                    player.StopRetryAndClearForce();
+                    player.joinRulesEvaluated = false;
+                }
+                else if (hadOptions)
+                {
+                    player.StopRetryAndClearForce();
+                    player.ScheduleKick();
+                }
+                else
+                {
+                    player.RecordAgreement(state.cookie);
+                }
+            }
+            case MenuCancel_Exit:
+            {
+                if (state.intermissionCalled || player.kickPending)
+                {
+                    player.StopRetryAndClearForce();
+                }
+                else if (hadOptions)
+                {
+                    player.HandleDisplayAttemptFailed(state.displayAttempts, state.displayFailureKick, true, 0.1);
+                }
+                else
+                {
+                    player.RecordAgreement(state.cookie);
+                }
+            }
+            case MenuCancel_Interrupted, MenuCancel_ExitBack, MenuCancel_NoDisplay:
+            {
+                if (state.intermissionCalled || player.kickPending ||
+                    (!state.showOnJoin && (!hadOptions || !player.forceOptions)))
+                {
+                    player.StopRetryAndClearForce();
+                    return;
+                }
+
+                float retryDelay = (reason == MenuCancel_Interrupted && IsClientInGame(client) && GetClientTeam(client) != 0) ? 0.5 : 3.0;
+                bool kickOnFail = (hadOptions && state.displayFailureKick);
+                player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, true, retryDelay);
+            }
+        }
+    }
 }
 
 /* ============================================================================
