@@ -2649,11 +2649,6 @@ public Action Command_AdminShowRules(int client, int args)
     int successCount = 0;
     /* Cache invoking admin client validity and pre-formatted log prefix once before iterating targets. */
     bool validAdminClient = (client > 0 && IsClientInGame(client));
-    bool adminInfoReady = false;
-    char adminIdentity[MAX_NAME_LENGTH + 48];
-    /* Hoist per-target string buffers outside the loop so spcomp64 emits a single
-     * VM stack allocation and zero-fill instead of re-zeroing 160 bytes per target
-     * when matching multi-target filters such as @all or @blue. */
     char safeTargetName[MAX_NAME_LENGTH];
     char targetAuth[32];
 
@@ -2737,32 +2732,6 @@ public Action Command_AdminShowRules(int client, int args)
             g_Player[target].deferredGraceTick = true;
         }
 
-        /* Lazily resolve and sanitize invoking admin metadata only once at least
-         * one eligible target is processed, avoiding wasted native calls on no-ops. */
-        if (!adminInfoReady)
-        {
-            if (validAdminClient)
-            {
-                int adminUserId = g_Player[client].EnsureUserId();
-                char safeAdminName[MAX_NAME_LENGTH];
-                char adminAuth[32];
-                g_Sanitizer.FormatSafeClientName(client, safeAdminName, sizeof(safeAdminName), adminInfoReady);
-                /* GetClientAuthId(..., validate = true) enforces backend Steam ticket
-                 * validation internally without a separate IsClientAuthorized() native call. */
-                if (!GetClientAuthId(client, AuthId_Steam2, adminAuth, sizeof(adminAuth), true))
-                {
-                    adminAuth = "STEAM_ID_PENDING";
-                }
-                FormatEx(adminIdentity, sizeof(adminIdentity), "\"%s<%d><%s>\"", safeAdminName, adminUserId, adminAuth);
-            }
-            else
-            {
-                /* Pre-populate console identity once so multi-target commands avoid repeated branching. */
-                adminIdentity = "\"Console<0><Console>\"";
-            }
-            adminInfoReady = true;
-        }
-
         bool targetNameReady = false;
         g_Sanitizer.FormatSafeClientName(target, safeTargetName, sizeof(safeTargetName), targetNameReady);
         /* Require backend Steam authorization (validate = true) directly via GetClientAuthId(). */
@@ -2771,11 +2740,11 @@ public Action Command_AdminShowRules(int client, int args)
             targetAuth = "STEAM_ID_PENDING";
         }
 
+        /* LogAction() prepends the invoking admin or Console<0><Console><> identity automatically. */
         LogAction(
             validAdminClient ? client : 0,
             target,
-            "%s forced rules menu on \"%s<%d><%s>\"",
-            adminIdentity,
+            "forced rules menu on \"%s<%d><%s>\"",
             safeTargetName,
             g_Player[target].userId,
             targetAuth
