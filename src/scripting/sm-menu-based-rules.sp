@@ -3680,11 +3680,26 @@ enum struct RulesCommandHandler
      */
     int ClassifyPanelDismissal(bool suppress, bool hadOptions)
     {
-        if (suppress)
+        /* Encode suppress and hadOptions into a 2-bit integer for switch dispatch:
+         *   bit 1 (2..3): suppress is true -> return 0 (suppressed by intermission/pending kick)
+         *   bit 0 (1):    suppress is false and hadOptions is true -> return 1 (Agree/Disagree options active)
+         *   0:            suppress is false and hadOptions is false -> return 2 (Close-only panel) */
+        int stateBits = (view_as<int>(suppress) << 1) | view_as<int>(hadOptions);
+        switch (stateBits)
         {
-            return 0;
+            case 2, 3:
+            {
+                return 0;
+            }
+            case 1:
+            {
+                return 1;
+            }
+            default:
+            {
+                return 2;
+            }
         }
-        return hadOptions ? 1 : 2;
     }
 
     /**
