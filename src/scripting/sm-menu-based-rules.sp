@@ -1007,12 +1007,11 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                         g_Player[i].mandatoryActive = false;
                         g_Player[i].panelHasOptions = false;
                         CancelRulesPanelIfOpen(i);
-                        if (g_Player[i].retryTimer == null)
-                        {
-                            /* Reset attempt counter when re-rendering due to a server ConVar
-                             * change so players are not penalized for admin configuration toggles. */
-                            g_Player[i].StartRetryTimer(true);
-                        }
+                        /* Closing the open panel immediately triggers MenuCancel_Interrupted,
+                         * which adds 1 failed attempt and starts retryTimer. Always call
+                         * StartRetryTimer(true) afterward so the player's attempt counter
+                         * resets back to 0 instead of punishing them for an admin change. */
+                        g_Player[i].StartRetryTimer(true);
                     }
                 }
                 else if (g_Player[i].mandatoryActive && g_Player[i].panelHasOptions && !g_Player[i].forceOptions)
@@ -1020,10 +1019,9 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].panelHasOptions = false;
                     CancelRulesPanelIfOpen(i);
-                    if (g_Player[i].retryTimer == null)
-                    {
-                        g_Player[i].StartRetryTimer(true);
-                    }
+                    /* Always reset the attempt counter after closing the old panel so the
+                     * player is not penalized for an admin toggling showmenuoptions. */
+                    g_Player[i].StartRetryTimer(true);
                 }
             }
         }
