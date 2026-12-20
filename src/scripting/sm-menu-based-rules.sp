@@ -1530,8 +1530,10 @@ public Action Command_AdminShowRules(int client, int args)
         {
             /* Arm the retry timer before ShowRulesMenu() so that if panel.Send()
              * fails synchronously, the existing repeating timer tracks remaining
-             * attempts without allocating a replacement timer handle. */
+             * attempts without allocating a replacement timer handle. Snapshot the
+             * handle because ClearRetryTimerRef() nulls retryTimer on attempt 1 failure. */
             g_Player[target].StartRetryTimer(true);
+            Handle preArmTimer = g_Player[target].retryTimer;
             ShowRulesMenu(target, false);
 
             /* If ShowRulesMenu() succeeded synchronously, mandatoryActive is now true.
@@ -1545,11 +1547,14 @@ public Action Command_AdminShowRules(int client, int args)
 
             /* If panel.Send() failed synchronously and sm_showrules_displayattempts is 1,
              * HandleDisplayAttemptFailed() already cleared retryTimerRef and queued a kick.
-             * Close the allocated retryTimer handle so it is not orphaned in the handle table,
+             * Close preArmTimer directly since retryTimer was nulled by ClearRetryTimerRef(),
              * and skip audit success logging so the admin is not misled. */
             if (g_Player[target].kickPending)
             {
-                delete g_Player[target].retryTimer;
+                if (preArmTimer != null)
+                {
+                    delete preArmTimer;
+                }
                 continue;
             }
         }
