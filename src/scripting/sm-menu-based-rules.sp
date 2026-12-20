@@ -1010,6 +1010,13 @@ enum struct RulesPanelRenderer
             /* Reuse remainingBytes tracked from initial budget and post-DrawText() syncs
              * to avoid redundant C++ Panel.TextRemaining native calls on every loop tick. */
             int liveRemaining = remainingBytes;
+            /* If the header/footer already exhausted the payload budget (liveRemaining < 0),
+             * LogHeaderOverflow() already emitted an error; exit silently without duplicate log spam. */
+            if (hasByteLimit && liveRemaining < 0)
+            {
+                break;
+            }
+
             if (hasByteLimit && liveRemaining < 3)
             {
                 this.LogPayloadTruncation(client, i);
@@ -1017,7 +1024,8 @@ enum struct RulesPanelRenderer
             }
 
             int lineLen = FormatEx(textBuffer, textBufferLen, "%T", g_TranslationCache.ruleLines[i].phrase, client);
-            if (lineLen > 0)
+            /* Short-circuit empty translation strings ("") immediately without UTF-8 or control-byte scans. */
+            if (lineLen > 0 && textBuffer[0] != '\0')
             {
                 lineLen = g_Sanitizer.TrimIncompleteUtf8(textBuffer, 0, lineLen);
                 lineLen = g_Sanitizer.SanitizePanelText(textBuffer, lineLen);
@@ -2608,7 +2616,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
             footerBytes = fixedOptionsBytes + qLen;
 
             g_PanelRenderer.LogHeaderOverflow(client, footerBytes, styleRemaining);
-            remainingBytes = (styleRemaining > footerBytes) ? (styleRemaining - footerBytes) : 0;
+            /* Keep remainingBytes negative when footerBytes still exceeds styleRemaining so
+             * DrawRuleLines() exits silently without emitting a duplicate truncation log. */
+            remainingBytes = styleRemaining - footerBytes;
         }
 
         /* Append translated rule lines, prompt question, and slot 4/5 Agree/Disagree keys */
@@ -2649,7 +2659,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         if (hasByteLimit && remainingBytes < 0)
         {
             g_PanelRenderer.LogHeaderOverflow(client, footerBytes, styleRemaining);
-            remainingBytes = 0;
+            /* Preserve negative remainingBytes so DrawRuleLines() does not log a duplicate error. */
         }
 
         /* Append translated rule lines and slot 4 Close key for informational panels */
