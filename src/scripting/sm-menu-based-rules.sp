@@ -1616,7 +1616,9 @@ public Action Command_AdminShowRules(int client, int args)
         char resolvedTarget[MAX_TARGET_LENGTH];
         if (tnIsMl)
         {
-            FormatEx(resolvedTarget, sizeof(resolvedTarget), "%T", targetName, client);
+            char rawTarget[MAX_TARGET_LENGTH];
+            FormatEx(rawTarget, sizeof(rawTarget), "%T", targetName, client);
+            SanitizeClientName(rawTarget, resolvedTarget, sizeof(resolvedTarget));
         }
         else
         {
@@ -1758,9 +1760,11 @@ void FormatSafeClientName(int client, char[] buffer, int maxlen, bool &ready)
  * continuation bytes (0x80-0xBF), while neutralizing UTF-8 non-breaking spaces
  * (U+00A0), zero-width characters (U+180E, U+200B-U+200F, U+2060-U+2064, U+FEFF),
  * blank fillers (U+2800, U+3164, U+FFA0), and bidirectional formatting overrides
- * (U+202A-U+202E, U+2066-U+2069) with spaces to prevent chat color spoofing,
- * invisible name spoofing, text reversal, log delimiter spoofing, escape
- * sequence injection, malformed UTF-8 sequences, and format-string injection.
+ * (U+202A-U+202E, U+2066-U+2069) with spaces, and stripping combining diacritical
+ * marks (U+0300-U+036F) and variation selectors (U+FE00-U+FE0F) to prevent chat
+ * color spoofing, invisible name spoofing, Zalgo overflow, text reversal, log
+ * delimiter spoofing, escape sequence injection, malformed UTF-8 sequences, and
+ * format-string injection.
  *
  * @param[in]  src       Source display name.
  * @param[out] dest      Sanitized output buffer.
@@ -1849,6 +1853,13 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                     i += 1;
                     continue;
                 }
+                /* Strip Combining Diacritical Marks (U+0300-U+036F = 0xCC 0x80..0xBF,
+                 * 0xCD 0x80..0xAF) without inserting spaces to prevent Zalgo text overflow. */
+                if (b0 == 0xCC || (b0 == 0xCD && b1 <= 0xAF))
+                {
+                    i += 1;
+                    continue;
+                }
                 /* Stop cleanly before splitting a 2-byte rune across the output boundary. */
                 if (writeIdx + 2 > maxInput)
                 {
@@ -1903,6 +1914,13 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                     {
                         dest[writeIdx++] = ' ';
                     }
+                    i += 2;
+                    continue;
+                }
+                /* Strip Unicode Variation Selectors (U+FE00-U+FE0F = 0xEF 0xB8 0x80..0x8F)
+                 * without inserting spaces to prevent glyph-stacking abuse. */
+                if (b0 == 0xEF && b1 == 0xB8 && b2 <= 0x8F)
+                {
                     i += 2;
                     continue;
                 }
