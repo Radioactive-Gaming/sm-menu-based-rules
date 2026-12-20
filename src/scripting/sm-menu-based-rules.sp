@@ -32,7 +32,7 @@
  * joining a server or on demand via chat/admin commands, persisting agreement
  * timestamps via ClientPrefs cookies.
  *
- * @version     2.4.1
+ * @version     2.4.0
  * @copyright   Radioactive Gaming
  * @license     GPL-3.0-or-later
  */
@@ -73,7 +73,7 @@
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
 
 /** @def PLUGIN_VERSION Semantic version string registered in myinfo and sm_showrules_version. */
-#define PLUGIN_VERSION       "2.4.1"
+#define PLUGIN_VERSION       "2.4.0"
 
 /* ============================================================================
  * Data Structures
