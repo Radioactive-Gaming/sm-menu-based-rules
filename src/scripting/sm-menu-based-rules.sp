@@ -411,19 +411,30 @@ enum struct Player
     {
         this.displayCount++;
 
-        if (this.displayCount >= maxAttempts)
+        /* Dispatch retry failure outcomes into discrete mutually exclusive states:
+         *   0: Display attempt threshold reached -> clear retry timer and optionally kick.
+         *   1: Attempts remain and caller requested timer re-arm -> start/restart retry timer.
+         *   default: Attempts remain and existing repeating timer continues polling. */
+        switch ((this.displayCount >= maxAttempts) ? 0 : (restartTimer ? 1 : 2))
         {
-            this.ClearRetryTimerRef();
-            this.forceOptions = false;
-
-            if (kickOnFailure)
+            case 0:
             {
-                this.ScheduleKick(0.5, true);
+                this.ClearRetryTimerRef();
+                this.forceOptions = false;
+
+                if (kickOnFailure)
+                {
+                    this.ScheduleKick(0.5, true);
+                }
             }
-        }
-        else if (restartTimer)
-        {
-            this.StartRetryTimer(false, retryInterval);
+            case 1:
+            {
+                this.StartRetryTimer(false, retryInterval);
+            }
+            default:
+            {
+                /* Active repeating retryTimer remains armed for subsequent polling ticks. */
+            }
         }
     }
 
