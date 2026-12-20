@@ -490,6 +490,34 @@ enum struct Player
     }
 
     /**
+     * @brief Retrieves the client's Steam2 AuthID with cached and pending fallbacks.
+     *
+     * Dispatches backend-validated Steam2 lookup first, falling back to engine-cached
+     * Steam2 lookup during Steam maintenance or LAN sessions before emitting
+     * `"STEAM_ID_PENDING"`.
+     *
+     * @param[out] authId  Output buffer receiving the formatted Steam2 ID string.
+     * @param[in]  maxlen  Capacity of authId in bytes.
+     * @return             None.
+     */
+    void GetSteam2AuthId(char[] authId, int maxlen)
+    {
+        switch (view_as<int>(GetClientAuthId(this.index, AuthId_Steam2, authId, maxlen, true)))
+        {
+            case 0:
+            {
+                switch (view_as<int>(GetClientAuthId(this.index, AuthId_Steam2, authId, maxlen, false)))
+                {
+                    case 0:
+                    {
+                        strcopy(authId, maxlen, "STEAM_ID_PENDING");
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * @brief Validates and executes a queued delayed kick for this client.
      *
      * Clears `kickTimer` and pending kick flags before verifying that the
@@ -522,13 +550,7 @@ enum struct Player
             sanitizer.FormatSafeClientName(this.index, this, safeClientName, sizeof(safeClientName), nameReady);
 
             char authId[32];
-            /* Prefer backend-validated Steam2 ID, falling back to engine-cached Steam2 ID
-             * during Steam maintenance or LAN sessions before emitting STEAM_ID_PENDING. */
-            if (!GetClientAuthId(this.index, AuthId_Steam2, authId, sizeof(authId), true) &&
-                !GetClientAuthId(this.index, AuthId_Steam2, authId, sizeof(authId), false))
-            {
-                strcopy(authId, sizeof(authId), "STEAM_ID_PENDING");
-            }
+            this.GetSteam2AuthId(authId, sizeof(authId));
             LogAction(0, this.index, "Kicked \"%s<%d><%s>\" (rules agreement declined or timed out)", safeClientName, userid, authId);
 
             /* Bound and UTF-8 sanitize the translated kick reason within Source's
@@ -4072,11 +4094,7 @@ enum struct RulesCommandHandler
         char targetAuth[32];
         bool targetNameReady = false;
         sanitizer.FormatSafeClientName(target, player, safeTargetName, sizeof(safeTargetName), targetNameReady);
-        if (!GetClientAuthId(target, AuthId_Steam2, targetAuth, sizeof(targetAuth), true) &&
-            !GetClientAuthId(target, AuthId_Steam2, targetAuth, sizeof(targetAuth), false))
-        {
-            strcopy(targetAuth, sizeof(targetAuth), "STEAM_ID_PENDING");
-        }
+        player.GetSteam2AuthId(targetAuth, sizeof(targetAuth));
 
         LogAction(adminClient, target, "forced rules menu on \"%s<%d><%s>\"", safeTargetName, player.userId, targetAuth);
         return true;
