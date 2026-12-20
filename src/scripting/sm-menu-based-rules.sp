@@ -1051,6 +1051,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         return 0;
     }
 
+    /* Ignore callbacks if the client is no longer in-game (e.g., disconnected on
+     * the same frame as a timeout or map transition). */
+    if (!IsClientInGame(param1))
+    {
+        g_Player[param1].mandatoryActive = false;
+        return 0;
+    }
+
     /* Abort mandatory enforcement if the client gained admin bypass privileges
      * asynchronously (e.g., SQL Admins) or if showToAdmins was disabled live. */
     if (!g_PluginState.showToAdmins &&
