@@ -65,6 +65,7 @@ enum struct Player
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
+    bool optionsActive;    /**< True if the active mandatory panel rendered Agree/Disagree options. */
     bool adminForced;      /**< True when the active/queued prompt was triggered manually via sm_showrules. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
@@ -517,6 +518,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 delete g_Player[i].retryTimer;
                 g_Player[i].displayCount = 0;
                 g_Player[i].mandatoryActive = false;
+                g_Player[i].optionsActive = false;
                 g_Player[i].adminForced = false;
                 g_Player[i].kickPending = false;
             }
@@ -538,6 +540,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     delete g_Player[i].retryTimer;
                     g_Player[i].displayCount = 0;
                     g_Player[i].mandatoryActive = false;
+                    g_Player[i].optionsActive = false;
                 }
             }
         }
@@ -546,6 +549,23 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     {
         g_PluginState.showToAdmins = convar.BoolValue;
         LogMessage("[INFO] Rules to admins %s.", g_PluginState.showToAdmins ? "enabled" : "disabled");
+
+        /* Cancel pending non-forced prompts for exempt admins if showToAdmins is disabled live. */
+        if (!g_PluginState.showToAdmins)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (IsClientInGame(i) &&
+                    !g_Player[i].adminForced &&
+                    CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+                {
+                    delete g_Player[i].retryTimer;
+                    g_Player[i].displayCount = 0;
+                    g_Player[i].mandatoryActive = false;
+                    g_Player[i].optionsActive = false;
+                }
+            }
+        }
     }
     else if (convar == g_cvDisplayFailureKick)
     {
@@ -855,7 +875,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
         }
     }
 
-    if (g_PluginState.showMenuOptions && !voluntary)
+    bool showOptions = (g_PluginState.showMenuOptions && !voluntary);
+
+    if (showOptions)
     {
         char question[MAX_MENU_TEXT_LENGTH];
         char yes[MAX_MENU_TEXT_LENGTH];
@@ -881,6 +903,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     /* Clear mandatoryActive before panel.Send() so any synchronous MenuCancel_Interrupted
      * callback from a superseded voluntary panel is ignored. */
     g_Player[client].mandatoryActive = false;
+    g_Player[client].optionsActive = false;
     bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
     delete panel;
 
@@ -889,6 +912,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
         if (sent)
         {
             g_Player[client].mandatoryActive = true;
+            g_Player[client].optionsActive = showOptions;
             g_Player[client].menuShownTime = GetTime();
         }
         else if (!g_PluginState.intermissionCalled)
@@ -946,10 +970,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
     if (action == MenuAction_Select)
     {
+        bool hadOptions = g_Player[param1].optionsActive;
         g_Player[param1].mandatoryActive = false;
+        g_Player[param1].optionsActive = false;
         g_Player[param1].adminForced = false;
 
-        if (!g_PluginState.showMenuOptions)
+        if (!hadOptions)
         {
             if (param2 == 4)
             {
@@ -1018,7 +1044,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     }
     else if (action == MenuAction_Cancel)
     {
+        bool hadOptions = g_Player[param1].optionsActive;
         g_Player[param1].mandatoryActive = false;
+        g_Player[param1].optionsActive = false;
 
         switch (param2)
         {
@@ -1029,7 +1057,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_Timeout:
             {
                 /* Do not kick players who let an admin-forced sm_showrules panel time out. */
-                if (!g_PluginState.intermissionCalled && g_PluginState.showMenuOptions && !g_Player[param1].adminForced)
+                if (!g_PluginState.intermissionCalled && hadOptions && !g_Player[param1].adminForced)
                 {
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
