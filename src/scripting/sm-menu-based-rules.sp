@@ -878,6 +878,92 @@ enum struct TextSanitizer
 }
 
 /**
+ * @brief Stateless helper encapsulating bounded UTF-8 panel title and rule-line rendering.
+ */
+enum struct RulesPanelRenderer
+{
+    int dummy; /**< Required placeholder field for SourcePawn 1.12 enum struct compliance. */
+
+    /**
+     * @brief Formats and applies a UTF-8 safe panel title bounded to preserve footer buttons.
+     *
+     * @param[in]     panel             Target Panel handle.
+     * @param[in]     client            Target client index for translation formatting.
+     * @param[in]     hasByteLimit      True if the active menu style enforces a payload byte cap.
+     * @param[in]     initialRemaining  Initial Panel.TextRemaining capacity before drawing title.
+     * @param[in]     reservedBytes     Minimum byte budget required for selectable footer options.
+     * @param[in,out] textBuffer        Scratch buffer for translated title formatting.
+     * @param[in]     textBufferLen     Capacity of textBuffer.
+     * @return                          None.
+     */
+    void SetBoundedTitle(Panel panel, int client, bool hasByteLimit, int initialRemaining, int reservedBytes, char[] textBuffer, int textBufferLen)
+    {
+        int titleLen = FormatEx(textBuffer, textBufferLen, "%T", "Rules menu title", client);
+        if (titleLen > 0)
+        {
+            titleLen = g_Sanitizer.TrimIncompleteUtf8(textBuffer, 0, titleLen);
+            titleLen = g_Sanitizer.SanitizePanelText(textBuffer, titleLen);
+        }
+
+        if (hasByteLimit)
+        {
+            /* Account for SetTitle() trailing newline (+1 byte) and minimum button reserve. */
+            int maxTitleBytes = initialRemaining - reservedBytes - 1;
+            if (maxTitleBytes < 0)
+            {
+                maxTitleBytes = 0;
+            }
+            if (titleLen > maxTitleBytes)
+            {
+                textBuffer[maxTitleBytes] = '\0';
+                titleLen = g_Sanitizer.TrimIncompleteUtf8(textBuffer, 0, maxTitleBytes);
+            }
+        }
+
+        /* Avoid calling SetTitle() with an empty string so SourceMod does not append
+         * a superfluous newline byte to the Radio menu ShowMenu usermessage buffer. */
+        if (titleLen > 0 && textBuffer[0] != '\0')
+        {
+            panel.SetTitle(textBuffer);
+        }
+    }
+
+    /**
+     * @brief Logs a payload budget overflow when panel header/options exceed style capacity.
+     *
+     * Isolated into a cold-path helper so ShowRulesMenu() avoids zero-initializing
+     * a 128-byte name buffer on the Pawn VM stack during normal panel renders.
+     *
+     * @param[in] client          Target client index.
+     * @param[in] footerBytes     Calculated header/options byte footprint.
+     * @param[in] styleRemaining  Remaining ShowMenu payload capacity in bytes.
+     * @return                    None.
+     */
+    void LogHeaderOverflow(int client, int footerBytes, int styleRemaining)
+    {
+        char safeClientName[MAX_NAME_LENGTH];
+        bool clientNameReady = false;
+        g_Sanitizer.FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
+        LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", footerBytes, styleRemaining, safeClientName);
+    }
+
+    /**
+     * @brief Logs a rule-line truncation warning when remaining ShowMenu payload space runs out.
+     *
+     * @param[in] client    Target client index.
+     * @param[in] ruleLine  1-based rule line index where truncation occurred.
+     * @return              None.
+     */
+    void LogPayloadTruncation(int client, int ruleLine)
+    {
+        char safeClientName[MAX_NAME_LENGTH];
+        bool clientNameReady = false;
+        g_Sanitizer.FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
+        LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", ruleLine, safeClientName);
+    }
+}
+
+/**
  * @brief Per-client rules state and retry timer tracking indexed by client slot (1..MAXPLAYERS).
  * @var g_Player Global per-slot Player state array.
  */
