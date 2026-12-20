@@ -1497,8 +1497,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Exit, MenuCancel_ExitBack:
             {
-                /* Pressing 0 (slot10) is an explicit keypress from the player. */
-                g_Player[param1].hasActed = true;
+                /* Only treat pressing 0 (slot10) as confirmed player activity if
+                 * the client is ready in-game and the panel has been displayed for
+                 * at least 1.5s, avoiding stray HUD-dismiss keypress races. */
+                if (IsClientReadyForMenu(param1) &&
+                    (GetEngineTime() - g_Player[param1].menuShownTime) >= 1.5)
+                {
+                    g_Player[param1].hasActed = true;
+                }
 
                 /* Pressing 0 (slot10) dismisses the panel but is not a display failure
                  * or an explicit disagreement; re-queue without incrementing displayCount. */
