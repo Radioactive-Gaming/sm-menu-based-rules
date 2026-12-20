@@ -416,6 +416,27 @@ enum struct Player
     }
 
     /**
+     * @brief Classifies a failed display attempt into discrete retry/kick outcomes.
+     *
+     * @param[in] maxAttempts   Maximum allowed display attempts before failing.
+     * @param[in] restartTimer  True to start/restart the retry timer when attempts remain.
+     * @return                  0 if attempt threshold reached, 1 if timer should restart,
+     *                            or 2 if existing repeating timer continues polling.
+     */
+    int ClassifyDisplayAttemptFailure(int maxAttempts, bool restartTimer)
+    {
+        if (this.displayCount >= maxAttempts)
+        {
+            return 0;
+        }
+        if (restartTimer)
+        {
+            return 1;
+        }
+        return 2;
+    }
+
+    /**
      * @brief Records a failed or dismissed mandatory rules prompt attempt.
      *
      * Increments the display retry counter and schedules a kick once the
@@ -436,7 +457,7 @@ enum struct Player
          *   0: Display attempt threshold reached -> clear retry timer and optionally kick.
          *   1: Attempts remain and caller requested timer re-arm -> start/restart retry timer.
          *   default: Attempts remain and existing repeating timer continues polling. */
-        switch ((this.displayCount >= maxAttempts) ? 0 : (restartTimer ? 1 : 2))
+        switch (this.ClassifyDisplayAttemptFailure(maxAttempts, restartTimer))
         {
             case 0:
             {
@@ -1114,6 +1135,26 @@ enum struct PluginState
     }
 
     /**
+     * @brief Classifies post-cancellation handling when showmenuoptions updates live.
+     *
+     * @param[in] player  Target client Player state struct.
+     * @return            0 if prompt active and attempts reached limit, 1 if prompt active
+     *                    and attempts remain, or 2 if prompt should abort.
+     */
+    int ClassifyMenuOptionsCancelState(Player player)
+    {
+        if (!this.showOnJoin && !player.forceOptions)
+        {
+            return 2;
+        }
+        if (player.displayCount >= this.displayAttempts)
+        {
+            return 0;
+        }
+        return 1;
+    }
+
+    /**
      * @brief Applies live updates for sm_showrules_showmenuoptions across active mandatory panels.
      *
      * @param[in]     newShowOptions  New boolean state of sm_showrules_showmenuoptions.
@@ -1157,9 +1198,7 @@ enum struct PluginState
              *   0: Prompt remains active and display attempts reached limit -> stop retries and kick or reset evaluation.
              *   1: Prompt remains active and display attempts remain -> restart retry timer.
              *   default: showOnJoin is disabled and prompt was not admin-forced -> abort and reset evaluation. */
-            switch ((this.showOnJoin || players[i].forceOptions)
-                ? ((players[i].displayCount >= this.displayAttempts) ? 0 : 1)
-                : 2)
+            switch (this.ClassifyMenuOptionsCancelState(players[i]))
             {
                 case 0:
                 {
@@ -1583,6 +1622,28 @@ enum struct TextSanitizer
     }
 
     /**
+     * @brief Classifies a 3-byte UTF-8 sequence sanitization category.
+     *
+     * @param[in] isInvisibleFiller  True if code point is an invisible filler/directional control.
+     * @param[in] isStackingMark     True if code point is a stacking combining mark/variation selector.
+     * @param[in] isBmpNonChar       True if code point is a BMP Unicode non-character.
+     * @return                       0 for invisible filler, 1 for stacking mark, 2 for non-char,
+     *                               or 3 for a valid 3-byte code point.
+     */
+    int ClassifyThreeByteUtf8(bool isInvisibleFiller, bool isStackingMark, bool isBmpNonChar)
+    {
+        if (isInvisibleFiller)
+        {
+            return 0;
+        }
+        if (isStackingMark)
+        {
+            return 1;
+        }
+        return isBmpNonChar ? 2 : 3;
+    }
+
+    /**
      * @brief Formats, UTF-8 boundary-trims, and control-sanitizes a translation phrase.
      *
      * Consolidates FormatEx("%T", ...), TrimIncompleteUtf8(), and SanitizePanelText()
@@ -1982,7 +2043,7 @@ enum struct TextSanitizer
                      *   1: Non-Latin stacking combining mark / variation selector -> strip completely.
                      *   2: BMP Unicode non-character -> replace with a single space.
                      *   default: Valid 3-byte code point -> copy verbatim to destination buffer. */
-                    switch (isInvisibleFiller ? 0 : (isStackingMark ? 1 : (isBmpNonChar ? 2 : 3)))
+                    switch (this.ClassifyThreeByteUtf8(isInvisibleFiller, isStackingMark, isBmpNonChar))
                     {
                         case 0:
                         {
