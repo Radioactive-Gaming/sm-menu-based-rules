@@ -863,8 +863,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
             {
                 g_Player[client].ClearRetryTimerRef();
 
-        /* Do not kick if the queued menu was triggered manually by an admin. */
-        if (g_PluginState.displayFailureKick && !g_Player[client].adminForced)
+                /* Do not kick if the queued menu was triggered manually by an admin. */
+                if (g_PluginState.displayFailureKick && !g_Player[client].adminForced)
                 {
                     g_Player[client].ScheduleKick();
                 }
@@ -991,7 +991,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_Player[param1].ScheduleKick();
                 }
             }
-            case MenuCancel_Exit, MenuCancel_ExitBack, MenuCancel_NoDisplay, MenuCancel_Interrupted:
+            case MenuCancel_Interrupted:
+            {
+                /* Another server menu/vote (e.g., MapChooser/RTV) superseded the rules panel.
+                 * Re-queue without incrementing displayCount so competing server menus do not kick players. */
+                if (!g_PluginState.intermissionCalled)
+                {
+                    g_Player[param1].StartRetryTimer(false);
+                }
+            }
+            case MenuCancel_Exit, MenuCancel_ExitBack, MenuCancel_NoDisplay:
             {
                 if (!g_PluginState.intermissionCalled)
                 {
@@ -1065,7 +1074,8 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     {
         g_Player[client].ClearRetryTimerRef();
 
-        if (g_PluginState.displayFailureKick)
+        /* Do not kick if the queued menu was triggered manually by an admin. */
+        if (g_PluginState.displayFailureKick && !g_Player[client].adminForced)
         {
             g_Player[client].ScheduleKick();
         }
