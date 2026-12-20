@@ -2214,17 +2214,25 @@ enum struct RulesPanelRenderer
             /* Reuse remainingBytes tracked from initial budget and post-DrawText() syncs
              * to avoid redundant C++ Panel.TextRemaining native calls on every loop tick. */
             int liveRemaining = remainingBytes;
-            /* If the header/footer already exhausted the payload budget (liveRemaining < 0),
-             * LogHeaderOverflow() already emitted an error; exit silently without duplicate log spam. */
-            if (hasByteLimit && liveRemaining < 0)
+            /* Dispatch per-line payload budget state into mutually exclusive outcomes:
+             *   0: Header/footer already exhausted budget (< 0 bytes) -> exit silently (LogHeaderOverflow already logged).
+             *   1: Remaining budget is 0..2 bytes (too small for any line + newline) -> log truncation and exit.
+             *   default: Unlimited style or >= 3 bytes available -> format and draw rule line. */
+            switch (hasByteLimit ? ((liveRemaining < 0) ? 0 : ((liveRemaining < 3) ? 1 : 2)) : 2)
             {
-                break;
-            }
-
-            if (hasByteLimit && liveRemaining < 3)
-            {
-                this.LogPayloadTruncation(client, player, i, sanitizer);
-                break;
+                case 0:
+                {
+                    break;
+                }
+                case 1:
+                {
+                    this.LogPayloadTruncation(client, player, i, sanitizer);
+                    break;
+                }
+                default:
+                {
+                    /* Sufficient payload capacity remains for at least a 1-byte line plus newline. */
+                }
             }
 
             int lineLen = sanitizer.FormatSanitizedPhrase(textBuffer, textBufferLen, cache.ruleLines[i].phrase, client);
