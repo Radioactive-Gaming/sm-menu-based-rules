@@ -2002,7 +2002,7 @@ enum struct ChatNotifier
     }
 
     /**
-     * @brief Formats and sends the LANG_SERVER disagree announcement for high language IDs.
+     * @brief Formats and sends the recipient-localized disagree announcement for high language IDs.
      *
      * @param[in] recipient       Recipient client index.
      * @param[in] safeClientName  Pre-sanitized display name of the disagreeing player.
@@ -2012,7 +2012,7 @@ enum struct ChatNotifier
     void SendFallbackChat(int recipient, const char[] safeClientName, TextSanitizer sanitizer)
     {
         char phraseBuf[192];
-        int phraseLen = FormatEx(phraseBuf, sizeof(phraseBuf), "%T", "Player disagreed public", LANG_SERVER);
+        int phraseLen = FormatEx(phraseBuf, sizeof(phraseBuf), "%T", "Player disagreed public", recipient);
         if (phraseLen <= 0 || phraseBuf[0] == '\0')
         {
             return;
@@ -2046,15 +2046,15 @@ enum struct ChatNotifier
         }
 
         char phraseBuf[240];
-        int phraseLen = FormatEx(phraseBuf, sizeof(phraseBuf), "%T", "Player agrees to rules", client);
-        if (phraseLen <= 0 || phraseBuf[0] == '\0')
+        int msgLen = sanitizer.FormatSanitizedPhrase(phraseBuf, sizeof(phraseBuf), "Player agrees to rules", client);
+        if (msgLen <= 0 || phraseBuf[0] == '\0')
         {
             return;
         }
 
         /* Keep confirmation message within 240 bytes so SayText2 usermessage framing never truncates UTF-8 output. */
         char agreeMsg[240];
-        int msgLen = FormatEx(agreeMsg, sizeof(agreeMsg), "[SM] %s", phraseBuf);
+        msgLen = FormatEx(agreeMsg, sizeof(agreeMsg), "[SM] %s", phraseBuf);
         msgLen = sanitizer.TrimIncompleteUtf8(agreeMsg, 0, msgLen);
         sanitizer.SanitizePanelText(agreeMsg, msgLen);
         PrintToChat(client, "%s", agreeMsg);
@@ -3206,14 +3206,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
         /* Bound and UTF-8 sanitize the translated kick reason within Source's
          * ~255-byte SVC_Disconnect message limit before disconnecting the client. */
         char kickReason[250];
-        int reasonLen = FormatEx(kickReason, sizeof(kickReason), "%T", "Player disagrees to rules", client);
-        /* Always validate trailing UTF-8 byte boundaries so custom or truncated
-         * translation phrases never send invalid UTF-8 in SVC_Disconnect. */
-        if (reasonLen > 0)
-        {
-            reasonLen = g_Sanitizer.TrimIncompleteUtf8(kickReason, 0, reasonLen);
-            g_Sanitizer.SanitizePanelText(kickReason, reasonLen);
-        }
+        g_Sanitizer.FormatSanitizedPhrase(kickReason, sizeof(kickReason), "Player disagrees to rules", client);
         KickClient(client, "%s", kickReason);
         if (g_TranslationCache.logKickPhraseExists)
         {
