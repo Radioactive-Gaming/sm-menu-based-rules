@@ -2428,6 +2428,46 @@ enum struct RulesPanelRenderer
     }
 
     /**
+     * @brief Validates client state, intermission status, and menu-slot readiness before rendering.
+     *
+     * Replaces the nested multi-native ternary chain in SendToClient() with sequential
+     * guard checks that short-circuit before querying team or menu natives.
+     *
+     * @param[in] client           Target client index.
+     * @param[in] player           Target client Player state struct.
+     * @param[in] state            Global PluginState configuration struct.
+     * @param[in] voluntary        True if opened voluntarily via chat command.
+     * @param[in] skipClientCheck  True when caller already verified client validity, team != 0,
+     *                             and unobstructed menu slot.
+     * @return                     0 to abort and clear forceOptions, 1 to record a failed display
+     *                             attempt, or 2 when client and menu slot are ready.
+     */
+    int ValidatePanelPreflight(int client, Player player, PluginState state, bool voluntary, bool skipClientCheck)
+    {
+        if (!skipClientCheck &&
+            (client <= 0 || client > MaxClients || !IsClientInGame(client) || IsFakeClient(client) || IsClientInKickQueue(client)))
+        {
+            return 0;
+        }
+
+        if (!voluntary && (state.intermissionCalled || player.kickPending))
+        {
+            return 0;
+        }
+
+        if (!skipClientCheck && !voluntary)
+        {
+            /* Skip redundant GetClientTeam/GetClientMenu native calls when caller already verified slot readiness. */
+            if (GetClientTeam(client) == 0 || GetClientMenu(client) != MenuSource_None)
+            {
+                return 1;
+            }
+        }
+
+        return 2;
+    }
+
+    /**
      * @brief Builds and sends the translated rules panel to a client.
      *
      * @param[in]     client           Target client index.
@@ -2446,10 +2486,7 @@ enum struct RulesPanelRenderer
          *   0: Invalid client, disconnecting, intermission active, or kick pending -> clear forceOptions and abort.
          *   1: Unassigned team (0) or competing menu active -> record failed display attempt and return.
          *   default: Client and menu slot are ready -> build and send panel below. */
-        switch ((!skipClientCheck && (client <= 0 || client > MaxClients || !IsClientInGame(client) || IsFakeClient(client) || IsClientInKickQueue(client))) ||
-                (!voluntary && (state.intermissionCalled || player.kickPending))
-            ? 0
-            : ((!skipClientCheck && !voluntary && (GetClientTeam(client) == 0 || GetClientMenu(client) != MenuSource_None)) ? 1 : 2))
+        switch (this.ValidatePanelPreflight(client, player, state, voluntary, skipClientCheck))
         {
             case 0:
             {
@@ -2459,7 +2496,6 @@ enum struct RulesPanelRenderer
             }
             case 1:
             {
-                /* Skip redundant GetClientTeam/GetClientMenu native calls when caller already verified slot readiness. */
                 bool kickOnFail = state.displayFailureKick && (state.showMenuOptions || player.forceOptions);
                 player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, player.retryTimer == null);
                 return;
