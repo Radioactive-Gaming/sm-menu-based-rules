@@ -2453,10 +2453,11 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     /* Cache GetClientTeam() once per timer tick to avoid duplicate C++ native calls. */
     int clientTeam = GetClientTeam(client);
 
-    /* If the client is viewing our own voluntary (!rules) panel, dismiss it so the
-     * mandatory prompt can take over immediately instead of counting failed attempts
-     * and kicking the player while they are reading !rules. */
-    MenuSource currentMenu = GetClientMenu(client);
+    /* Only query GetClientMenu() once the client has joined a team (including Spectator)
+     * so unassigned players on team 0 do not incur a C++ native call every poll tick.
+     * If the client is viewing our own voluntary (!rules) panel, dismiss it so the
+     * mandatory prompt can take over immediately instead of counting failed attempts. */
+    MenuSource currentMenu = (clientTeam != 0) ? GetClientMenu(client) : MenuSource_None;
     if (clientTeam != 0 &&
         (currentMenu == MenuSource_None || (currentMenu == MenuSource_Normal && g_Player[client].voluntaryActive)))
     {
