@@ -1130,10 +1130,13 @@ bool ShouldCountDisplayFailure(int client)
         return false;
     }
 
+    /* Active-team players (team > 1) must both have spawned alive and sent at least
+     * one control/menu input (hasActed) before display failures count toward kicks,
+     * preventing auto-spawned idle/Alt-Tabbed players from being kicked while blocked. */
     if (g_Player[client].hasSpawned || IsPlayerAlive(client))
     {
         g_Player[client].hasSpawned = true;
-        return true;
+        return g_Player[client].hasActed;
     }
 
     /* For Spectators (team 1) who never spawn, require both active client input
