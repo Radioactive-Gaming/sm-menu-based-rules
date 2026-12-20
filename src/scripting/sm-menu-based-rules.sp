@@ -66,6 +66,7 @@ enum struct Player
     float readySinceTime;  /**< Engine timestamp when the client first passed team/class readiness checks. */
     float actedSinceTime;  /**< Engine timestamp when the client first sent confirmed input this map. */
     float lastInputTime;   /**< Engine timestamp of the client's most recent confirmed input tick. */
+    float combatUntilTime; /**< Engine timestamp until which an alive player is considered in active combat. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
@@ -401,6 +402,7 @@ public void OnPluginStart()
     HookEventEx("nmrih_round_end",          Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("player_spawn",             Event_PlayerSpawn, EventHookMode_Post);
     HookEventEx("player_team",              Event_PlayerTeam,  EventHookMode_Post);
+    HookEventEx("player_hurt",              Event_PlayerHurt,  EventHookMode_Post);
 
     /* Hook universal Source engine intermission/end-game entity inputs so custom
      * maps and mods without standard round-end events also pause kicks cleanly. */
@@ -499,6 +501,7 @@ public void OnMapStart()
             g_Player[i].actedSinceTime   = 0.0;
             g_Player[i].lastInputTime    = 0.0;
             g_Player[i].readySinceTime   = 0.0;
+            g_Player[i].combatUntilTime  = 0.0;
             g_Player[i].lastButtons      = 0;
 
             if (IsClientInGame(i) && g_Player[i].adminChecked && g_Player[i].cookiesCached)
@@ -693,19 +696,15 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
         IsClientReadyForMenu(client))
     {
         float nowEngine = GetEngineTime();
-        if ((nowEngine - g_Player[client].readySinceTime) >= 1.0)
-        {
-            if (!g_Player[client].hasActed)
-            {
-                g_Player[client].hasActed = true;
-                g_Player[client].actedSinceTime = nowEngine;
-            }
 
-            /**
-             * Continuously refresh lastInputTime so mid-map AFK transitions
-             * are distinguished from players actively playing during a prompt.
-             */
-            g_Player[client].lastInputTime = nowEngine;
+        /* Extend active combat window when an alive player fires or uses secondary attack
+         * so mid-map plugin reloads do not pop up radio panels during firefights. */
+        if (isAliveActiveTeam && (buttons & (IN_ATTACK | IN_ATTACK2)) != 0)
+        {
+            if ((nowEngine + 3.0) > g_Player[client].combatUntilTime)
+            {
+                g_Player[client].combatUntilTime = nowEngine + 3.0;
+            }
         }
     }
 
@@ -909,6 +908,38 @@ public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
 }
 
 /**
+ * Event callback invoked when a player takes damage. Marks both the victim
+ * and attacker as in active combat for 4.0 seconds so automatic rules panels
+ * do not pop up mid-fight on plugin late-load or live ConVar toggles.
+ *
+ * @param event         Handle to the player_hurt event.
+ * @param name          Event name string.
+ * @param dontBroadcast True if the event was not broadcast to clients.
+ */
+public void Event_PlayerHurt(Event event, const char[] name, bool dontBroadcast)
+{
+    float combatExpiry = GetEngineTime() + 4.0;
+
+    int victim = GetClientOfUserId(event.GetInt("userid"));
+    if (victim > 0 && victim <= MaxClients && IsClientInGame(victim) && !IsFakeClient(victim))
+    {
+        if (combatExpiry > g_Player[victim].combatUntilTime)
+        {
+            g_Player[victim].combatUntilTime = combatExpiry;
+        }
+    }
+
+    int attacker = GetClientOfUserId(event.GetInt("attacker"));
+    if (attacker > 0 && attacker <= MaxClients && IsClientInGame(attacker) && !IsFakeClient(attacker))
+    {
+        if (combatExpiry > g_Player[attacker].combatUntilTime)
+        {
+            g_Player[attacker].combatUntilTime = combatExpiry;
+        }
+    }
+}
+
+/**
  * Entity output callback invoked when a map triggers game_end (EndGame) or
  * point_intermission (Activate). Marks intermission active so players viewing
  * the end-of-map scoreboard are not kicked on menu timeout.
@@ -988,6 +1019,7 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
             g_Player[client].hasActed       = false;
             g_Player[client].actedSinceTime = 0.0;
             g_Player[client].lastInputTime  = 0.0;
+            g_Player[client].combatUntilTime = 0.0;
             g_Player[client].lastButtons    = GetClientButtons(client);
         }
     }
@@ -2029,6 +2061,16 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
     /* Wait without incrementing displayCount while the player is still reading the MOTD,
      * selecting a team/class, or interacting with another plugin's menu. */
     if (!IsClientReadyForMenu(client) || GetClientMenu(client) != MenuSource_None)
+    {
+        return Plugin_Continue;
+    }
+
+    /* Defer automatic join/late-load prompts while an alive player is actively
+     * fighting so radio menu keys do not interrupt combat or cause accidental clicks. */
+    if (!g_Player[client].adminForced &&
+        GetClientTeam(client) > 1 &&
+        IsPlayerAlive(client) &&
+        g_Player[client].combatUntilTime > GetEngineTime())
     {
         return Plugin_Continue;
     }
