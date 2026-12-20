@@ -98,6 +98,8 @@ enum struct Player
     bool kickFromFailure;    /**< True when the pending kick was triggered by exhausting display attempts. */
     bool fastRetry;          /**< True when retryTimer was scheduled with a sub-second fast-reprompt interval. */
     bool deferredGraceTick;  /**< True when an admin-forced prompt was queued while the target was busy, granting one initial non-penalized poll tick. */
+    bool safeNameCached;     /**< True once safeName has been populated and sanitized for the client's current name. */
+    char safeName[MAX_NAME_LENGTH]; /**< Cached UTF-8 and control-character sanitized client display name. */
     int displayCount;        /**< Number of consecutive menu display retry attempts for the slot. */
     int activePanelGen;      /**< Generation ID of the currently displayed panel to ignore stale MenuAction_End callbacks. */
     int expectedEndGen;      /**< Generation ID expected by the next MenuAction_End callback for this slot. */
@@ -144,6 +146,19 @@ enum struct Player
         this.kickPending = false;
         this.kickFromFailure = false;
         this.joinRulesEvaluated = false;
+    }
+
+    /**
+     * @brief Invalidates the cached sanitized client display name.
+     *
+     * Called when a client triggers the `player_changename` event so the next
+     * log entry or chat announcement refreshes `safeName` on demand.
+     *
+     * @return          None.
+     */
+    void InvalidateSafeName()
+    {
+        this.safeNameCached = false;
     }
 
     /**
@@ -1263,21 +1278,31 @@ enum struct TextSanitizer
     }
 
     /**
-     * @brief Lazily retrieves and sanitizes a client's display name on first error/log use.
+     * @brief Lazily retrieves, sanitizes, and caches a client's display name on first use.
+     *
+     * Stores the sanitized result inside `player.safeName` until invalidated by
+     * `OnClientConnected()` or `player_changename`, avoiding repeated C++
+     * `GetClientName()` native calls and multi-byte UTF-8 scans across logs/chat.
      *
      * @param[in]     client    Client index.
+     * @param[in,out] player    Target client Player state struct holding the name cache.
      * @param[out]    buffer    Output sanitized name buffer.
      * @param[in]     maxlen    Maximum length of output buffer.
      * @param[in,out] ready     State flag preventing repeated native queries within a call.
      * @return                  None.
      */
-    void FormatSafeClientName(int client, char[] buffer, int maxlen, bool &ready)
+    void FormatSafeClientName(int client, Player player, char[] buffer, int maxlen, bool &ready)
     {
         if (!ready)
         {
-            char rawName[MAX_NAME_LENGTH];
-            GetClientName(client, rawName, sizeof(rawName));
-            this.SanitizeClientName(rawName, buffer, maxlen);
+            if (!player.safeNameCached)
+            {
+                char rawName[MAX_NAME_LENGTH];
+                GetClientName(client, rawName, sizeof(rawName));
+                this.SanitizeClientName(rawName, player.safeName, sizeof(Player::safeName));
+                player.safeNameCached = true;
+            }
+            strcopy(buffer, maxlen, player.safeName);
             ready = true;
         }
     }
@@ -1622,16 +1647,17 @@ enum struct RulesPanelRenderer
      * a 128-byte name buffer on the Pawn VM stack during normal panel renders.
      *
      * @param[in] client          Target client index.
+     * @param[in,out] player      Target client Player state struct.
      * @param[in] footerBytes     Calculated header/options byte footprint.
      * @param[in] styleRemaining  Remaining ShowMenu payload capacity in bytes.
      * @param[in] sanitizer       UTF-8 and client name sanitizer helper.
      * @return                    None.
      */
-    void LogHeaderOverflow(int client, int footerBytes, int styleRemaining, TextSanitizer sanitizer)
+    void LogHeaderOverflow(int client, Player player, int footerBytes, int styleRemaining, TextSanitizer sanitizer)
     {
         char safeClientName[MAX_NAME_LENGTH];
         bool clientNameReady = false;
-        sanitizer.FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
+        sanitizer.FormatSafeClientName(client, player, safeClientName, sizeof(safeClientName), clientNameReady);
         LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", footerBytes, styleRemaining, safeClientName);
     }
 
@@ -1639,15 +1665,16 @@ enum struct RulesPanelRenderer
      * @brief Logs a rule-line truncation warning when remaining ShowMenu payload space runs out.
      *
      * @param[in] client    Target client index.
+     * @param[in,out] player Target client Player state struct.
      * @param[in] ruleLine  1-based rule line index where truncation occurred.
      * @param[in] sanitizer UTF-8 and client name sanitizer helper.
      * @return              None.
      */
-    void LogPayloadTruncation(int client, int ruleLine, TextSanitizer sanitizer)
+    void LogPayloadTruncation(int client, Player player, int ruleLine, TextSanitizer sanitizer)
     {
         char safeClientName[MAX_NAME_LENGTH];
         bool clientNameReady = false;
-        sanitizer.FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
+        sanitizer.FormatSafeClientName(client, player, safeClientName, sizeof(safeClientName), clientNameReady);
         LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", ruleLine, safeClientName);
     }
 
@@ -1656,6 +1683,7 @@ enum struct RulesPanelRenderer
      *
      * @param[in]     panel             Target Panel handle.
      * @param[in]     client            Target client index for translation formatting.
+     * @param[in,out] player            Target client Player state struct.
      * @param[in]     hasByteLimit      True if the active menu style enforces a payload byte cap.
      * @param[in]     footerBytes       Exact byte count reserved for post-rule prompt items.
      * @param[in,out] remainingBytes    Mutable remaining byte budget inside ShowMenu limit.
@@ -1665,7 +1693,7 @@ enum struct RulesPanelRenderer
      * @param[in]     textBufferLen     Capacity of textBuffer.
      * @return                          None.
      */
-    void DrawRuleLines(Panel panel, int client, bool hasByteLimit, int footerBytes, int &remainingBytes, TranslationCache cache, TextSanitizer sanitizer, char[] textBuffer, int textBufferLen)
+    void DrawRuleLines(Panel panel, int client, Player player, bool hasByteLimit, int footerBytes, int &remainingBytes, TranslationCache cache, TextSanitizer sanitizer, char[] textBuffer, int textBufferLen)
     {
         for (int i = 1; i <= MAX_RULE_LINES; i++)
         {
@@ -1686,7 +1714,7 @@ enum struct RulesPanelRenderer
 
             if (hasByteLimit && liveRemaining < 3)
             {
-                this.LogPayloadTruncation(client, i, sanitizer);
+                this.LogPayloadTruncation(client, player, i, sanitizer);
                 break;
             }
 
@@ -1698,7 +1726,7 @@ enum struct RulesPanelRenderer
                 int lineCost = lineLen + 1;
                 if (hasByteLimit && lineCost > liveRemaining)
                 {
-                    this.LogPayloadTruncation(client, i, sanitizer);
+                    this.LogPayloadTruncation(client, player, i, sanitizer);
                     break;
                 }
 
@@ -1793,7 +1821,7 @@ enum struct RulesPanelRenderer
                     qLen = sanitizer.TrimIncompleteUtf8(textBuffer, 0, maxQuestionBytes);
                 }
                 footerBytes = fixedOptionsBytes + qLen;
-                this.LogHeaderOverflow(client, footerBytes, styleRemaining, sanitizer);
+                this.LogHeaderOverflow(client, player, footerBytes, styleRemaining, sanitizer);
                 remainingBytes = styleRemaining - footerBytes;
             }
 
@@ -1803,7 +1831,7 @@ enum struct RulesPanelRenderer
             {
                 /* Format rule lines into a dedicated scratch buffer so textBuffer preserves "Agree Question" intact. */
                 char ruleLineBuffer[MAX_RULE_LINE_LENGTH];
-                this.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, cache, sanitizer, ruleLineBuffer, sizeof(ruleLineBuffer));
+                this.DrawRuleLines(panel, client, player, hasByteLimit, footerBytes, remainingBytes, cache, sanitizer, ruleLineBuffer, sizeof(ruleLineBuffer));
             }
 
             if (qLen > 0 && textBuffer[0] != '\0')
@@ -1828,13 +1856,13 @@ enum struct RulesPanelRenderer
 
             if (hasByteLimit && remainingBytes < 0)
             {
-                this.LogHeaderOverflow(client, footerBytes, styleRemaining, sanitizer);
+                this.LogHeaderOverflow(client, player, footerBytes, styleRemaining, sanitizer);
             }
 
             /* Skip DrawRuleLines() if header/footer already exhausted the ShowMenu payload budget. */
             if (!hasByteLimit || remainingBytes >= 3)
             {
-                this.DrawRuleLines(panel, client, hasByteLimit, footerBytes, remainingBytes, cache, sanitizer, textBuffer, sizeof(textBuffer));
+                this.DrawRuleLines(panel, client, player, hasByteLimit, footerBytes, remainingBytes, cache, sanitizer, textBuffer, sizeof(textBuffer));
             }
 
             panel.CurrentKey = 4;
@@ -1923,12 +1951,13 @@ enum struct ChatNotifier
      * zero-initialize 378 bytes of broadcast formatting buffers on the Pawn VM stack.
      *
      * @param[in]     targetClient  Client index of the player who selected Disagree.
+     * @param[in,out] targetPlayer  Player state struct for the player who selected Disagree.
      * @param[in]     state         Global PluginState configuration struct.
      * @param[in,out] cache         Cached translation phrase metadata and language buffers.
      * @param[in]     sanitizer     UTF-8 and client/panel text sanitizer helper.
      * @return                      None.
      */
-    void Broadcast(int targetClient, PluginState state, TranslationCache cache, TextSanitizer sanitizer)
+    void Broadcast(int targetClient, Player targetPlayer, PluginState state, TranslationCache cache, TextSanitizer sanitizer)
     {
         /* Skip formatting and SayText2 usermessages when "Player disagreed public"
          * is absent from loaded translation files. */
@@ -1963,7 +1992,7 @@ enum struct ChatNotifier
                 {
                     if (cache.langCache[langId].gen != broadcastGen)
                     {
-                        sanitizer.FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
+                        sanitizer.FormatSafeClientName(targetClient, targetPlayer, safeClientName, sizeof(safeClientName), nameReady);
                         /* Format the localized phrase alone first so admins who set
                          * "Player disagreed public" to "" do not broadcast blank "[SM] <name> " chat packets. */
                         char phraseBuf[192];
@@ -1994,7 +2023,7 @@ enum struct ChatNotifier
                 else
                 {
                     /* Cold-path helper keeps 250-byte fallback buffer off the main stack frame. */
-                    sanitizer.FormatSafeClientName(targetClient, safeClientName, sizeof(safeClientName), nameReady);
+                    sanitizer.FormatSafeClientName(targetClient, targetPlayer, safeClientName, sizeof(safeClientName), nameReady);
                     this.SendFallbackChat(i, safeClientName, sanitizer);
                 }
             }
@@ -2268,10 +2297,11 @@ public void OnPluginStart()
     AddCommandListener(Command_PlayerShowRules, "say");
     AddCommandListener(Command_PlayerShowRules, "say_team");
 
-    /* Hook TF2 round/game state events */
+    /* Hook TF2 round/game state and generic player name change events */
     HookEventEx("teamplay_round_start", Event_RoundStart, EventHookMode_PostNoCopy);
     HookEventEx("teamplay_game_over", Event_GameOver, EventHookMode_PostNoCopy);
     HookEventEx("tf_game_over", Event_GameOver, EventHookMode_PostNoCopy);
+    HookEventEx("player_changename", Event_PlayerChangeName, EventHookMode_Post);
 
     /* Load core and plugin-specific translation phrase files */
     LoadTranslations("common.phrases");
@@ -2595,6 +2625,26 @@ public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
     g_PluginState.intermissionCalled = true;
 }
 
+/**
+ * @brief Event callback invoked when a client changes their display name.
+ *
+ * Invalidates the cached sanitized name for the slot so subsequent log entries
+ * or chat broadcasts re-sanitize the updated display name on demand.
+ *
+ * @param[in] event         Handle to the player_changename event.
+ * @param[in] name          Event name string.
+ * @param[in] dontBroadcast True if the event was not broadcast to clients.
+ * @return                  None.
+ */
+public void Event_PlayerChangeName(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    if (client > 0 && client <= MaxClients)
+    {
+        g_Player[client].InvalidateSafeName();
+    }
+}
+
 /* ============================================================================
  * Commands & Listeners
  * ============================================================================ */
@@ -2742,7 +2792,7 @@ public Action Command_AdminShowRules(int client, int args)
         }
 
         bool targetNameReady = false;
-        g_Sanitizer.FormatSafeClientName(target, safeTargetName, sizeof(safeTargetName), targetNameReady);
+        g_Sanitizer.FormatSafeClientName(target, g_Player[target], safeTargetName, sizeof(safeTargetName), targetNameReady);
         /* Require backend Steam authorization (validate = true) directly via GetClientAuthId(). */
         if (!GetClientAuthId(target, AuthId_Steam2, targetAuth, sizeof(targetAuth), true))
         {
@@ -2940,7 +2990,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_Player[param1].StopRetryAndClearForce();
 
                     /* Delegate localized disagree chat announcement to g_ChatNotifier. */
-                    g_ChatNotifier.Broadcast(param1, g_PluginState, g_TranslationCache, g_Sanitizer);
+                    g_ChatNotifier.Broadcast(param1, g_Player[param1], g_PluginState, g_TranslationCache, g_Sanitizer);
                     g_Player[param1].ScheduleKick();
                     return 0;
                 }
@@ -3193,7 +3243,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
         /* Sanitize player name, resolve validated Steam2 ID, and record admin audit log entry */
         char safeClientName[MAX_NAME_LENGTH];
         bool nameReady = false;
-        g_Sanitizer.FormatSafeClientName(client, safeClientName, sizeof(safeClientName), nameReady);
+        g_Sanitizer.FormatSafeClientName(client, g_Player[client], safeClientName, sizeof(safeClientName), nameReady);
 
         /* Leave authId uninitialized on the VM stack; populated by GetClientAuthId or fallback. */
         char authId[32];
