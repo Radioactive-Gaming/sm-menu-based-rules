@@ -896,17 +896,18 @@ enum struct RulesPanelRenderer
      * @param[in]     hasByteLimit      True if the active menu style enforces a payload byte cap.
      * @param[in]     initialRemaining  Initial Panel.TextRemaining capacity before drawing title.
      * @param[in]     reservedBytes     Minimum byte budget required for selectable footer options.
+     * @param[in]     sanitizer         UTF-8 and panel text sanitizer helper.
      * @param[in,out] textBuffer        Scratch buffer for translated title formatting.
      * @param[in]     textBufferLen     Capacity of textBuffer.
      * @return                          None.
      */
-    void SetBoundedTitle(Panel panel, int client, bool hasByteLimit, int initialRemaining, int reservedBytes, char[] textBuffer, int textBufferLen)
+    void SetBoundedTitle(Panel panel, int client, bool hasByteLimit, int initialRemaining, int reservedBytes, TextSanitizer sanitizer, char[] textBuffer, int textBufferLen)
     {
         int titleLen = FormatEx(textBuffer, textBufferLen, "%T", "Rules menu title", client);
         if (titleLen > 0)
         {
-            titleLen = g_Sanitizer.TrimIncompleteUtf8(textBuffer, 0, titleLen);
-            titleLen = g_Sanitizer.SanitizePanelText(textBuffer, titleLen);
+            titleLen = sanitizer.TrimIncompleteUtf8(textBuffer, 0, titleLen);
+            titleLen = sanitizer.SanitizePanelText(textBuffer, titleLen);
         }
 
         if (hasByteLimit)
@@ -920,7 +921,7 @@ enum struct RulesPanelRenderer
             if (titleLen > maxTitleBytes)
             {
                 textBuffer[maxTitleBytes] = '\0';
-                titleLen = g_Sanitizer.TrimIncompleteUtf8(textBuffer, 0, maxTitleBytes);
+                titleLen = sanitizer.TrimIncompleteUtf8(textBuffer, 0, maxTitleBytes);
             }
         }
 
@@ -941,13 +942,14 @@ enum struct RulesPanelRenderer
      * @param[in] client          Target client index.
      * @param[in] footerBytes     Calculated header/options byte footprint.
      * @param[in] styleRemaining  Remaining ShowMenu payload capacity in bytes.
+     * @param[in] sanitizer       UTF-8 and client name sanitizer helper.
      * @return                    None.
      */
-    void LogHeaderOverflow(int client, int footerBytes, int styleRemaining)
+    void LogHeaderOverflow(int client, int footerBytes, int styleRemaining, TextSanitizer sanitizer)
     {
         char safeClientName[MAX_NAME_LENGTH];
         bool clientNameReady = false;
-        g_Sanitizer.FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
+        sanitizer.FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
         LogError("Rules panel header/options exceed payload budget (%d > %d bytes) for client \"%s\"; truncating question/rules to preserve menu options.", footerBytes, styleRemaining, safeClientName);
     }
 
@@ -956,13 +958,14 @@ enum struct RulesPanelRenderer
      *
      * @param[in] client    Target client index.
      * @param[in] ruleLine  1-based rule line index where truncation occurred.
+     * @param[in] sanitizer UTF-8 and client name sanitizer helper.
      * @return              None.
      */
-    void LogPayloadTruncation(int client, int ruleLine)
+    void LogPayloadTruncation(int client, int ruleLine, TextSanitizer sanitizer)
     {
         char safeClientName[MAX_NAME_LENGTH];
         bool clientNameReady = false;
-        g_Sanitizer.FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
+        sanitizer.FormatSafeClientName(client, safeClientName, sizeof(safeClientName), clientNameReady);
         LogError("Rules panel payload limit reached at Rule Line %d for client \"%s\"; truncating remaining rule lines to preserve menu options.", ruleLine, safeClientName);
     }
 
@@ -974,15 +977,17 @@ enum struct RulesPanelRenderer
      * @param[in]     hasByteLimit      True if the active menu style enforces a payload byte cap.
      * @param[in]     footerBytes       Exact byte count reserved for post-rule prompt items.
      * @param[in,out] remainingBytes    Mutable remaining byte budget inside ShowMenu limit.
+     * @param[in]     cache             Cached translation phrase metadata.
+     * @param[in]     sanitizer         UTF-8 and panel text sanitizer helper.
      * @param[in,out] textBuffer        Scratch buffer for translated line formatting.
      * @param[in]     textBufferLen     Capacity of textBuffer.
      * @return                          None.
      */
-    void DrawRuleLines(Panel panel, int client, bool hasByteLimit, int footerBytes, int &remainingBytes, char[] textBuffer, int textBufferLen)
+    void DrawRuleLines(Panel panel, int client, bool hasByteLimit, int footerBytes, int &remainingBytes, TranslationCache cache, TextSanitizer sanitizer, char[] textBuffer, int textBufferLen)
     {
         for (int i = 1; i <= MAX_RULE_LINES; i++)
         {
-            if (!g_TranslationCache.ruleLines[i].exists)
+            if (!cache.ruleLines[i].exists)
             {
                 continue;
             }
@@ -999,16 +1004,16 @@ enum struct RulesPanelRenderer
 
             if (hasByteLimit && liveRemaining < 3)
             {
-                this.LogPayloadTruncation(client, i);
+                this.LogPayloadTruncation(client, i, sanitizer);
                 break;
             }
 
-            int lineLen = FormatEx(textBuffer, textBufferLen, "%T", g_TranslationCache.ruleLines[i].phrase, client);
+            int lineLen = FormatEx(textBuffer, textBufferLen, "%T", cache.ruleLines[i].phrase, client);
             /* Short-circuit empty translation strings ("") immediately without UTF-8 or control-byte scans. */
             if (lineLen > 0 && textBuffer[0] != '\0')
             {
-                lineLen = g_Sanitizer.TrimIncompleteUtf8(textBuffer, 0, lineLen);
-                lineLen = g_Sanitizer.SanitizePanelText(textBuffer, lineLen);
+                lineLen = sanitizer.TrimIncompleteUtf8(textBuffer, 0, lineLen);
+                lineLen = sanitizer.SanitizePanelText(textBuffer, lineLen);
             }
 
             if (lineLen > 0 && textBuffer[0] != '\0')
@@ -1017,7 +1022,7 @@ enum struct RulesPanelRenderer
                 int lineCost = lineLen + 1;
                 if (hasByteLimit && lineCost > liveRemaining)
                 {
-                    this.LogPayloadTruncation(client, i);
+                    this.LogPayloadTruncation(client, i, sanitizer);
                     break;
                 }
 
