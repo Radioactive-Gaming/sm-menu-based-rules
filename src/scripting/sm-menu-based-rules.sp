@@ -262,11 +262,12 @@ enum struct Player
         /* Close any residual delayed kick timer and clear kickPending when re-arming a prompt. */
         this.CancelKick();
         this.fastRetry = (interval < 3.0);
+        /* Always clear deferredGraceTick whenever re-arming or backing off a retry timer. */
+        this.deferredGraceTick = false;
 
         if (resetAttempts)
         {
             this.displayCount = 0;
-            this.deferredGraceTick = false;
         }
 
         if (this.EnsureUserId() > 0)
@@ -1093,13 +1094,6 @@ enum struct PluginState
     void OnConVarChanged(ConVar convar, const char[] newValue, Player[] players, RulesController controller)
     {
         if (this.HandleScalarConVarChange(convar, newValue, players))
-        {
-            return;
-            }
-        }
-
-        /* Skip automatic join prompt for admins when sm_showrules_showtoadmins is disabled */
-        if (!state.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
         {
             return;
         }
@@ -2936,13 +2930,13 @@ public Action Command_AdminShowRules(int client, int args)
 
         if (slotUnobstructed)
         {
-            /* Clear both mandatoryActive and voluntaryActive before dispatching an admin force-prompt:
-             * if Panel.Send() fails synchronously, voluntaryActive must not remain true while
-             * HandleDisplayAttemptFailed() queues a mandatory retry timer or failure kick. */
+            /* Preserve voluntaryActive across SendToClient() so DispatchPanel() can
+             * snapshot prevVoluntaryActive and restore it if panel.Send() fails
+             * synchronously; clear mandatoryActive and bump activePanelGen so any
+             * superseded mandatory panel's MenuAction_Cancel callback is ignored. */
             if (wasPluginPanelOpen)
             {
                 g_Player[target].mandatoryActive = false;
-                g_Player[target].voluntaryActive = false;
                 g_Player[target].panelHasOptions = false;
                 g_Player[target].activePanelGen++;
             }
