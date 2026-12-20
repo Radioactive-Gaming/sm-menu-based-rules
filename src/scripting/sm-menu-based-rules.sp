@@ -389,6 +389,7 @@ public void OnPluginStart()
     HookEventEx("ins_round_end",            Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("nmrih_round_end",          Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("player_spawn",             Event_PlayerSpawn, EventHookMode_Post);
+    HookEventEx("player_team",              Event_PlayerTeam,  EventHookMode_Post);
 
     /* Hook universal Source engine intermission/end-game entity inputs so custom
      * maps and mods without standard round-end events also pause kicks cleanly. */
@@ -853,6 +854,36 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
     if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client))
     {
         g_Player[client].hasSpawned = true;
+    }
+}
+
+/**
+ * Event callback invoked when a player changes teams. Resets prior input
+ * activity flags when transitioning to Unassigned (0) or Spectator (1) so
+ * players moved to Spectator by an AFK manager or manually switching teams
+ * are not kicked on timeout due to stale gameplay inputs from earlier in the map.
+ *
+ * @param event         Handle to the player_team event.
+ * @param name          Event name string.
+ * @param dontBroadcast True if the event was not broadcast to clients.
+ */
+public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
+{
+    if (event.GetBool("disconnect"))
+    {
+        return;
+    }
+
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    int newTeam = event.GetInt("team");
+
+    if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client) && newTeam <= 1)
+    {
+        /* Clear stale gameplay input flags so the client must actively interact
+         * while in Spectator before timeout or display-failure kicks can trigger. */
+        g_Player[client].hasActed = false;
+        g_Player[client].actedSinceTime = 0.0;
+        g_Player[client].readySinceTime = (newTeam == 1) ? GetEngineTime() : 0.0;
     }
 }
 
