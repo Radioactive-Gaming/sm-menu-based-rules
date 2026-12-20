@@ -2794,8 +2794,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         return 0;
     }
 
-    if (action == MenuAction_Select)
+    /* Dispatch selection vs cancellation via switch; MenuAction_Select returns
+     * early so MenuAction_Cancel follows without deep nested indentation. */
+    switch (action)
     {
+        case MenuAction_Select:
+        {
         /* Snapshot panelHasOptions and clear both active panel flags immediately so
          * panelHasOptions is never left stale after the panel closes. */
         bool hadOptions = g_Player[param1].panelHasOptions;
@@ -2877,9 +2881,11 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             delete g_Player[param1].retryTimer;
             g_Player[param1].ClearRetryTimerRef();
         }
+        return 0;
+        }
+        case MenuAction_Cancel:
+        {
     }
-    else if (action == MenuAction_Cancel)
-    {
         /* Snapshot panelHasOptions and clear both active panel flags immediately. */
         bool hadOptions = g_Player[param1].panelHasOptions;
         g_Player[param1].mandatoryActive = false;
@@ -3067,6 +3073,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_Player[param1].ClearRetryTimerRef();
                 }
             }
+        }
         }
     }
 
