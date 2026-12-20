@@ -2953,6 +2953,7 @@ void EvaluateClientJoinRules(int client, int currentTime = 0)
         g_Player[client].joinRulesEvaluated ||
         !g_PluginState.enabled ||
         !g_PluginState.showOnJoin ||
+        g_PluginState.intermissionCalled ||
         IsFakeClient(client))
     {
         return;
