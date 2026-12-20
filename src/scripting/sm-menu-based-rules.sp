@@ -706,26 +706,19 @@ enum struct PluginState
      */
     void SetExpirationHours(int hours)
     {
-        /* Dispatch expiration hour bounds into three mutually exclusive cases:
-         *   1: Non-positive hours (<= 0) -> disable expiration (0).
-         *   2: Hours at or above 32-bit overflow threshold (>= 596523) -> clamp to 2,147,482,800s.
-         *   default: Valid positive window -> convert hours to seconds. */
-        int clampState = (hours <= 0) ? 1 : ((hours >= 596523) ? 2 : 0);
-        switch (clampState)
+        /* Guard disabled expiration (<= 0) and 32-bit overflow threshold (>= 596523)
+         * via sequential range checks before multiplying hours into seconds. */
+        if (hours <= 0)
         {
-            case 1:
-            {
-                this.expiration = 0;
-            }
-            case 2:
-            {
-                this.expiration = 2147482800;
-            }
-            default:
-            {
-                this.expiration = hours * 3600;
-            }
+            this.expiration = 0;
+            return;
         }
+        if (hours >= 596523)
+        {
+            this.expiration = 2147482800;
+            return;
+        }
+        this.expiration = hours * 3600;
     }
 
     /**
