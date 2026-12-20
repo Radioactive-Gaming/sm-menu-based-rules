@@ -2139,11 +2139,16 @@ void SetBoundedPanelTitle(Panel panel, int client, bool hasByteLimit, int initia
         if (titleLen > maxTitleBytes)
         {
             textBuffer[maxTitleBytes] = '\0';
-            TrimIncompleteUtf8(textBuffer, 0, maxTitleBytes);
+            titleLen = TrimIncompleteUtf8(textBuffer, 0, maxTitleBytes);
         }
     }
 
-    panel.SetTitle(textBuffer);
+    /* Avoid calling SetTitle() with an empty string so SourceMod does not append
+     * a superfluous newline byte to the Radio menu ShowMenu usermessage buffer. */
+    if (titleLen > 0 && textBuffer[0] != '\0')
+    {
+        panel.SetTitle(textBuffer);
+    }
 }
 
 /**
