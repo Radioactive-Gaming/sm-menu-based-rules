@@ -1190,7 +1190,6 @@ public Action Command_AdminShowRules(int client, int args)
         }
 
         bool targetNameReady = false;
-        strcopy(targetAuth, sizeof(targetAuth), "STEAM_ID_PENDING");
         FormatSafeClientName(target, safeTargetName, sizeof(safeTargetName), targetNameReady);
         /* Require backend Steam authorization (validate = true) so unverified
          * client tickets are never logged as authenticated Steam2 IDs. */
