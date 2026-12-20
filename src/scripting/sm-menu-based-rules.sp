@@ -656,9 +656,11 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
     g_Player[client].lastButtons = buttons;
 
     /* Require an actual input change (button press/release transition, non-zero
-     * impulse command, or mouse movement) so stuck keys from Alt-Tabbing or
-     * toggle binds (+voicerecord/+duck) do not continuously refresh lastInputTime. */
-    bool hasFreshInput = (buttons != prevButtons) || (impulse != 0) || (mouse[0] != 0) || (mouse[1] != 0);
+     * impulse command, or deliberate mouse movement exceeding a 2-count sensor
+     * noise deadzone) so stuck keys from Alt-Tabbing, toggle binds, or idle
+     * optical mouse jitter do not continuously refresh lastInputTime. */
+    bool hasMouseMove  = (mouse[0] > 2 || mouse[0] < -2 || mouse[1] > 2 || mouse[1] < -2);
+    bool hasFreshInput = (buttons != prevButtons) || (impulse != 0) || hasMouseMove;
 
     if (hasFreshInput &&
         !IsFakeClient(client) &&
@@ -1743,23 +1745,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Exit, MenuCancel_ExitBack:
             {
-                /* Only treat pressing 0 (slot10) as confirmed player activity if
-                 * the client is ready in-game and the panel has been displayed for
-                 * at least 1.5s, avoiding stray HUD-dismiss keypress races. */
-                float nowEngine = GetEngineTime();
-                if (IsClientReadyForMenu(param1) &&
-                    (nowEngine - g_Player[param1].menuShownTime) >= 1.5)
-                {
-                    g_Player[param1].hasActed = true;
-                    g_Player[param1].lastInputTime = nowEngine;
-                    if (g_Player[param1].actedSinceTime <= 0.0)
-                    {
-                        g_Player[param1].actedSinceTime = nowEngine;
-                    }
-                }
-
                 /* Pressing 0 (slot10) dismisses the panel but is not a display failure
-                 * or an explicit disagreement; reset displayCount since the panel displayed. */
+                 * or an explicit disagreement; reset displayCount since the panel displayed.
+                 * Do not refresh lastInputTime here so players who go AFK after closing
+                 * the panel are not kicked if a short-timeout re-queued panel expires. */
                 g_Player[param1].displayCount = 0;
                 /* Do not re-queue informational Close-only panels when dismissed via slot 10. */
                 if (!g_PluginState.intermissionCalled && hadOptions)
