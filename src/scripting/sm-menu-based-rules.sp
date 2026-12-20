@@ -1,9 +1,40 @@
 /**
- * Menu Based Rules
+ *                                      :---.
+ *                                    :---------
+ *                                 :-----:  .------.
+ *                              :-----:---   --:------.
+ *                           :-----:------   -----:------.
+ *                        :-----:---------   --------:------.
+ *                     :-----:------------   -----------:------.
+ *                  :-----:-------.   ----   ----  .:------:------.
+ *               .-----:  :---:       ----   ----       :---  .------.
+ *            .-----:     :---:       ----   ----                .------.
+ *         .-----:        :---:       ----   ----                   .-----:
+ *      .-----:           :---:       ----   ----                      .-----:
+ *   .------              :---------------   ----   :------:              .-----:
+ *  :-----.               :---------------   ----   --------               .:-----
+ *     :-----.            :---::---::::--:   ----   ... ----             :-----.
+ *        :-----.         :---: :---.        ----       ----          :-----.
+ *           :-----.      :---:  ----        ----       ----       :-----.
+ *             .------.   :---:   ----       ----       ----    :-----.
+ *                .------.:---:    ---:      ----    .:----- :-----:
+ *                   .------:-:    .---.     ----.:-------:-----:
+ *                      .------.    :---     ----------:-----:
+ *                         .------.  ---:    -------..----:
+ *                            .------.---    ----..----:
+ *                               .-----------..----:
+ *                                  .-----------:
+ *                                     .-----:
  *
+ * @file        src/scripting/sm-menu-based-rules.sp
+ * @brief       Menu Based Rules SourceMod Plugin
  * Displays a configurable rules menu panel to clients automatically upon
  * joining a server or on demand via chat/admin commands, persisting agreement
  * timestamps via ClientPrefs cookies.
+ *
+ * @version     2.3.2
+ * @copyright   Radioactive Gaming
+ * @license     GPL-3.0-or-later
  */
 
 #pragma semicolon 1
@@ -19,7 +50,7 @@
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
-#define PLUGIN_VERSION       "2.3.1"
+#define PLUGIN_VERSION       "2.3.2"
 
 /* ============================================================================
  * Data Structures
@@ -855,6 +886,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         return 0;
     }
 
+    /* Abort mandatory enforcement if the client gained admin bypass privileges
+     * asynchronously (e.g., SQL Admins) or if showToAdmins was disabled live. */
+    if (!g_PluginState.showToAdmins &&
+        IsClientInGame(param1) &&
+        CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+    {
+        g_Player[param1].mandatoryActive = false;
+        return 0;
+    }
+
     if (!g_Player[param1].mandatoryActive)
     {
         return 0;
@@ -991,6 +1032,15 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Stop;
     }
 
+    /* Stop polling and do not kick if the client is an exempt admin (handles
+     * late SQL admin loading or live changes to sm_showrules_showtoadmins). */
+    if (!g_PluginState.showToAdmins &&
+        CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+    {
+        g_Player[client].ClearRetryTimerRef();
+        return Plugin_Stop;
+    }
+
     if (GetClientTeam(client) != 0 && GetClientMenu(client) == MenuSource_None)
     {
         g_Player[client].retryTimer = null;
@@ -1030,6 +1080,13 @@ public Action Timer_KickPlayer(Handle timer, int userid)
     if (client > 0)
     {
         g_Player[client].kickPending = false;
+
+        /* Do not kick if the plugin was disabled or map intermission began
+         * during the 0.5-second kick delay window. */
+        if (!g_PluginState.enabled || g_PluginState.intermissionCalled)
+        {
+            return Plugin_Stop;
+        }
 
         if (IsClientInGame(client))
         {
