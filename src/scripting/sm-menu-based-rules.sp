@@ -1262,18 +1262,33 @@ bool IsClientControlsFrozen(int client)
  */
 bool ShouldCountDisplayFailure(int client)
 {
-    if (!IsClientReadyForMenu(client))
+    if (!IsClientReadyForMenu(client) || IsClientControlsFrozen(client))
+    {
+        return false;
+    }
+
+    /**
+     * Require recent post-readiness input within the last 15.0 seconds so
+     * players who moved earlier in the map and later went AFK in spawn
+     * do not accumulate display-failure kicks while away from keyboard.
+     */
+    float nowEngine = GetEngineTime();
+    bool recentlyActive = g_Player[client].hasActed &&
+                          g_Player[client].lastInputTime > 0.0 &&
+                          ((nowEngine - g_Player[client].lastInputTime) <= 15.0);
+
+    if (!recentlyActive)
     {
         return false;
     }
 
     /* Active-team players (team > 1) must currently be alive and have sent at least
-     * one post-ready control/menu input (hasActed) before display failures count
+     * one recent post-ready control/menu input before display failures count
      * toward kicks, preventing dead players in single-life rounds from being kicked. */
     if (IsPlayerAlive(client))
     {
         g_Player[client].hasSpawned = true;
-        return g_Player[client].hasActed;
+        return true;
     }
 
     /* For Spectators (team 1) who never spawn, require both active client input
@@ -1284,8 +1299,7 @@ bool ShouldCountDisplayFailure(int client)
                         ? g_Player[client].actedSinceTime
                         : g_Player[client].readySinceTime;
     return (GetClientTeam(client) == 1) &&
-           g_Player[client].hasActed &&
-           ((GetEngineTime() - settleStart) >= 15.0);
+           ((nowEngine - settleStart) >= 15.0);
 }
 
 /**
