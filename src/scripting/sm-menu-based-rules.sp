@@ -62,6 +62,7 @@ enum struct Player
     int userId;            /**< Cached client UserID for fast timer creation without native calls. */
     int agreedTimestamp;   /**< Unix timestamp of the client's last valid rules agreement (0 if none). */
     float menuShownTime;   /**< Engine timestamp when the active mandatory rules panel was sent. */
+    float readySinceTime;  /**< Engine timestamp when the client first passed team/class readiness checks. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
@@ -70,6 +71,7 @@ enum struct Player
     bool adminForced;      /**< True when the active/queued prompt was triggered manually via sm_showrules. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
+    int kickSerial;        /**< Monotonic generation counter invalidating cancelled kick timers. */
     Handle retryTimer;     /**< Active repeating timer handle awaiting an unobstructed menu slot. */
 
     /**
@@ -138,7 +140,12 @@ enum struct Player
         }
 
         this.kickPending = true;
-        CreateTimer(delay, Timer_KickPlayer, this.userId, TIMER_FLAG_NO_MAPCHANGE);
+        this.kickSerial++;
+
+        DataPack pack;
+        CreateDataTimer(delay, Timer_KickPlayer, pack, TIMER_FLAG_NO_MAPCHANGE);
+        pack.WriteCell(this.userId);
+        pack.WriteCell(this.kickSerial);
     }
 
     /**
@@ -435,11 +442,12 @@ public void OnClientConnected(int client)
 }
 
 /**
- * Called when the map ends. Resets intermission tracking state.
+ * Called when the map ends. Marks intermission active through map teardown so
+ * late MenuCancel_Timeout callbacks during level transition never kick players.
  */
 public void OnMapEnd()
 {
-    g_PluginState.intermissionCalled = false;
+    g_PluginState.intermissionCalled = true;
 }
 
 /**
@@ -509,6 +517,7 @@ public void OnRebuildAdminCache(AdminCachePart part)
             g_Player[i].mandatoryActive = false;
             g_Player[i].optionsActive   = false;
             g_Player[i].kickPending     = false;
+            g_Player[i].kickSerial++;
         }
     }
 }
@@ -595,6 +604,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 g_Player[i].optionsActive = false;
                 g_Player[i].adminForced = false;
                 g_Player[i].kickPending = false;
+                g_Player[i].kickSerial++;
             }
         }
     }
@@ -616,6 +626,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].optionsActive = false;
                     g_Player[i].kickPending = false;
+                    g_Player[i].kickSerial++;
                 }
             }
         }
@@ -639,6 +650,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     g_Player[i].mandatoryActive = false;
                     g_Player[i].optionsActive = false;
                     g_Player[i].kickPending = false;
+                    g_Player[i].kickSerial++;
                 }
             }
         }
@@ -672,6 +684,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 g_Player[i].optionsActive   = false;
                 g_Player[i].kickPending     = false;
                 g_Player[i].displayCount    = 0;
+                g_Player[i].kickSerial++;
             }
         }
     }
@@ -777,6 +790,7 @@ public Action Command_AdminShowRules(int client, int args)
         /* Cancel any pending join-enforcement kick flag if an admin manually
          * overrides the prompt with sm_showrules. */
         g_Player[target].kickPending = false;
+        g_Player[target].kickSerial++;
         g_Player[target].displayCount = 0;
 
         if (GetClientMenu(target) == MenuSource_None)
@@ -961,12 +975,14 @@ bool IsClientReadyForMenu(int client)
 {
     if (!IsClientInGame(client) || !IsClientAuthorized(client))
     {
+        g_Player[client].readySinceTime = 0.0;
         return false;
     }
 
     int team = GetClientTeam(client);
     if (team <= 0)
     {
+        g_Player[client].readySinceTime = 0.0;
         return false;
     }
 
@@ -974,16 +990,40 @@ bool IsClientReadyForMenu(int client)
     {
         if (GetEntProp(client, Prop_Send, "m_iDesiredPlayerClass") == 0)
         {
+            g_Player[client].readySinceTime = 0.0;
             return false;
         }
 
         if (HasEntProp(client, Prop_Send, "m_iPlayerClass") && GetEntProp(client, Prop_Send, "m_iPlayerClass") == 0)
         {
+            g_Player[client].readySinceTime = 0.0;
             return false;
         }
     }
 
+    if (g_Player[client].readySinceTime <= 0.0)
+    {
+        g_Player[client].readySinceTime = GetEngineTime();
+    }
+
     return true;
+}
+
+/**
+ * Determines whether a client has exited initial VGUI/MOTD screens long enough
+ * that repeated panel.Send() failures should count toward display-failure kicks.
+ *
+ * @param client    Client index.
+ * @return          True if the client is alive or has been on a team for at least 15 seconds.
+ */
+bool ShouldCountDisplayFailure(int client)
+{
+    if (!IsClientReadyForMenu(client))
+    {
+        return false;
+    }
+
+    return IsPlayerAlive(client) || ((GetEngineTime() - g_Player[client].readySinceTime) >= 15.0);
 }
 
 /**
@@ -1051,9 +1091,11 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
     /* Set mandatory tracking state prior to panel.Send() when sending a mandatory
      * prompt so any synchronous MenuCancel_NoDisplay callback inside panel.Send()
-     * is captured accurately instead of being ignored. */
-    bool wasActive = g_Player[client].mandatoryActive;
-    g_Player[client].replacingPanel  = wasActive;
+     * is captured accurately instead of being ignored. Unconditionally mark
+     * replacingPanel true during panel.Send() so closing any prior rules panel
+     * (including voluntary !rules panels) does not trigger MenuCancel_Interrupted
+     * against the newly assigned mandatory state. */
+    g_Player[client].replacingPanel  = true;
     g_Player[client].mandatoryActive = showOptions;
     g_Player[client].optionsActive   = showOptions;
     g_Player[client].menuShownTime   = GetEngineTime();
@@ -1088,9 +1130,10 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 return;
             }
 
-            /* Do not penalize displayCount or kick if the client is no longer in-game
-             * or has not yet finished team/class selection (e.g., viewing MOTD/class UI). */
-            if (!IsClientReadyForMenu(client))
+            /* Do not penalize displayCount or kick if the client is still in initial
+             * team/class selection or within the 15-second post-join VGUI/MOTD settle
+             * window before spawning. */
+            if (!ShouldCountDisplayFailure(client))
             {
                 g_Player[client].StartRetryTimer(false);
                 return;
@@ -1174,6 +1217,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             int now = GetTime();
             g_Player[param1].agreedTimestamp = now;
             g_Player[param1].kickPending     = false;
+            g_Player[param1].kickSerial++;
             g_Player[param1].adminForced     = false;
 
             if (g_PluginState.cookie != null && AreClientCookiesCached(param1))
@@ -1304,10 +1348,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_NoDisplay:
             {
                 /* Re-queue without incrementing displayCount if the client has not
-                 * finished team/class selection yet or another menu took the slot on
-                 * the same tick, matching Timer_CheckForMenu behavior. */
+                 * finished team/class selection yet, is still within the VGUI/MOTD
+                 * settle window, or another menu took the slot on the same tick. */
                 if (!g_PluginState.intermissionCalled && IsServerProcessing() &&
-                    (!IsClientReadyForMenu(param1) || GetClientMenu(param1) != MenuSource_None))
+                    (!ShouldCountDisplayFailure(param1) || GetClientMenu(param1) != MenuSource_None))
                 {
                     g_Player[param1].StartRetryTimer(false);
                     return 0;
@@ -1409,15 +1453,25 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
  * blocked the mandatory rules menu.
  *
  * @param timer     One-shot timer handle.
- * @param userid    Target client UserID.
+ * @param pack      DataPack containing full 32-bit client UserID and kickSerial.
  * @return          Plugin_Stop.
  */
-public Action Timer_KickPlayer(Handle timer, int userid)
+public Action Timer_KickPlayer(Handle timer, DataPack pack)
 {
+    pack.Reset();
+    int userid = pack.ReadCell();
+    int expectedSerial = pack.ReadCell();
     int client = GetClientOfUserId(userid);
 
     if (client > 0)
     {
+        /* Ignore stale kick timers whose pending flag or generation serial was
+         * invalidated by a live ConVar toggle, admin override, or late Agree. */
+        if (!g_Player[client].kickPending || g_Player[client].kickSerial != expectedSerial)
+        {
+            return Plugin_Stop;
+        }
+
         g_Player[client].kickPending = false;
 
         /* Do not kick if the plugin was disabled, map intermission began,
