@@ -6,8 +6,8 @@ Only the latest major release of **Menu Based Rules (`sm-menu-based-rules`)** re
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 2.2.x   | :white_check_mark: |
-| < 2.2.0 | :x:                |
+| 2.3.x   | :white_check_mark: |
+| < 2.3.0 | :x:                |
 
 ---
 
@@ -25,7 +25,7 @@ If you discover a potential security issue (such as rules enforcement bypass, pr
 
 ### What to Include in Your Report
 To help us investigate and resolve the issue quickly, please include:
-* **Plugin Version & SourceMod Version** (e.g., `sm-menu-based-rules v2.2.1` on SourceMod `1.12.X`).
+* **Plugin Version & SourceMod Version** (e.g., `sm-menu-based-rules v2.3.2` on SourceMod `1.12.X`).
 * **Game / Server Environment** (e.g., Team Fortress 2 on Debian 13.8).
 * **Description of the Vulnerability** and its potential impact.
 * **Step-by-Step Reproduction Instructions** or proof-of-concept configuration/commands.
