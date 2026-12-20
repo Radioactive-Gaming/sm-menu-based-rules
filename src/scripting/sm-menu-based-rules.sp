@@ -2276,10 +2276,10 @@ enum struct RulesPanelRenderer
     }
 
     /**
-     * @brief Classifies remaining ShowMenu payload capacity into discrete switch states.
+     * @brief Classifies remaining ShowMenu payload capacity into discrete outcome codes.
      *
-     * Consolidates the payload budget ternary check shared across DrawRuleLines(),
-     * DrawOptionsLayout(), and DrawCloseOnlyLayout().
+     * Evaluates remaining ShowMenu byte capacity via sequential guards shared across
+     * DrawRuleLines(), DrawOptionsLayout(), and DrawCloseOnlyLayout().
      *
      * @param[in] hasByteLimit    True if the active menu style enforces a payload byte cap.
      * @param[in] remainingBytes  Remaining byte budget inside the ShowMenu limit.
@@ -2288,26 +2288,16 @@ enum struct RulesPanelRenderer
      */
     int ClassifyPayloadBudget(bool hasByteLimit, int remainingBytes)
     {
-        /* Dispatch remaining ShowMenu payload capacity into three mutually exclusive states:
-         *   1: Style enforces byte cap and budget overflowed (< 0) -> return 0.
-         *   2: Style is unlimited or >= 3 bytes remain for a rule line -> return 2.
-         *   default: Budget is 0..2 bytes (too small for a line + newline) -> return 1. */
-        int state = (hasByteLimit && remainingBytes < 0) ? 1 : ((!hasByteLimit || remainingBytes >= 3) ? 2 : 0);
-        switch (state)
+        /* Return 2 when style is unlimited or >= 3 bytes remain for a rule line + newline. */
+        if (!hasByteLimit || remainingBytes >= 3)
         {
-            case 1:
-            {
-                return 0;
-            }
-            case 2:
-            {
-                return 2;
-            }
-            default:
-            {
-                return 1;
-            }
+            return 2;
         }
+        if (remainingBytes < 0)
+        {
+            return 0;
+        }
+        return 1;
     }
 
     /**
