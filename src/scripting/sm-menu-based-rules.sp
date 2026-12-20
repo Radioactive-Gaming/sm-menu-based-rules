@@ -1922,11 +1922,16 @@ enum struct TextSanitizer
                         }
                         case 0xD7:
                         {
-                            /* U+05C1 (0x81), U+05C2 (0x82), U+05C4 (0x84), U+05C5 (0x85), U+05C7 (0x87). */
-                            if (b1 == 0x81 || b1 == 0x82 || b1 == 0x84 || b1 == 0x85 || b1 == 0x87)
+                            /* Dispatch Hebrew cantillation/point byte handling via switch table:
+                             *   0x81 (U+05C1), 0x82 (U+05C2), 0x84 (U+05C4), 0x85 (U+05C5),
+                             *   0x87 (U+05C7) -> strip combining mark to prevent vertical stacking. */
+                            switch (b1)
                             {
-                                i += 1;
-                                continue;
+                                case 0x81, 0x82, 0x84, 0x85, 0x87:
+                                {
+                                    i += 1;
+                                    continue;
+                                }
                             }
                         }
                         /* Strip U+061C (Arabic Letter Mark: 0xD8 0x9C) and Arabic combining
