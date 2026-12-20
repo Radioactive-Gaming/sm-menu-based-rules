@@ -2307,20 +2307,50 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     bool nameReady = false;
                     FormatSafeClientName(param1, safeClientName, sizeof(safeClientName), nameReady);
 
-                    /* Format per human recipient into a 250-byte buffer (inside Source's
-                     * 255-byte SayText2/TextMsg payload limit) and trim trailing partial
-                     * UTF-8 sequences so long multi-byte names + translations never split. */
-                    char chatMsg[250];
+                    /* Cache formatted messages per language ID so FormatEx() and
+                     * TrimIncompleteUtf8() execute once per distinct active language
+                     * rather than repeating identical work for every connected player. */
+                    int langCount = GetLanguageCount();
+                    if (langCount > 64)
+                    {
+                        langCount = 64;
+                    }
+                    bool langFormatted[64];
+                    char cachedChatMsg[64][250];
+                    char fallbackChatMsg[250];
+                    bool fallbackReady = false;
+
                     for (int i = 1; i <= MaxClients; i++)
                     {
                         if (IsClientInGame(i) && !IsFakeClient(i))
                         {
-                            int msgLen = FormatEx(chatMsg, sizeof(chatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", i);
-                            if (msgLen > 0)
+                            int langId = GetClientLanguage(i);
+                            if (langId >= 0 && langId < langCount)
                             {
-                                TrimIncompleteUtf8(chatMsg, 0, msgLen);
+                                if (!langFormatted[langId])
+                                {
+                                    int msgLen = FormatEx(cachedChatMsg[langId], sizeof(cachedChatMsg[]), "[SM] %s %T", safeClientName, "Player disagreed public", i);
+                                    if (msgLen > 0)
+                                    {
+                                        TrimIncompleteUtf8(cachedChatMsg[langId], 0, msgLen);
+                                    }
+                                    langFormatted[langId] = true;
+                                }
+                                PrintToChat(i, "%s", cachedChatMsg[langId]);
                             }
-                            PrintToChat(i, "%s", chatMsg);
+                            else
+                            {
+                                if (!fallbackReady)
+                                {
+                                    int msgLen = FormatEx(fallbackChatMsg, sizeof(fallbackChatMsg), "[SM] %s %T", safeClientName, "Player disagreed public", i);
+                                    if (msgLen > 0)
+                                    {
+                                        TrimIncompleteUtf8(fallbackChatMsg, 0, msgLen);
+                                    }
+                                    fallbackReady = true;
+                                }
+                                PrintToChat(i, "%s", fallbackChatMsg);
+                            }
                         }
                     }
                 }
