@@ -2282,40 +2282,47 @@ enum struct RulesPanelRenderer
         bool sent = panel.Send(client, MenuHandler_RulesPanel, state.menuTime);
         delete panel;
 
-        if (sent)
+        /* Dispatch post-send panel state transitions:
+         *   0: Panel sent successfully -> update generation & active mode flags.
+         *   1: Voluntary panel failed to send -> restore prior voluntary flag.
+         *   default: Mandatory panel failed to send -> record failed attempt or clear forceOptions. */
+        switch (sent ? 0 : (voluntary ? 1 : 2))
         {
-            player.expectedEndGen = sentGen;
-            player.panelHasOptions = hasOptions;
-            if (!hasOptions)
+            case 0:
             {
+                player.expectedEndGen = sentGen;
+                player.panelHasOptions = hasOptions;
+                if (!hasOptions)
+                {
+                    player.forceOptions = false;
+                }
+                if (voluntary)
+                {
+                    player.voluntaryActive = true;
+                    player.forceOptions = false;
+                }
+                else
+                {
+                    player.mandatoryActive = true;
+                }
+            }
+            case 1:
+            {
+                player.voluntaryActive = prevVoluntaryActive;
                 player.forceOptions = false;
             }
-            if (voluntary)
+            default:
             {
-                player.voluntaryActive = true;
-                player.forceOptions = false;
-            }
-            else
-            {
-                player.mandatoryActive = true;
-            }
-        }
-        else if (voluntary)
-        {
-            player.voluntaryActive = prevVoluntaryActive;
-            player.forceOptions = false;
-        }
-        else
-        {
-            player.voluntaryActive = prevVoluntaryActive;
-            if (!state.intermissionCalled)
-            {
-                bool kickOnFail = state.displayFailureKick && (state.showMenuOptions || player.forceOptions);
-                player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, player.retryTimer == null);
-            }
-            else
-            {
-                player.forceOptions = false;
+                player.voluntaryActive = prevVoluntaryActive;
+                if (!state.intermissionCalled)
+                {
+                    bool kickOnFail = state.displayFailureKick && (state.showMenuOptions || player.forceOptions);
+                    player.HandleDisplayAttemptFailed(state.displayAttempts, kickOnFail, player.retryTimer == null);
+                }
+                else
+                {
+                    player.forceOptions = false;
+                }
             }
         }
     }
