@@ -2892,13 +2892,21 @@ enum struct RulesController
             player.deferredGraceTick = false;
             renderer.SendToClient(client, player, state, cache, sanitizer, false, true);
 
-            if (player.mandatoryActive)
+            /* Dispatch post-send timer lifecycle based on whether the mandatory panel opened:
+             *   case 1: Panel is now active -> clear timer reference and stop polling.
+             *   default: Send failed or re-armed -> keep polling only if this timer is still active. */
+            switch (view_as<int>(player.mandatoryActive))
             {
-                player.ClearRetryTimerRef();
-                return Plugin_Stop;
+                case 1:
+                {
+                    player.ClearRetryTimerRef();
+                    return Plugin_Stop;
+                }
+                default:
+                {
+                    return (player.retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
+                }
             }
-
-            return (player.retryTimer == timer) ? Plugin_Continue : Plugin_Stop;
         }
 
         /* Consume the one-time grace tick for deferred admin prompts without incrementing displayCount. */
