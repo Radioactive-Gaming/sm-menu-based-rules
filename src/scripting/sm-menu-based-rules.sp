@@ -356,14 +356,21 @@ public void OnPluginStart()
     AddCommandListener(Command_PlayerShowRules, "say");
     AddCommandListener(Command_PlayerShowRules, "say_team");
 
-    /* Hook round/game state events (non-required so non-TF2 games load cleanly) */
-    HookEvent("teamplay_round_start",     Event_RoundStart, EventHookMode_PostNoCopy, false);
-    HookEvent("teamplay_restart_round",   Event_RoundStart, EventHookMode_PostNoCopy, false);
-    HookEvent("teamplay_round_win",       Event_RoundWin,   EventHookMode_PostNoCopy, false);
-    HookEvent("teamplay_round_stalemate", Event_RoundWin,   EventHookMode_PostNoCopy, false);
-    HookEvent("teamplay_game_over",       Event_GameOver,   EventHookMode_PostNoCopy, false);
-    HookEvent("tf_game_over",             Event_GameOver,   EventHookMode_PostNoCopy, false);
-    HookEvent("server_changelevel",       Event_GameOver,   EventHookMode_PostNoCopy, false);
+    /* Hook round/game state events via HookEventEx so non-TF2 games load cleanly */
+    HookEventEx("teamplay_round_start",     Event_RoundStart, EventHookMode_PostNoCopy);
+    HookEventEx("teamplay_restart_round",   Event_RoundStart, EventHookMode_PostNoCopy);
+    HookEventEx("round_start",              Event_RoundStart, EventHookMode_PostNoCopy);
+    HookEventEx("dod_round_start",          Event_RoundStart, EventHookMode_PostNoCopy);
+    HookEventEx("teamplay_round_win",       Event_RoundWin,   EventHookMode_PostNoCopy);
+    HookEventEx("teamplay_round_stalemate", Event_RoundWin,   EventHookMode_PostNoCopy);
+    HookEventEx("round_end",                Event_RoundWin,   EventHookMode_PostNoCopy);
+    HookEventEx("dod_round_win",            Event_RoundWin,   EventHookMode_PostNoCopy);
+    HookEventEx("teamplay_game_over",       Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("tf_game_over",             Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("cs_intermission",          Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("finale_win",               Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("map_transition",           Event_GameOver,   EventHookMode_PostNoCopy);
+    HookEventEx("server_changelevel",       Event_GameOver,   EventHookMode_PostNoCopy);
 
     /* Load translation files */
     LoadTranslations("common.phrases");
@@ -385,7 +392,7 @@ public void OnPluginStart()
 
         g_Player[i].userId = GetClientUserId(i);
 
-        if (!IsClientInGame(i) || IsFakeClient(i))
+        if (!IsClientInGame(i) || IsFakeClient(i) || IsClientSourceTV(i) || IsClientReplay(i))
         {
             continue;
         }
@@ -457,7 +464,7 @@ public void OnPluginEnd()
  */
 public void OnClientPostAdminCheck(int client)
 {
-    if (IsFakeClient(client))
+    if (IsFakeClient(client) || IsClientSourceTV(client) || IsClientReplay(client))
     {
         return;
     }
@@ -476,13 +483,44 @@ public void OnClientPostAdminCheck(int client)
 }
 
 /**
+ * Called when SourceMod finishes rebuilding or reloading the admin cache
+ * (e.g., asynchronous SQL Admins resolution or sm_reloadadmins). Cancels any
+ * pending join rules timers, active mandatory state, or queued kicks for
+ * clients who now possess admin bypass privileges.
+ *
+ * @param part      Section of the admin cache that was rebuilt.
+ */
+public void OnRebuildAdminCache(AdminCachePart part)
+{
+    if (!g_PluginState.enabled || g_PluginState.showToAdmins)
+    {
+        return;
+    }
+
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) &&
+            !IsFakeClient(i) &&
+            !g_Player[i].adminForced &&
+            CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+        {
+            delete g_Player[i].retryTimer;
+            g_Player[i].displayCount    = 0;
+            g_Player[i].mandatoryActive = false;
+            g_Player[i].optionsActive   = false;
+            g_Player[i].kickPending     = false;
+        }
+    }
+}
+
+/**
  * Called when a client's ClientPrefs cookies have been loaded from storage.
  *
  * @param client    Client index.
  */
 public void OnClientCookiesCached(int client)
 {
-    if (g_PluginState.cookie == null || IsFakeClient(client))
+    if (g_PluginState.cookie == null || IsFakeClient(client) || IsClientSourceTV(client) || IsClientReplay(client))
     {
         return;
     }
@@ -921,7 +959,7 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
  */
 bool IsClientReadyForMenu(int client)
 {
-    if (!IsClientInGame(client))
+    if (!IsClientInGame(client) || !IsClientAuthorized(client))
     {
         return false;
     }
@@ -934,7 +972,15 @@ bool IsClientReadyForMenu(int client)
 
     if (team > 1 && HasEntProp(client, Prop_Send, "m_iDesiredPlayerClass"))
     {
-        return GetEntProp(client, Prop_Send, "m_iDesiredPlayerClass") != 0;
+        if (GetEntProp(client, Prop_Send, "m_iDesiredPlayerClass") == 0)
+        {
+            return false;
+        }
+
+        if (HasEntProp(client, Prop_Send, "m_iPlayerClass") && GetEntProp(client, Prop_Send, "m_iPlayerClass") == 0)
+        {
+            return false;
+        }
     }
 
     return true;
@@ -1013,6 +1059,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
     g_Player[client].menuShownTime   = GetEngineTime();
 
     bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
+    /* Always clear replacingPanel immediately after synchronous panel.Send()
+     * so future legitimate MenuCancel_Interrupted events are never suppressed. */
+    g_Player[client].replacingPanel  = false;
     delete panel;
 
     if (!voluntary)
@@ -1255,9 +1304,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_NoDisplay:
             {
                 /* Re-queue without incrementing displayCount if the client has not
-                 * finished team/class selection yet, matching Timer_CheckForMenu behavior. */
+                 * finished team/class selection yet or another menu took the slot on
+                 * the same tick, matching Timer_CheckForMenu behavior. */
                 if (!g_PluginState.intermissionCalled && IsServerProcessing() &&
-                    !IsClientReadyForMenu(param1))
+                    (!IsClientReadyForMenu(param1) || GetClientMenu(param1) != MenuSource_None))
                 {
                     g_Player[param1].StartRetryTimer(false);
                     return 0;
@@ -1429,7 +1479,7 @@ public Action Timer_KickPlayer(Handle timer, int userid)
  */
 void EvaluateClientJoinRules(int client)
 {
-    if (!g_PluginState.enabled || !g_PluginState.showOnJoin || IsFakeClient(client))
+    if (!g_PluginState.enabled || !g_PluginState.showOnJoin || IsFakeClient(client) || IsClientSourceTV(client) || IsClientReplay(client))
     {
         return;
     }
