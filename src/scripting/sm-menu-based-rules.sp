@@ -2811,16 +2811,27 @@ enum struct RulesController
                 this.OnClientCookiesReady(i, players[i], state);
             }
 
-            /* Only synthesize admin check on late-load if the client is
-             * already fully in-game and authorized, ensuring SourceMod's admin cache
-             * pass has completed rather than firing prematurely during connection. */
-            if (!players[i].adminChecked && IsClientInGame(i) && IsClientAuthorized(i))
+            /* Dispatch late-load join evaluation by admin verification state
+             * rather than repeating adminChecked checks across if/else if branches. */
+            switch (view_as<int>(players[i].adminChecked))
             {
-                this.OnClientAdminChecked(i, players[i], state);
-            }
-            else if (players[i].adminChecked && players[i].cookiesCached && !players[i].joinRulesEvaluated)
-            {
-                this.EvaluateJoinRules(i, players[i], state);
+                case 0:
+                {
+                    /* Only synthesize admin check on late-load if the client is
+                     * already fully in-game and authorized, ensuring SourceMod's admin cache
+                     * pass has completed rather than firing prematurely during connection. */
+                    if (IsClientInGame(i) && IsClientAuthorized(i))
+                    {
+                        this.OnClientAdminChecked(i, players[i], state);
+                    }
+                }
+                default:
+                {
+                    if (players[i].cookiesCached && !players[i].joinRulesEvaluated)
+                    {
+                        this.EvaluateJoinRules(i, players[i], state);
+                    }
+                }
             }
         }
     }
