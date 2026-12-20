@@ -124,6 +124,29 @@ enum struct Player
     }
 
     /**
+     * @brief Clears map-scoped panel state, flags, and auto-closed timer references.
+     *
+     * Invoked during OnMapStart() and OnMapEnd() where TIMER_FLAG_NO_MAPCHANGE
+     * timers are automatically destroyed by SourceMod, preserving persistent
+     * session data (index, userId, agreedTimestamp, adminChecked, cookiesCached).
+     *
+     * @return          None.
+     */
+    void ResetMapState()
+    {
+        this.ClearRetryTimerRef();
+        /* TIMER_FLAG_NO_MAPCHANGE auto-closes kickTimer across map transitions. */
+        this.kickTimer = null;
+        this.mandatoryActive = false;
+        this.voluntaryActive = false;
+        this.panelHasOptions = false;
+        this.forceOptions = false;
+        this.kickPending = false;
+        this.kickFromFailure = false;
+        this.joinRulesEvaluated = false;
+    }
+
+    /**
      * @brief Starts or restarts the repeating menu display retry timer.
      *
      * @param[in] resetAttempts  True to reset displayCount to 0 (new prompt), false
@@ -1098,18 +1121,7 @@ public void OnMapStart()
      * timer handles if MaxClients changes between map transitions. */
     for (int i = 1; i <= MAXPLAYERS; i++)
     {
-        g_Player[i].ClearRetryTimerRef();
-        /* TIMER_FLAG_NO_MAPCHANGE auto-closes kickTimer across map transitions. */
-        g_Player[i].kickTimer = null;
-        g_Player[i].mandatoryActive = false;
-        g_Player[i].voluntaryActive = false;
-        g_Player[i].panelHasOptions = false;
-        g_Player[i].forceOptions = false;
-        g_Player[i].kickPending = false;
-        g_Player[i].kickFromFailure = false;
-        /* Clear joinRulesEvaluated on map start so OnConfigsExecuted() re-checks
-         * agreement expiration and per-map ConVar overrides for returning players. */
-        g_Player[i].joinRulesEvaluated = false;
+        g_Player[i].ResetMapState();
     }
 }
 
@@ -1242,16 +1254,7 @@ public void OnMapEnd()
     /* Iterate up to MAXPLAYERS to guarantee full array cleanup across map boundaries. */
     for (int i = 1; i <= MAXPLAYERS; i++)
     {
-        g_Player[i].ClearRetryTimerRef();
-        /* TIMER_FLAG_NO_MAPCHANGE auto-closes kickTimer across map transitions. */
-        g_Player[i].kickTimer = null;
-        g_Player[i].mandatoryActive = false;
-        g_Player[i].voluntaryActive = false;
-        g_Player[i].panelHasOptions = false;
-        g_Player[i].forceOptions = false;
-        g_Player[i].kickPending = false;
-        g_Player[i].kickFromFailure = false;
-        g_Player[i].joinRulesEvaluated = false;
+        g_Player[i].ResetMapState();
     }
 }
 
