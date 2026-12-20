@@ -2566,6 +2566,22 @@ enum struct RulesController
     }
 
     /**
+     * @brief Resolves a player_changename UserID and invalidates that slot's cached display name.
+     *
+     * @param[in]     userid   Client UserID from the player_changename event.
+     * @param[in,out] players  Global per-slot Player state array.
+     * @return                 None.
+     */
+    void OnPlayerChangeName(int userid, Player[] players)
+    {
+        int client = GetClientOfUserId(userid);
+        if (client > 0 && client <= MaxClients)
+        {
+            players[client].InvalidateSafeName();
+        }
+    }
+
+    /**
      * @brief Processes cookie readiness for a client and evaluates join rules if admin checks completed.
      *
      * @param[in]     client  Client index (1..MAXPLAYERS).
@@ -3006,6 +3022,47 @@ enum struct RulesCommandHandler
             }
         }
         return 0;
+    }
+
+    /**
+     * @brief Validates raw MenuHandler_RulesPanel callback arguments before dispatching to a client slot.
+     *
+     * Filters out non-client lifecycle actions (such as MenuAction_End where param1
+     * carries a MenuEnd reason rather than a client index) and guards array bounds.
+     *
+     * @param[in]     action     MenuAction type.
+     * @param[in]     param1     Client index (for Select/Cancel) or MenuEnd reason (for End).
+     * @param[in]     param2     Selected item slot or MenuCancel reason.
+     * @param[in,out] players    Global per-slot Player state array.
+     * @param[in]     state      Global PluginState configuration struct.
+     * @param[in,out] cache      Cached translation phrase metadata.
+     * @param[in]     sanitizer  UTF-8 and client/panel text sanitizer helper.
+     * @param[in]     notifier   Stateless localized chat notification helper.
+     * @return                   0.
+     */
+    int DispatchPanelCallback(MenuAction action, int param1, int param2, Player[] players, PluginState state, TranslationCache cache, TextSanitizer sanitizer, ChatNotifier notifier)
+    {
+        /* Consolidate MenuAction filtering into a single switch before indexing players[]:
+         * for Panel.Send(), MenuAction_End passes the MenuEnd reason in param1 rather than
+         * a client index, so non-client actions must return immediately. */
+        switch (action)
+        {
+            case MenuAction_Select, MenuAction_Cancel:
+            {
+                /* Valid client-scoped lifecycle actions; proceed to client & generation validation below. */
+            }
+            default:
+            {
+                return 0;
+            }
+        }
+
+        if (param1 <= 0 || param1 > MaxClients || !state.enabled)
+        {
+            return 0;
+        }
+
+        return this.HandlePanelAction(action, param1, param2, players[param1], state, cache, sanitizer, notifier);
     }
 
     /**
@@ -3520,11 +3577,7 @@ public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
  */
 public void Event_PlayerChangeName(Event event, const char[] name, bool dontBroadcast)
 {
-    int client = GetClientOfUserId(event.GetInt("userid"));
-    if (client > 0 && client <= MaxClients)
-    {
-        g_Player[client].InvalidateSafeName();
-    }
+    g_RulesController.OnPlayerChangeName(event.GetInt("userid"), g_Player);
 }
 
 /* ============================================================================
@@ -3577,27 +3630,7 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
  */
 public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int param2)
 {
-    /* Consolidate MenuAction filtering into a single switch before indexing g_Player:
-     * for Panel.Send(), MenuAction_End passes the MenuEnd reason in param1 rather than
-     * a client index, so non-client actions must return immediately. */
-    switch (action)
-    {
-        case MenuAction_Select, MenuAction_Cancel:
-        {
-            /* Valid client-scoped lifecycle actions; proceed to client & generation validation below. */
-        }
-        default:
-        {
-            return 0;
-        }
-    }
-
-    if (param1 <= 0 || param1 > MaxClients || !g_PluginState.enabled)
-    {
-        return 0;
-    }
-
-    return g_CommandHandler.HandlePanelAction(action, param1, param2, g_Player[param1], g_PluginState, g_TranslationCache, g_Sanitizer, g_ChatNotifier);
+    return g_CommandHandler.DispatchPanelCallback(action, param1, param2, g_Player, g_PluginState, g_TranslationCache, g_Sanitizer, g_ChatNotifier);
 }
 
 /**
