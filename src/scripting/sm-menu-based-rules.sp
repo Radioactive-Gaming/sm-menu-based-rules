@@ -1710,7 +1710,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
          * phrases cannot render broken or unselectable menu slots. */
         if (yLen == 0)
         {
-            yLen = strcopy(yesBuffer, sizeof(yesBuffer), "Yes");
+            yesBuffer = "Yes";
+            yLen = 3;
         }
 
         int nLen = FormatEx(noBuffer, sizeof(noBuffer), "%T", "No Option", client);
@@ -1720,7 +1721,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
         }
         if (nLen == 0)
         {
-            nLen = strcopy(noBuffer, sizeof(noBuffer), "No");
+            noBuffer = "No";
+            nLen = 2;
         }
 
         /* Reserve exact byte overhead for footer items:
@@ -1754,7 +1756,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
         }
         panel.SetTitle(textBuffer);
 
-        int styleRemaining = panel.TextRemaining;
+        /* Skip querying TextRemaining a second time when the menu style has no byte cap. */
+        int styleRemaining = hasByteLimit ? panel.TextRemaining : -1;
         int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
 
         if (hasByteLimit && remainingBytes < 0)
@@ -1794,7 +1797,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
         }
         if (cLen == 0)
         {
-            cLen = strcopy(closeBuffer, sizeof(closeBuffer), "Close");
+            closeBuffer = "Close";
+            cLen = 5;
         }
 
         /* Reserve exact byte overhead for "\n->4. " + closeBuffer + "\n" (10 bytes). */
@@ -1822,7 +1826,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
         }
         panel.SetTitle(textBuffer);
 
-        int styleRemaining = panel.TextRemaining;
+        /* Skip querying TextRemaining a second time when the menu style has no byte cap. */
+        int styleRemaining = hasByteLimit ? panel.TextRemaining : -1;
         int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
 
         if (hasByteLimit && remainingBytes < 0)
@@ -2305,11 +2310,11 @@ public Action Timer_KickPlayer(Handle timer, int userid)
  */
 void EvaluateClientJoinRules(int client)
 {
+    /* All callers already guarantee IsClientConnected(client) / IsClientInGame(client). */
     if (g_PluginState.lateLoaded ||
         g_Player[client].joinRulesEvaluated ||
         !g_PluginState.enabled ||
         !g_PluginState.showOnJoin ||
-        !IsClientConnected(client) ||
         IsFakeClient(client))
     {
         return;
