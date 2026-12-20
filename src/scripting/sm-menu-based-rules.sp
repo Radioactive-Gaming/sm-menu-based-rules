@@ -1553,7 +1553,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                  * Reset displayCount since the panel was actively displayed prior to interruption,
                  * and re-queue cleanly so competing server menus do not kick players. */
                 g_Player[param1].displayCount = 0;
-                if (!g_PluginState.intermissionCalled)
+                /* Only re-queue if the interrupted panel required mandatory Agree/Disagree options. */
+                if (!g_PluginState.intermissionCalled && hadOptions)
                 {
                     g_Player[param1].StartRetryTimer(false);
                 }
@@ -1580,7 +1581,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 /* Pressing 0 (slot10) dismisses the panel but is not a display failure
                  * or an explicit disagreement; reset displayCount since the panel displayed. */
                 g_Player[param1].displayCount = 0;
-                if (!g_PluginState.intermissionCalled)
+                /* Do not re-queue informational Close-only panels when dismissed via slot 10. */
+                if (!g_PluginState.intermissionCalled && hadOptions)
                 {
                     g_Player[param1].StartRetryTimer(false);
                 }
