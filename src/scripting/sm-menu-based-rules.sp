@@ -3143,17 +3143,24 @@ enum struct RulesCommandHandler
             }
             case MenuCancel_Exit:
             {
-                if (state.intermissionCalled || player.kickPending)
+                /* Dispatch exit handling into three mutually exclusive states:
+                 *   0: Intermission active or kick already pending -> stop retry timers and clear forced options.
+                 *   1: Mandatory Agree/Disagree panel exited -> count as failed attempt and re-prompt shortly.
+                 *   default: Close-only panel exited -> record implicit rules agreement. */
+                switch ((state.intermissionCalled || player.kickPending) ? 0 : (hadOptions ? 1 : 2))
                 {
-                    player.StopRetryAndClearForce();
-                }
-                else if (hadOptions)
-                {
-                    player.HandleDisplayAttemptFailed(state.displayAttempts, state.displayFailureKick, true, 0.1);
-                }
-                else
-                {
-                    player.RecordAgreement(state.cookie);
+                    case 0:
+                    {
+                        player.StopRetryAndClearForce();
+                    }
+                    case 1:
+                    {
+                        player.HandleDisplayAttemptFailed(state.displayAttempts, state.displayFailureKick, true, 0.1);
+                    }
+                    default:
+                    {
+                        player.RecordAgreement(state.cookie);
+                    }
                 }
             }
             case MenuCancel_Interrupted, MenuCancel_ExitBack, MenuCancel_NoDisplay:
