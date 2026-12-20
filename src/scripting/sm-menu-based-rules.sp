@@ -1151,7 +1151,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_Timeout:
             {
                 /* Do not kick players who let an admin-forced sm_showrules panel time out. */
-                if (!g_PluginState.intermissionCalled && hadOptions && !g_Player[param1].adminForced)
+                if (!g_PluginState.intermissionCalled &&
+                    IsServerProcessing() &&
+                    hadOptions &&
+                    !g_Player[param1].adminForced)
                 {
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
@@ -1188,7 +1191,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             {
                 /* Re-queue without incrementing displayCount if the client has not
                  * selected a team yet (team 0), matching Timer_CheckForMenu behavior. */
-                if (!g_PluginState.intermissionCalled &&
+                if (!g_PluginState.intermissionCalled && IsServerProcessing() &&
                     (!IsClientInGame(param1) || GetClientTeam(param1) == 0))
                 {
                     g_Player[param1].StartRetryTimer(false);
@@ -1305,7 +1308,11 @@ public Action Timer_KickPlayer(Handle timer, int userid)
         /* Do not kick if the plugin was disabled, map intermission began,
          * Agree/Disagree enforcement was turned off, or the prompt was admin-forced
          * during the 0.5-second kick delay window. */
-        if (!g_PluginState.enabled || g_PluginState.intermissionCalled || !g_PluginState.showMenuOptions || g_Player[client].adminForced)
+        if (!g_PluginState.enabled ||
+            !IsServerProcessing() ||
+            g_PluginState.intermissionCalled ||
+            !g_PluginState.showMenuOptions ||
+            g_Player[client].adminForced)
         {
             return Plugin_Stop;
         }
