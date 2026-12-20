@@ -606,7 +606,7 @@ enum struct TextSanitizer
     }
 
     /**
-     * @brief Sanitizes an untrusted client display name via TextSanitizer.
+     * @brief Copies and sanitizes an untrusted client display name in a single pass.
      *
      * @param[in]  src       Source display name.
      * @param[out] dest      Sanitized output buffer.
@@ -615,7 +615,115 @@ enum struct TextSanitizer
      */
     void SanitizeClientName(const char[] src, char[] dest, int maxlen)
     {
-        SanitizeClientName(src, dest, maxlen);
+        if (maxlen <= 0)
+        {
+            return;
+        }
+
+        int maxInput = maxlen - 1;
+        int writeIdx = 0;
+        int lastNonSpaceEnd = 0;
+        bool seenNonSpace = false;
+
+        for (int i = 0; writeIdx < maxInput && src[i] != '\0'; i++)
+        {
+            int b0 = src[i] & 0xFF;
+
+            /* Fast-path safe printable ASCII bytes (0x21..0x7E except '"', '%', '\'). */
+            if (b0 > 0x20 && b0 < 0x7F && b0 != 0x22 && b0 != 0x25 && b0 != 0x5C)
+            {
+                dest[writeIdx++] = src[i];
+                seenNonSpace = true;
+                lastNonSpaceEnd = writeIdx;
+                continue;
+            }
+
+            /* Fast-path ASCII space (0x20). */
+            if (b0 == 0x20)
+            {
+                if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                {
+                    dest[writeIdx++] = ' ';
+                }
+                continue;
+            }
+
+            /* Convert double quotes to single quotes so log delimiters cannot be spoofed. */
+            if (b0 == 0x22)
+            {
+                dest[writeIdx++] = '\'';
+                seenNonSpace = true;
+                lastNonSpaceEnd = writeIdx;
+                continue;
+            }
+
+            /* Strip ASCII C0 controls, '%', '\', DEL, orphaned continuations, and invalid leads. */
+            if ((b0 > 0x00 && b0 < 0x20) ||
+                b0 == 0x25 ||
+                b0 == 0x5C ||
+                b0 == 0x7F ||
+                (b0 >= 0x80 && b0 <= 0xBF) ||
+                b0 == 0xC0 ||
+                b0 == 0xC1 ||
+                b0 >= 0xF5)
+            {
+                if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                {
+                    dest[writeIdx++] = ' ';
+                }
+                continue;
+            }
+
+            /* Handle 2-byte UTF-8 sequences (lead byte 0xC2..0xDF). */
+            if (b0 >= 0xC2 && b0 <= 0xDF)
+            {
+                if (src[i + 1] != '\0' && (src[i + 1] & 0xC0) == 0x80)
+                {
+                    int b1 = src[i + 1] & 0xFF;
+                    if (b0 == 0xC2 && (b1 <= 0xA0 || b1 == 0xAD))
+                    {
+                        if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                        {
+                            dest[writeIdx++] = ' ';
+                        }
+                        i += 1;
+                        continue;
+                    }
+                    if (b0 == 0xCC || (b0 == 0xCD && b1 <= 0xAF))
+                    {
+                        i += 1;
+                        continue;
+                    }
+                    if (writeIdx + 2 > maxInput)
+                    {
+                        break;
+                    }
+                    dest[writeIdx++] = src[i];
+                    dest[writeIdx++] = src[i + 1];
+                    seenNonSpace = true;
+                    lastNonSpaceEnd = writeIdx;
+                    i += 1;
+                    continue;
+                }
+                if (seenNonSpace && dest[writeIdx - 1] != ' ')
+                {
+                    dest[writeIdx++] = ' ';
+                }
+                continue;
+            }
+
+            /* Delegate 3-byte and 4-byte UTF-8 sequences during incremental migration. */
+            SanitizeClientName(src, dest, maxlen);
+            return;
+        }
+
+        if (!seenNonSpace)
+        {
+            strcopy(dest, maxlen, "Unnamed");
+            return;
+        }
+
+        dest[lastNonSpaceEnd] = '\0';
     }
 }
 
