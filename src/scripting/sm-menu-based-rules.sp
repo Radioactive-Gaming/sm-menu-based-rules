@@ -2308,14 +2308,23 @@ enum struct RulesPanelRenderer
      */
     int ClassifyPayloadBudget(bool hasByteLimit, int remainingBytes)
     {
-        /* Return 2 when style is unlimited or >= 3 bytes remain for a rule line + newline. */
-        if (!hasByteLimit || remainingBytes >= 3)
+        /* Encode style-ready (!hasByteLimit || remainingBytes >= 3) and overflow
+         * (remainingBytes < 0) conditions into a 2-bit integer for switch dispatch:
+         *   bit 1 (2): unlimited style or >= 3 bytes remain -> return 2
+         *   bit 0 (1): bounded style and remainingBytes < 0 -> return 0 (overflow)
+         *   0:         bounded style and 0..2 bytes remain -> return 1 (too small) */
+        int stateBits = (view_as<int>(!hasByteLimit || remainingBytes >= 3) << 1) |
+                        view_as<int>(remainingBytes < 0);
+        switch (stateBits)
         {
-            return 2;
-        }
-        if (remainingBytes < 0)
-        {
-            return 0;
+            case 2, 3:
+            {
+                return 2;
+            }
+            case 1:
+            {
+                return 0;
+            }
         }
         return 1;
     }
