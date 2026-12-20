@@ -579,6 +579,22 @@ enum struct PluginState
     }
 
     /**
+     * @brief Gates join-time evaluation and arms the one-shot late-load fallback timer.
+     *
+     * Shared by OnPluginStart() and OnMapStart() so late-load timer creation
+     * and lateLoaded gating follow a single code path.
+     *
+     * @param[in] callback  Timer callback invoked if OnConfigsExecuted does not fire first.
+     * @return              None.
+     */
+    void ArmLateLoad(Timer callback)
+    {
+        this.lateLoaded = true;
+        delete this.lateLoadTimer;
+        this.lateLoadTimer = CreateTimer(0.1, callback, _, TIMER_FLAG_NO_MAPCHANGE);
+    }
+
+    /**
      * @brief Prepares global state and arms the late-load fallback timer at map start.
      *
      * @param[in] callback  Timer callback invoked if OnConfigsExecuted does not fire first.
@@ -587,9 +603,7 @@ enum struct PluginState
     void OnMapStart(Timer callback)
     {
         this.intermissionCalled = false;
-        this.lateLoaded = true;
-        delete this.lateLoadTimer;
-        this.lateLoadTimer = CreateTimer(0.1, callback, _, TIMER_FLAG_NO_MAPCHANGE);
+        this.ArmLateLoad(callback);
     }
 
     /**
@@ -2489,6 +2503,36 @@ enum struct RulesController
     }
 
     /**
+     * @brief Coordinates translation cache refresh, global state reset, and per-slot cleanup on map start.
+     *
+     * @param[in,out] players   Global per-slot Player state array.
+     * @param[in,out] state     Global PluginState configuration struct.
+     * @param[in,out] cache     Global TranslationCache metadata struct.
+     * @param[in]     callback  Late-load fallback timer callback.
+     * @return                  None.
+     */
+    void OnMapStart(Player[] players, PluginState state, TranslationCache cache, Timer callback)
+    {
+        /* Re-sync cached phrase flags in case sm_reload_translations ran since last map. */
+        cache.Refresh();
+        state.OnMapStart(callback);
+        this.ResetAllMapStates(players);
+    }
+
+    /**
+     * @brief Coordinates global state reset and per-slot map cleanup when a map ends.
+     *
+     * @param[in,out] players  Global per-slot Player state array.
+     * @param[in,out] state    Global PluginState configuration struct.
+     * @return                 None.
+     */
+    void OnMapEnd(Player[] players, PluginState state)
+    {
+        state.OnMapEnd();
+        this.ResetAllMapStates(players);
+    }
+
+    /**
      * @brief Closes all active timers and resets every slot across MAXPLAYERS.
      *
      * @param[in,out] players  Global per-slot Player state array.
@@ -3250,15 +3294,11 @@ public void OnPluginStart()
     /* Initialize client slot indices; defer late-load evaluation until OnConfigsExecuted */
     g_RulesController.InitPlayerSlots(g_Player);
 
-    /* Gate join-time checks until OnConfigsExecuted() loads AutoExecConfig and per-map overrides */
-    g_PluginState.lateLoaded = true;
-
     AutoExecConfig(true, "plugin.sm-menu-based-rules");
 
-    /* Fallback timer ensures lateLoaded is cleared and connected players are
-     * evaluated even if the plugin is reloaded mid-map when OnConfigsExecuted()
-     * has already fired for the current map cycle. */
-    g_PluginState.lateLoadTimer = CreateTimer(0.1, Timer_FinalizeLateLoad, _, TIMER_FLAG_NO_MAPCHANGE);
+    /* Gate join-time checks and arm the fallback timer until OnConfigsExecuted()
+     * applies AutoExecConfig and per-map overrides. */
+    g_PluginState.ArmLateLoad(Timer_FinalizeLateLoad);
     LogMessage("[INFO] Plugin loaded.");
 }
 
@@ -3272,14 +3312,7 @@ public void OnPluginStart()
  */
 public void OnMapStart()
 {
-    /* Re-sync cached phrase flags in case sm_reload_translations ran since last map */
-    g_TranslationCache.Refresh();
-
-    /* Reset intermission state and gate join-time evaluation until OnConfigsExecuted()
-     * (or Timer_FinalizeLateLoad) applies AutoExecConfig and per-map overrides. */
-    g_PluginState.OnMapStart(Timer_FinalizeLateLoad);
-
-    g_RulesController.ResetAllMapStates(g_Player);
+    g_RulesController.OnMapStart(g_Player, g_PluginState, g_TranslationCache, Timer_FinalizeLateLoad);
 }
 
 /**
@@ -3349,9 +3382,7 @@ public void OnClientConnected(int client)
  */
 public void OnMapEnd()
 {
-    g_PluginState.OnMapEnd();
-
-    g_RulesController.ResetAllMapStates(g_Player);
+    g_RulesController.OnMapEnd(g_Player, g_PluginState);
 }
 
 /**
