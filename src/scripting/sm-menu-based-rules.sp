@@ -3029,9 +3029,12 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         return Plugin_Continue;
     }
 
-    /* Do not overlap team selection, intermission scoreboard, mandatory prompts, or competing menus */
+    /* Do not overlap team selection, intermission scoreboard, active rules panels
+     * (including an already-open voluntary !rules panel, preventing ShowMenu network spam),
+     * or competing menus. */
     if (g_PluginState.intermissionCalled ||
         g_Player[client].mandatoryActive ||
+        g_Player[client].voluntaryActive ||
         g_Player[client].retryTimer != null ||
         g_Player[client].kickPending ||
         GetClientTeam(client) == 0 ||
