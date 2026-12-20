@@ -2252,6 +2252,15 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Continue;
     }
 
+    /* If the player returned to the team-selection screen (team 0) during a 0.1s
+     * fast-reprompt tick, switch back to the normal 3.0s polling interval before
+     * counting a failed attempt so they are not kicked in 0.1s while picking a team. */
+    if (g_Player[client].fastRetry && GetClientTeam(client) == 0)
+    {
+        g_Player[client].StartRetryTimer(false, 3.0);
+        return Plugin_Stop;
+    }
+
     g_Player[client].HandleDisplayAttemptFailed(g_PluginState.displayAttempts, g_PluginState.displayFailureKick || g_Player[client].forceOptions, false);
 
     /* If this tick ran on a 0.1s fast-reprompt timer and the menu slot is busy,
