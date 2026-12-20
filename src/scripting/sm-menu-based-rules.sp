@@ -1816,7 +1816,7 @@ public void OnMapStart()
  */
 public void OnConfigsExecuted()
 {
-    g_RulesController.FinalizeLateLoad();
+    g_RulesController.FinalizeLateLoad(g_Player, g_PluginState);
 }
 
 /**
@@ -1835,7 +1835,7 @@ public Action Timer_FinalizeLateLoad(Handle timer)
     g_PluginState.lateLoadTimer = null;
     if (g_PluginState.lateLoaded)
     {
-        g_RulesController.FinalizeLateLoad();
+        g_RulesController.FinalizeLateLoad(g_Player, g_PluginState);
     }
 
     return Plugin_Stop;
@@ -1945,7 +1945,7 @@ public void OnClientPostAdminCheck(int client)
     /* Proceed to join-rules evaluation once both admin checks and cookies are ready */
     if (g_Player[client].cookiesCached)
     {
-        g_RulesController.EvaluateJoinRules(client);
+        g_RulesController.EvaluateJoinRules(client, g_Player[client], g_PluginState);
     }
 }
 
@@ -2023,7 +2023,7 @@ public void OnClientCookiesCached(int client)
     /* Trigger join-rules evaluation if OnClientPostAdminCheck() already completed */
     if (g_Player[client].adminChecked)
     {
-        g_RulesController.EvaluateJoinRules(client);
+        g_RulesController.EvaluateJoinRules(client, g_Player[client], g_PluginState);
     }
 }
 
@@ -2167,7 +2167,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     /* Re-evaluate idle players in case a shortened expiration window invalidated their prior agreement */
                     g_Player[i].joinRulesEvaluated = false;
                     /* Pass cached timestamp to avoid redundant GetTime() native calls per player. */
-                    g_RulesController.EvaluateJoinRules(i, now);
+                    g_RulesController.EvaluateJoinRules(i, g_Player[i], g_PluginState, now);
                 }
             }
         }
@@ -2227,7 +2227,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     /* Reset joinRulesEvaluated so re-enabling the plugin mid-map always performs
                      * a fresh eligibility and cookie expiration check for every connected player. */
                     g_Player[i].joinRulesEvaluated = false;
-                    g_RulesController.EvaluateJoinRules(i);
+                    g_RulesController.EvaluateJoinRules(i, g_Player[i], g_PluginState);
                 }
             }
         }
@@ -2291,7 +2291,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     /* Reset joinRulesEvaluated so players previously marked evaluated
                      * (e.g., via admin prompt while showonjoin was 0) are re-checked. */
                     g_Player[i].joinRulesEvaluated = false;
-                    g_RulesController.EvaluateJoinRules(i);
+                    g_RulesController.EvaluateJoinRules(i, g_Player[i], g_PluginState);
                 }
             }
         }
@@ -2386,7 +2386,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     if (CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
                     {
                         g_Player[i].joinRulesEvaluated = false;
-                        g_RulesController.EvaluateJoinRules(i, now);
+                        g_RulesController.EvaluateJoinRules(i, g_Player[i], g_PluginState, now);
                     }
                 }
             }
@@ -2651,7 +2651,7 @@ public Action Command_AdminShowRules(int client, int args)
             g_Player[target].kickPending = false;
             g_Player[target].kickFromFailure = false;
 
-            g_PanelRenderer.SendToClient(target, false, true);
+            g_PanelRenderer.SendToClient(target, g_Player[target], g_PluginState, g_TranslationCache, g_Sanitizer, false, true);
 
             /* If panel.Send() failed synchronously and sm_showrules_displayattempts is 1,
              * HandleDisplayAttemptFailed() already queued a kick; skip audit success
@@ -2858,7 +2858,7 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         }
 
         /* Open the rules panel in voluntary read-only mode and suppress '/' command echo in chat */
-        g_PanelRenderer.SendToClient(client, true, true);
+        g_PanelRenderer.SendToClient(client, g_Player[client], g_PluginState, g_TranslationCache, g_Sanitizer, true, true);
         return isSlash ? Plugin_Handled : Plugin_Continue;
     }
 
@@ -2957,7 +2957,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 /* Delegate optional SayText2 confirmation to g_ChatNotifier to keep stack frame lean. */
                 if (hadOptions)
                 {
-                    g_ChatNotifier.SendAgreeConfirmation(param1);
+                    g_ChatNotifier.SendAgreeConfirmation(param1, g_TranslationCache, g_Sanitizer);
                 }
                 return 0;
             }
@@ -2973,7 +2973,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_Player[param1].ClearRetryTimerRef();
 
                     /* Delegate localized disagree chat announcement to g_ChatNotifier. */
-                    g_ChatNotifier.Broadcast(param1);
+                    g_ChatNotifier.Broadcast(param1, g_PluginState, g_TranslationCache, g_Sanitizer);
                     g_Player[param1].ScheduleKick();
                     return 0;
                 }
@@ -3243,7 +3243,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
          * Panel.Send() success while preserving voluntaryActive if Panel.Send() fails,
          * preventing subsequent timer ticks from misidentifying our own open panel. */
         g_Player[client].deferredGraceTick = false;
-        g_PanelRenderer.SendToClient(client, false, true);
+        g_PanelRenderer.SendToClient(client, g_Player[client], g_PluginState, g_TranslationCache, g_Sanitizer, false, true);
 
         /* If SendToClient() succeeded, mandatoryActive is now true. Stop the
          * repeating retry timer immediately so subsequent ticks do not mistake
