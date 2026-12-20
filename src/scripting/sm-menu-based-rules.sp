@@ -899,9 +899,9 @@ enum struct RulesPanelRenderer
      * @param[in]     sanitizer         UTF-8 and panel text sanitizer helper.
      * @param[in,out] textBuffer        Scratch buffer for translated title formatting.
      * @param[in]     textBufferLen     Capacity of textBuffer.
-     * @return                          None.
+     * @return                          Exact byte footprint written to the panel (0 if skipped).
      */
-    void SetBoundedTitle(Panel panel, int client, bool hasByteLimit, int initialRemaining, int reservedBytes, TextSanitizer sanitizer, char[] textBuffer, int textBufferLen)
+    int SetBoundedTitle(Panel panel, int client, bool hasByteLimit, int initialRemaining, int reservedBytes, TextSanitizer sanitizer, char[] textBuffer, int textBufferLen)
     {
         int titleLen = FormatEx(textBuffer, textBufferLen, "%T", "Rules menu title", client);
         if (titleLen > 0)
@@ -930,7 +930,10 @@ enum struct RulesPanelRenderer
         if (titleLen > 0 && textBuffer[0] != '\0')
         {
             panel.SetTitle(textBuffer);
+            /* SetTitle() writes titleLen bytes plus a trailing newline (+1 byte) in Radio menus. */
+            return titleLen + 1;
         }
+        return 0;
     }
 
     /**
@@ -1080,16 +1083,8 @@ enum struct RulesPanelRenderer
 
         if (hasOptions)
         {
-            char questionBuffer[MAX_RULE_LINE_LENGTH];
             char yesBuffer[64];
             char noBuffer[64];
-
-            int qLen = FormatEx(questionBuffer, sizeof(questionBuffer), "%T", "Agree Question", client);
-            if (qLen > 0)
-            {
-                qLen = sanitizer.TrimIncompleteUtf8(questionBuffer, 0, qLen);
-                qLen = sanitizer.SanitizePanelText(questionBuffer, qLen);
-            }
 
             int yLen = FormatEx(yesBuffer, sizeof(yesBuffer), "%T", "Yes Option", client);
             if (yLen > 0)
@@ -1099,7 +1094,7 @@ enum struct RulesPanelRenderer
             }
             if (yLen == 0)
             {
-                yesBuffer = "Yes";
+                strcopy(yesBuffer, sizeof(yesBuffer), "Yes");
                 yLen = 3;
             }
 
@@ -1111,20 +1106,34 @@ enum struct RulesPanelRenderer
             }
             if (nLen == 0)
             {
-                noBuffer = "No";
+                strcopy(noBuffer, sizeof(noBuffer), "No");
                 nLen = 2;
             }
 
-            int footerBytes = qLen + yLen + nLen + 18;
-            int minButtonsBytes = yLen + nLen + 18;
-            this.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, minButtonsBytes, sanitizer, textBuffer, sizeof(textBuffer));
+            int fixedOptionsBytes = yLen + nLen + 18;
+            /* Compute post-title remaining bytes directly from titleCost to avoid a redundant
+             * C++ Panel.TextRemaining native call after SetBoundedTitle(). */
+            int titleCost = this.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, fixedOptionsBytes, sanitizer, textBuffer, sizeof(textBuffer));
+            int styleRemaining = hasByteLimit ? (initialRemaining - titleCost) : -1;
 
-            int styleRemaining = hasByteLimit ? panel.TextRemaining : -1;
+            /* Format "Agree Question" only when positive byte budget remains beyond the mandatory Yes/No items. */
+            char questionBuffer[MAX_RULE_LINE_LENGTH];
+            int qLen = 0;
+            if (!hasByteLimit || styleRemaining > fixedOptionsBytes)
+            {
+                qLen = FormatEx(questionBuffer, sizeof(questionBuffer), "%T", "Agree Question", client);
+                if (qLen > 0)
+                {
+                    qLen = sanitizer.TrimIncompleteUtf8(questionBuffer, 0, qLen);
+                    qLen = sanitizer.SanitizePanelText(questionBuffer, qLen);
+                }
+            }
+
+            int footerBytes = fixedOptionsBytes + qLen;
             int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
 
             if (hasByteLimit && remainingBytes < 0)
             {
-                int fixedOptionsBytes = yLen + nLen + 18;
                 int maxQuestionBytes = styleRemaining - fixedOptionsBytes;
                 if (maxQuestionBytes < 0)
                 {
@@ -1161,14 +1170,14 @@ enum struct RulesPanelRenderer
             }
             if (cLen == 0)
             {
-                closeBuffer = "Close";
+                strcopy(closeBuffer, sizeof(closeBuffer), "Close");
                 cLen = 5;
             }
 
             int footerBytes = cLen + 10;
-            this.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, footerBytes, sanitizer, textBuffer, sizeof(textBuffer));
-
-            int styleRemaining = hasByteLimit ? panel.TextRemaining : -1;
+            /* Compute post-title remaining bytes directly from titleCost to avoid a redundant C++ native call. */
+            int titleCost = this.SetBoundedTitle(panel, client, hasByteLimit, initialRemaining, footerBytes, sanitizer, textBuffer, sizeof(textBuffer));
+            int styleRemaining = hasByteLimit ? (initialRemaining - titleCost) : -1;
             int remainingBytes = hasByteLimit ? (styleRemaining - footerBytes) : MAX_PANEL_PAYLOAD;
 
             if (hasByteLimit && remainingBytes < 0)
