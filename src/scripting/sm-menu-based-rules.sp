@@ -429,6 +429,7 @@ public void OnPluginStart()
         if (IsPlayerAlive(i))
         {
             g_Player[i].hasSpawned = true;
+            g_Player[i].lastButtons = GetClientButtons(i);
 
             /* On late plugin load, assume already-alive players have active input
              * so existing connected players are not indefinitely deferred. */
