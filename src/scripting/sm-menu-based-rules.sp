@@ -590,6 +590,19 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     {
         g_PluginState.showMenuOptions = convar.BoolValue;
         LogMessage("[INFO] Menu options %s.", g_PluginState.showMenuOptions ? "enabled" : "disabled");
+
+        /* Clear mandatory enforcement and pending kicks immediately if Agree/Disagree
+         * options are disabled live so active/queued prompts become informational. */
+        if (!g_PluginState.showMenuOptions)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                g_Player[i].mandatoryActive = false;
+                g_Player[i].optionsActive   = false;
+                g_Player[i].kickPending     = false;
+                g_Player[i].displayCount    = 0;
+            }
+        }
     }
 }
 
@@ -1064,6 +1077,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         {
             case MenuCancel_Disconnected:
             {
+                g_Player[param1].adminForced = false;
                 return 0;
             }
             case MenuCancel_Timeout:
@@ -1074,6 +1088,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
                 }
+                g_Player[param1].adminForced = false;
             }
             case MenuCancel_Interrupted:
             {
@@ -1284,9 +1299,10 @@ void EvaluateClientJoinRules(int client)
         return;
     }
 
-    /* Do not overwrite an active or queued admin-forced sm_showrules prompt if
+    /* Do not overwrite an active, queued, or pending-kick admin-forced prompt if
      * ClientPrefs cookies finish loading after the admin issued the command. */
-    if (g_Player[client].adminForced && (g_Player[client].mandatoryActive || g_Player[client].retryTimer != null))
+    if (g_Player[client].adminForced &&
+        (g_Player[client].mandatoryActive || g_Player[client].retryTimer != null || g_Player[client].kickPending))
     {
         return;
     }
