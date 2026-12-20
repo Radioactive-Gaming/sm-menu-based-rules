@@ -2119,9 +2119,13 @@ enum struct RulesPanelRenderer
              * so an oversized "Agree Question" does not emit a duplicate LogPayloadTruncation() error after LogHeaderOverflow(). */
             if (!hasByteLimit || remainingBytes >= 3)
             {
-                /* Format rule lines into a dedicated scratch buffer so textBuffer preserves "Agree Question" intact. */
-                char ruleLineBuffer[MAX_RULE_LINE_LENGTH];
-                this.DrawRuleLines(panel, client, player, hasByteLimit, remainingBytes, cache, sanitizer, ruleLineBuffer, sizeof(ruleLineBuffer));
+                /* Re-format "Agree Question" after DrawRuleLines() so SendToClient() avoids zero-initializing
+                 * a second 256-byte scratch buffer on the Pawn VM stack. */
+                this.DrawRuleLines(panel, client, player, hasByteLimit, remainingBytes, cache, sanitizer, textBuffer, sizeof(textBuffer));
+                if (qLen > 0)
+                {
+                    qLen = sanitizer.FormatSanitizedPhrase(textBuffer, qLen + 1, "Agree Question", client);
+                }
             }
 
             if (qLen > 0 && textBuffer[0] != '\0')
@@ -2135,8 +2139,8 @@ enum struct RulesPanelRenderer
         }
         else
         {
-            char closeBuffer[64];
-            int cLen = this.FormatOptionLabel(closeBuffer, sizeof(closeBuffer), "Close Option", "Close", 5, client, sanitizer);
+            char optionBuffer[64];
+            int cLen = this.FormatOptionLabel(optionBuffer, sizeof(optionBuffer), "Close Option", "Close", 5, client, sanitizer);
 
             int footerBytes = cLen + 10;
             /* Compute post-title remaining bytes directly from titleCost to avoid a redundant C++ native call. */
@@ -2156,7 +2160,7 @@ enum struct RulesPanelRenderer
             }
 
             panel.CurrentKey = 4;
-            panel.DrawItem(closeBuffer);
+            panel.DrawItem(optionBuffer);
         }
 
         this.DispatchPanel(panel, client, player, state, voluntary, hasOptions);
