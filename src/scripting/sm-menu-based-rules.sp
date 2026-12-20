@@ -2920,6 +2920,12 @@ void EvaluateClientJoinRules(int client, int currentTime = 0)
     /* Mark join evaluation complete so duplicate triggers do not reset active retry timers */
     g_Player[client].joinRulesEvaluated = true;
 
+    /* Skip automatic join prompt and timestamp checks for admins when sm_showrules_showtoadmins is disabled */
+    if (!g_PluginState.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+    {
+        return;
+    }
+
     /* Check whether the player holds a valid, unexpired rules agreement timestamp */
     int agreedTimestamp = g_Player[client].agreedTimestamp;
     if (agreedTimestamp > 0)
@@ -2934,12 +2940,6 @@ void EvaluateClientJoinRules(int client, int currentTime = 0)
         {
             return;
         }
-    }
-
-    /* Skip automatic join prompt for admins when sm_showrules_showtoadmins is disabled */
-    if (!g_PluginState.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
-    {
-        return;
     }
 
     /* Queue the repeating display timer to present the rules panel once an unobstructed menu slot is ready */
