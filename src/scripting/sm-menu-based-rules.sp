@@ -62,6 +62,7 @@ enum struct Player
     int userId;            /**< Cached client UserID for fast timer creation without native calls. */
     int agreedTimestamp;   /**< Unix timestamp of the client's last valid rules agreement (0 if none). */
     float menuShownTime;   /**< Engine timestamp when the active mandatory rules panel was sent. */
+    float readySinceTime;  /**< Engine timestamp when the client first passed team/class readiness checks. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
@@ -961,12 +962,14 @@ bool IsClientReadyForMenu(int client)
 {
     if (!IsClientInGame(client) || !IsClientAuthorized(client))
     {
+        g_Player[client].readySinceTime = 0.0;
         return false;
     }
 
     int team = GetClientTeam(client);
     if (team <= 0)
     {
+        g_Player[client].readySinceTime = 0.0;
         return false;
     }
 
@@ -974,16 +977,40 @@ bool IsClientReadyForMenu(int client)
     {
         if (GetEntProp(client, Prop_Send, "m_iDesiredPlayerClass") == 0)
         {
+            g_Player[client].readySinceTime = 0.0;
             return false;
         }
 
         if (HasEntProp(client, Prop_Send, "m_iPlayerClass") && GetEntProp(client, Prop_Send, "m_iPlayerClass") == 0)
         {
+            g_Player[client].readySinceTime = 0.0;
             return false;
         }
     }
 
+    if (g_Player[client].readySinceTime <= 0.0)
+    {
+        g_Player[client].readySinceTime = GetEngineTime();
+    }
+
     return true;
+}
+
+/**
+ * Determines whether a client has exited initial VGUI/MOTD screens long enough
+ * that repeated panel.Send() failures should count toward display-failure kicks.
+ *
+ * @param client    Client index.
+ * @return          True if the client is alive or has been on a team for at least 15 seconds.
+ */
+bool ShouldCountDisplayFailure(int client)
+{
+    if (!IsClientReadyForMenu(client))
+    {
+        return false;
+    }
+
+    return IsPlayerAlive(client) || ((GetEngineTime() - g_Player[client].readySinceTime) >= 15.0);
 }
 
 /**
@@ -1051,9 +1078,11 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
     /* Set mandatory tracking state prior to panel.Send() when sending a mandatory
      * prompt so any synchronous MenuCancel_NoDisplay callback inside panel.Send()
-     * is captured accurately instead of being ignored. */
-    bool wasActive = g_Player[client].mandatoryActive;
-    g_Player[client].replacingPanel  = wasActive;
+     * is captured accurately instead of being ignored. Unconditionally mark
+     * replacingPanel true during panel.Send() so closing any prior rules panel
+     * (including voluntary !rules panels) does not trigger MenuCancel_Interrupted
+     * against the newly assigned mandatory state. */
+    g_Player[client].replacingPanel  = true;
     g_Player[client].mandatoryActive = showOptions;
     g_Player[client].optionsActive   = showOptions;
     g_Player[client].menuShownTime   = GetEngineTime();
@@ -1088,9 +1117,10 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 return;
             }
 
-            /* Do not penalize displayCount or kick if the client is no longer in-game
-             * or has not yet finished team/class selection (e.g., viewing MOTD/class UI). */
-            if (!IsClientReadyForMenu(client))
+            /* Do not penalize displayCount or kick if the client is still in initial
+             * team/class selection or within the 15-second post-join VGUI/MOTD settle
+             * window before spawning. */
+            if (!ShouldCountDisplayFailure(client))
             {
                 g_Player[client].StartRetryTimer(false);
                 return;
@@ -1304,10 +1334,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_NoDisplay:
             {
                 /* Re-queue without incrementing displayCount if the client has not
-                 * finished team/class selection yet or another menu took the slot on
-                 * the same tick, matching Timer_CheckForMenu behavior. */
+                 * finished team/class selection yet, is still within the VGUI/MOTD
+                 * settle window, or another menu took the slot on the same tick. */
                 if (!g_PluginState.intermissionCalled && IsServerProcessing() &&
-                    (!IsClientReadyForMenu(param1) || GetClientMenu(param1) != MenuSource_None))
+                    (!ShouldCountDisplayFailure(param1) || GetClientMenu(param1) != MenuSource_None))
                 {
                     g_Player[param1].StartRetryTimer(false);
                     return 0;
