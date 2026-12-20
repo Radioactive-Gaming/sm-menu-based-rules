@@ -671,11 +671,14 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
 
     /* Require an actual input change (button press/release transition, non-zero
      * impulse command, or deliberate mouse movement while alive on an active team)
-     * so stuck keys from Alt-Tabbing, toggle binds, idle optical mouse jitter, or
-     * Spectator VGUI/MOTD mouse cursor movement do not falsely mark a player active. */
-    bool isAliveActiveTeam = (team > 1 && IsPlayerAlive(client));
-    bool hasMouseMove      = isAliveActiveTeam && (mouse[0] > 2 || mouse[0] < -2 || mouse[1] > 2 || mouse[1] < -2);
-    bool hasFreshInput     = (buttons != prevButtons) || (impulse != 0) || hasMouseMove;
+     * so stuck keys from Alt-Tabbing, toggle binds, idle optical mouse jitter,
+     * Spectator scoreboard checks (IN_SCORE), or Spectator VGUI/MOTD mouse cursor
+     * movement do not falsely mark a player active. */
+    bool isAliveActiveTeam  = (team > 1 && IsPlayerAlive(client));
+    int effectiveButtons    = (team == 1) ? (buttons & ~IN_SCORE) : buttons;
+    int effectivePrevBtns   = (team == 1) ? (prevButtons & ~IN_SCORE) : prevButtons;
+    bool hasMouseMove       = isAliveActiveTeam && (mouse[0] > 2 || mouse[0] < -2 || mouse[1] > 2 || mouse[1] < -2);
+    bool hasFreshInput      = (effectiveButtons != effectivePrevBtns) || (impulse != 0) || hasMouseMove;
 
     if (hasFreshInput &&
         !IsFakeClient(client) &&
