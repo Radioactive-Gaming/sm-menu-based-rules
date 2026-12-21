@@ -106,6 +106,34 @@ enum struct Player
     }
 
     /**
+     * Resets all transient rules prompt, HUD check, and pending kick state
+     * fields while preserving connection-lifetime fields (such as index,
+     * userId, agreedTimestamp, adminChecked, and cookiesCached).
+     *
+     * @param keepAdminForced  True to preserve adminForced across state clear.
+     */
+    void ClearPromptState(bool keepAdminForced = false)
+    {
+        this.displayCount              = 0;
+        this.mandatoryActive           = false;
+        this.replacingPanel            = false;
+        this.optionsActive             = false;
+        if (!keepAdminForced)
+        {
+            this.adminForced           = false;
+        }
+        this.kickPending               = false;
+        this.explicitDisagree          = false;
+        this.displayFailureKickPending = false;
+        this.hudWarningSent            = false;
+        this.hudChecked                = false;
+        this.hudSuppressed             = false;
+        this.awaitingHudQuery          = false;
+        this.panelDisplayTime          = 0;
+        this.kickSerial++;
+    }
+
+    /**
      * Starts or restarts the repeating menu display retry timer for this slot.
      *
      * @param resetAttempts  True to reset displayCount to 0 (new prompt), false
@@ -506,20 +534,8 @@ public void OnMapStart()
         if (IsClientConnected(i))
         {
             g_Player[i].retryTimer       = null;
-            g_Player[i].displayCount     = 0;
-            g_Player[i].mandatoryActive  = false;
-            g_Player[i].replacingPanel   = false;
-            g_Player[i].optionsActive    = false;
-            g_Player[i].adminForced      = false;
-            g_Player[i].kickPending      = false;
-            g_Player[i].explicitDisagree = false;
-            g_Player[i].displayFailureKickPending = false;
-            g_Player[i].hudWarningSent   = false;
-            g_Player[i].hudChecked       = false;
-            g_Player[i].hudSuppressed    = false;
-            g_Player[i].awaitingHudQuery = false;
-            g_Player[i].panelDisplayTime = 0;
-            g_Player[i].kickSerial++;
+            /* Clear transient prompt/kick state via helper to avoid duplicated resets. */
+            g_Player[i].ClearPromptState();
             g_Player[i].hasSpawned       = false;
             g_Player[i].hasActed         = false;
             g_Player[i].actedSinceTime   = 0.0;
@@ -627,17 +643,8 @@ public void OnRebuildAdminCache(AdminCachePart part)
             CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
         {
             delete g_Player[i].retryTimer;
-            g_Player[i].displayCount    = 0;
-            g_Player[i].mandatoryActive = false;
-            g_Player[i].optionsActive   = false;
-            g_Player[i].kickPending     = false;
-            g_Player[i].explicitDisagree = false;
-            g_Player[i].displayFailureKickPending = false;
-                g_Player[i].hudWarningSent = false;
-                g_Player[i].hudChecked = false;
-                g_Player[i].hudSuppressed = false;
-                g_Player[i].awaitingHudQuery = false;
-            g_Player[i].kickSerial++;
+            /* Clear pending prompt and kick state for newly exempt admins. */
+            g_Player[i].ClearPromptState();
         }
     }
 }
@@ -817,18 +824,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             for (int i = 1; i <= MaxClients; i++)
             {
                 delete g_Player[i].retryTimer;
-                g_Player[i].displayCount = 0;
-                g_Player[i].mandatoryActive = false;
-                g_Player[i].optionsActive = false;
-                g_Player[i].adminForced = false;
-                g_Player[i].kickPending = false;
-                g_Player[i].explicitDisagree = false;
-                g_Player[i].displayFailureKickPending = false;
-                    g_Player[i].hudWarningSent = false;
-                    g_Player[i].hudChecked = false;
-                    g_Player[i].hudSuppressed = false;
-                    g_Player[i].awaitingHudQuery = false;
-                g_Player[i].kickSerial++;
+                /* Clear all active prompt and pending kick state when disabled live. */
+                g_Player[i].ClearPromptState();
             }
         }
     }
@@ -846,17 +843,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 if (!g_Player[i].adminForced)
                 {
                     delete g_Player[i].retryTimer;
-                    g_Player[i].displayCount = 0;
-                    g_Player[i].mandatoryActive = false;
-                    g_Player[i].optionsActive = false;
-                    g_Player[i].kickPending = false;
-                    g_Player[i].explicitDisagree = false;
-                    g_Player[i].displayFailureKickPending = false;
-                    g_Player[i].hudWarningSent = false;
-                    g_Player[i].hudChecked = false;
-                    g_Player[i].hudSuppressed = false;
-                    g_Player[i].awaitingHudQuery = false;
-                    g_Player[i].kickSerial++;
+                    /* Clear non-forced join prompt and pending kick state. */
+                    g_Player[i].ClearPromptState();
                 }
             }
         }
@@ -876,13 +864,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
                 {
                     delete g_Player[i].retryTimer;
-                    g_Player[i].displayCount = 0;
-                    g_Player[i].mandatoryActive = false;
-                    g_Player[i].optionsActive = false;
-                    g_Player[i].kickPending = false;
-                    g_Player[i].explicitDisagree = false;
-                    g_Player[i].displayFailureKickPending = false;
-                    g_Player[i].kickSerial++;
+                    /* Clear non-forced prompt and kick state for exempt admins. */
+                    g_Player[i].ClearPromptState();
                 }
             }
         }
@@ -918,17 +901,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     delete g_Player[i].retryTimer;
                 }
 
-                g_Player[i].mandatoryActive = false;
-                g_Player[i].optionsActive   = false;
-                g_Player[i].kickPending     = false;
-                g_Player[i].explicitDisagree = false;
-                g_Player[i].displayFailureKickPending = false;
-                g_Player[i].displayCount    = 0;
-                g_Player[i].hudWarningSent  = false;
-                g_Player[i].hudChecked      = false;
-                g_Player[i].hudSuppressed   = false;
-                g_Player[i].awaitingHudQuery = false;
-                g_Player[i].kickSerial++;
+                /* Clear mandatory enforcement state while preserving adminForced if active. */
+                g_Player[i].ClearPromptState(true);
             }
         }
     }
