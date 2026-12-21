@@ -8,15 +8,17 @@ on:
       - main
       - code-fix
     paths:
-      # Trigger CI whenever SourcePawn source files or this workflow change.
+      # Trigger CI whenever SourcePawn source files, translations, or this workflow change.
       - 'src/scripting/**'
+      - 'src/translations/**'
       - '.github/workflows/compile.yml'
   pull_request:
     branches:
       - main
     paths:
-      # Validate SourcePawn compilation on pull requests targeting main.
+      # Validate SourcePawn compilation and translations on pull requests targeting main.
       - 'src/scripting/**'
+      - 'src/translations/**'
       - '.github/workflows/compile.yml'
   workflow_dispatch:
 
@@ -30,6 +32,43 @@ jobs:
       # Check out repository contents using the official GitHub first-party action.
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      # Enforce strict Unix LF line endings across repository files and validate
+      # SourceMod KeyValues translation files before compiling.
+      - name: Validate Unix LF line endings and translation files
+        run: |
+          set -euo pipefail
+          # Fail immediately if any tracked source or workflow file contains Windows CRLF (\r\n).
+          if grep -rnI $'\r' src/ .github/; then
+            echo "Error: Windows CRLF line endings detected. Convert all files to Unix LF." >&2
+            exit 1
+          fi
+
+          # Validate and stage translation files if src/translations exists.
+          if [ -d "src/translations" ]; then
+            mkdir -p build/addons/sourcemod/translations
+            while IFS= read -r -d '' phrase_file; do
+              # Verify valid UTF-8 encoding using standard iconv.
+              if ! iconv -f UTF-8 -t UTF-8 "${phrase_file}" > /dev/null 2>&1; then
+                echo "Error: Invalid UTF-8 encoding in ${phrase_file}." >&2
+                exit 1
+              fi
+
+              # Verify balanced KeyValues braces ({ and }) so SourceMod does not fail at runtime.
+              open_braces="$(tr -cd '{' < "${phrase_file}" | wc -c)"
+              close_braces="$(tr -cd '}' < "${phrase_file}" | wc -c)"
+              if [ "${open_braces}" -ne "${close_braces}" ]; then
+                echo "Error: Unbalanced braces in ${phrase_file} (${open_braces} '{' vs ${close_braces} '}')." >&2
+                exit 1
+              fi
+
+              # Preserve directory hierarchy (including language subdirectories like de/, ru/, etc.).
+              rel_path="${phrase_file#src/translations/}"
+              dest_dir="build/addons/sourcemod/translations/$(dirname "${rel_path}")"
+              mkdir -p "${dest_dir}"
+              cp "${phrase_file}" "${dest_dir}/"
+            done < <(find src/translations -type f -name '*.phrases.txt' -print0)
+          fi
 
       # Download and extract only the 64-bit SourcePawn compiler (spcomp64) and official
       # SourceMod 1.12 include headers from the official alliedmodders/sourcemod GitHub Releases.
@@ -64,9 +103,8 @@ jobs:
             INC_ARGS+=("-i${LOCAL_INC}")
           fi
 
-          # Iterate over all .sp files in src/scripting and fail immediately if none exist.
-          shopt -s nullglob
-          SP_FILES=(src/scripting/*.sp)
+          # Recursively discover all .sp files in src/scripting and fail immediately if none exist.
+          mapfile -d '' SP_FILES < <(find src/scripting -type f -name '*.sp' -print0)
           if [ ${#SP_FILES[@]} -eq 0 ]; then
             echo "Error: No .sp files found in src/scripting." >&2
             exit 1
@@ -94,10 +132,10 @@ jobs:
             fi
           done
 
-      # Upload all compiled .smx binaries as a build artifact using GitHub's official action.
+      # Upload all compiled .smx binaries and staged translations as a deployment-ready artifact.
       - name: Upload compiled .smx artifact
         uses: actions/upload-artifact@v4
         with:
           name: sm-menu-based-rules-sm1.12-x64
-          path: build/addons/sourcemod/plugins/*.smx
+          path: build/addons/sourcemod/
           if-no-files-found: error
