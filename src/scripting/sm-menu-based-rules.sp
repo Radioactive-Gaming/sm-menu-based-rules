@@ -138,6 +138,22 @@ enum struct Player
     }
 
     /**
+     * Resets transient per-round/per-life input and combat activity tracking
+     * fields while updating the baseline button bitmask.
+     *
+     * @param currentButtons  Current IN_* button bitmask (0 on map start).
+     */
+    void ResetActivityState(int currentButtons = 0)
+    {
+        this.hasActed             = false;
+        this.actedSinceTime       = 0.0;
+        this.lastInputTime        = 0.0;
+        this.combatUntilTime      = 0.0;
+        this.lastWeaponSelectTime = 0.0;
+        this.lastButtons          = currentButtons;
+    }
+
+    /**
      * Resets all transient rules prompt, HUD check, and pending kick state
      * fields while preserving connection-lifetime fields (such as index,
      * userId, agreedTimestamp, adminChecked, and cookiesCached).
@@ -575,16 +591,11 @@ public void OnMapStart()
             g_Player[i].retryTimer       = null;
             /* Clear transient prompt/kick state via helper to avoid duplicated resets. */
             g_Player[i].ClearPromptState();
+            g_Player[i].ResetActivityState(0);
             g_Player[i].hasSpawned       = false;
-            g_Player[i].hasActed         = false;
             g_Player[i].sessionActed     = false;
-            g_Player[i].actedSinceTime   = 0.0;
-            g_Player[i].lastInputTime    = 0.0;
             g_Player[i].lastChatTime     = 0.0;
             g_Player[i].readySinceTime   = 0.0;
-            g_Player[i].combatUntilTime  = 0.0;
-            g_Player[i].lastWeaponSelectTime = 0.0;
-            g_Player[i].lastButtons      = 0;
 
             /* If a client connected during map transition and their initial join prompt
              * timer was freed by TIMER_FLAG_NO_MAPCHANGE before they ever answered it,
@@ -1007,10 +1018,7 @@ public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
     {
         if (IsClientInGame(i) && !IsFakeClient(i))
         {
-            g_Player[i].hasActed       = false;
-            g_Player[i].actedSinceTime = 0.0;
-            g_Player[i].lastInputTime  = 0.0;
-            g_Player[i].lastButtons    = GetClientButtons(i);
+            g_Player[i].ResetActivityState(GetClientButtons(i));
         }
     }
 }
@@ -1177,17 +1185,10 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
         if (GetClientTeam(client) > 1 && IsPlayerAlive(client))
         {
             g_Player[client].hasSpawned = true;
-            int currentButtons = GetClientButtons(client);
             /* Always reset stale pre-death activity flags on respawn so stuck or
              * Alt-Tabbed held keys across death cannot preserve pre-death timestamps
              * without fresh post-spawn input. */
-            g_Player[client].hasActed       = false;
-            g_Player[client].actedSinceTime = 0.0;
-            g_Player[client].lastInputTime  = 0.0;
-
-            g_Player[client].combatUntilTime = 0.0;
-            g_Player[client].lastWeaponSelectTime = 0.0;
-            g_Player[client].lastButtons    = currentButtons;
+            g_Player[client].ResetActivityState(GetClientButtons(client));
         }
     }
 }
@@ -1207,12 +1208,7 @@ public void Event_PlayerDeath(Event event, const char[] name, bool dontBroadcast
     int client = GetClientOfUserId(event.GetInt("userid"));
     if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client))
     {
-        g_Player[client].hasActed             = false;
-        g_Player[client].actedSinceTime       = 0.0;
-        g_Player[client].lastInputTime        = 0.0;
-        g_Player[client].combatUntilTime      = 0.0;
-        g_Player[client].lastWeaponSelectTime = 0.0;
-        g_Player[client].lastButtons          = GetClientButtons(client);
+        g_Player[client].ResetActivityState(GetClientButtons(client));
     }
 }
 
@@ -1241,13 +1237,8 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
     {
         /* Clear stale prior-team input flags so the client must actively interact
          * on their new team before timeout or display-failure kicks can trigger. */
-        g_Player[client].hasActed = false;
-        g_Player[client].actedSinceTime = 0.0;
-        g_Player[client].lastInputTime = 0.0;
+        g_Player[client].ResetActivityState(GetClientButtons(client));
         g_Player[client].ClearHudState();
-        g_Player[client].combatUntilTime = 0.0;
-        g_Player[client].lastWeaponSelectTime = 0.0;
-        g_Player[client].lastButtons = GetClientButtons(client);
         g_Player[client].readySinceTime = (newTeam >= 1) ? GetEngineTime() : 0.0;
 
         /* Cancel any pending implicit kick (timeout or display failure) if an AFK
@@ -1853,6 +1844,25 @@ bool IsClientRulesExempt(int client)
 }
 
 /**
+ * Re-displays a mandatory rules panel immediately if at least 1.0 second has
+ * elapsed since the previous display and no competing menu is open; otherwise
+ * defers to the 3.0-second retry timer to prevent usermessage flooding.
+ *
+ * @param client    Client index to re-prompt.
+ */
+void RequeueMandatoryPrompt(int client)
+{
+    if ((GetEngineTime() - g_Player[client].menuShownTime) >= 1.0 && GetClientMenu(client) == MenuSource_None)
+    {
+        ShowRulesMenu(client, false);
+    }
+    else
+    {
+        g_Player[client].StartRetryTimer(false);
+    }
+}
+
+/**
  * Broadcasts a sanitized public chat notice when a player declines the rules.
  *
  * @param client    Client index who declined the rules.
@@ -2196,16 +2206,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             {
                 g_Player[param1].exitDismissCount++;
                 g_Player[param1].adminForced = wasAdminForced;
-                /* Throttle rapid accidental slot9 re-displays (< 1.0s since menuShownTime)
-                 * via StartRetryTimer() so holding key 9 cannot flood usermessages. */
-                if ((nowSlot9 - g_Player[param1].menuShownTime) >= 1.0 && GetClientMenu(param1) == MenuSource_None)
-                {
-                    ShowRulesMenu(param1, false);
-                }
-                else
-                {
-                    g_Player[param1].StartRetryTimer(false);
-                }
+                RequeueMandatoryPrompt(param1);
                 return 0;
             }
 
@@ -2240,17 +2241,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             if (wasAdminForced || g_Player[param1].exitDismissCount < 3)
             {
                 g_Player[param1].exitDismissCount++;
-                /* Throttle rapid synchronous re-displays (< 1.0s since menuShownTime)
-                 * via StartRetryTimer() to prevent reliable channel overflow / usermessage
-                 * flooding from held keys or automated menuselect binds. */
-                if ((GetEngineTime() - g_Player[param1].menuShownTime) >= 1.0 && GetClientMenu(param1) == MenuSource_None)
-                {
-                    ShowRulesMenu(param1, false);
-                }
-                else
-                {
-                    g_Player[param1].StartRetryTimer(false);
-                }
+                RequeueMandatoryPrompt(param1);
             }
             else
             {
@@ -2499,17 +2490,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     {
                         g_Player[param1].exitDismissCount++;
                         g_Player[param1].adminForced = wasAdminForced;
-                        /* Only re-send synchronously if at least 1.0s has elapsed since the
-                         * panel was displayed; otherwise defer to the 3.0s retry timer so
-                         * holding key 0 (slot10) cannot flood usermessages. */
-                        if ((GetEngineTime() - g_Player[param1].menuShownTime) >= 1.0 && GetClientMenu(param1) == MenuSource_None)
-                        {
-                            ShowRulesMenu(param1, false);
-                        }
-                        else
-                        {
-                            g_Player[param1].StartRetryTimer(false);
-                        }
+                        RequeueMandatoryPrompt(param1);
                     }
                     else
                     {
