@@ -1,8 +1,49 @@
 #!/usr/bin/env python3
-"""Static SourcePawn 1.12 compliance and anti-pattern linter.
+"""
+                                      :---.
+                                   :---------
+                                :-----:  .------.
+                             :-----:---   --:------.
+                          :-----:------   -----:------.
+                       :-----:---------   --------:------.
+                    :-----:------------   -----------:------.
+                 :-----:-------.   ----   ----  .:------:------.
+              .-----:  :---:       ----   ----       :---  .------.
+           .-----:     :---:       ----   ----                .------.
+        .-----:        :---:       ----   ----                   .-----:
+     .-----:           :---:       ----   ----                      .-----:
+  .------              :---------------   ----   :------:              .-----:
+ :-----.               :---------------   ----   --------               .:-----
+    :-----.            :---::---::::--:   ----   ... ----             :-----.
+       :-----.         :---: :---.        ----       ----          :-----.
+          :-----.      :---:  ----        ----       ----       :-----.
+            .------.   :---:   ----       ----       ----    :-----.
+               .------.:---:    ---:      ----    .:----- :-----:
+                  .------:-:    .---.     ----.:-------:-----:
+                     .------.    :---     ----------:-----:
+                        .------.  ---:    -------..----:
+                           .------.---    ----..----:
+                              .-----------..----:
+                                 .-----------:
+                                    .-----:
+
+Static SourcePawn 1.12 compliance and anti-pattern linter.
 
 Copyright (C) Radioactive Gaming
 License: GPL-3.0-or-later
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://gnu.org>.
 """
 
 from pathlib import Path
@@ -93,6 +134,20 @@ def lint_file(file_path: Path) -> list[str]:
                 errors.append(f"{file_path}:{line_no}: Removed SourcePawn keyword '{tok}'.")
             if tok in BANNED_NATIVES:
                 errors.append(f"{file_path}:{line_no}: Banned/deprecated native '{tok}'.")
+
+        # Block repeating timers that omit TIMER_FLAG_NO_MAPCHANGE (prevents map-change handle leaks).
+        if ("CreateTimer" in tokens or "CreateDataTimer" in tokens) and "TIMER_REPEAT" in tokens:
+            if "TIMER_FLAG_NO_MAPCHANGE" not in tokens:
+                errors.append(
+                    f"{file_path}:{line_no}: TIMER_REPEAT used without TIMER_FLAG_NO_MAPCHANGE."
+                )
+
+    # Block ServerCommand/ClientCommand with %s string interpolation (command injection risk).
+    for line_no, raw_line in enumerate(raw_text.splitlines(), start=1):
+        if re.search(r"\b(ServerCommand|ClientCommand)\s*\([^)]*%s", raw_line):
+            errors.append(
+                f"{file_path}:{line_no}: Unsafe '%s' interpolation in ServerCommand/ClientCommand."
+            )
 
     # Scan brace-delimited blocks for enum struct global accesses and expensive tick calls.
     lines = clean_text.splitlines()
