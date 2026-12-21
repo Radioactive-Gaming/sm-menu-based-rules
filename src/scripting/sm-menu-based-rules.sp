@@ -76,6 +76,7 @@ enum struct Player
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
     bool replacingPanel;   /**< True while panel.Send() is replacing an active rules panel on the same tick. */
     bool optionsActive;    /**< True if the active mandatory panel rendered Agree/Disagree options. */
+    bool panelHadOptions;  /**< True if the most recently sent rules panel rendered Agree/Disagree options. */
     bool adminForced;      /**< True when the active/queued prompt was triggered manually via sm_showrules. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
     bool explicitDisagree; /**< True if the pending kick was triggered by explicit Disagree (slot 9). */
@@ -119,6 +120,7 @@ enum struct Player
         this.mandatoryActive           = false;
         this.replacingPanel            = false;
         this.optionsActive             = false;
+        this.panelHadOptions           = false;
         if (!keepAdminForced)
         {
             this.adminForced           = false;
@@ -1718,6 +1720,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     g_Player[client].replacingPanel  = true;
     g_Player[client].mandatoryActive = showOptions;
     g_Player[client].optionsActive   = showOptions;
+    g_Player[client].panelHadOptions = showOptions;
     g_Player[client].menuShownTime   = GetEngineTime();
     g_Player[client].panelDisplayTime = g_PluginState.menuTime;
 
@@ -1752,6 +1755,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
             bool alreadyHandled = (showOptions && !g_Player[client].mandatoryActive);
             g_Player[client].mandatoryActive = false;
             g_Player[client].optionsActive   = false;
+            g_Player[client].panelHadOptions = false;
 
             if (alreadyHandled)
             {
@@ -1768,6 +1772,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
              * retry attempts before re-queuing for the next round. */
             g_Player[client].mandatoryActive = false;
             g_Player[client].optionsActive   = false;
+            g_Player[client].panelHadOptions = false;
             g_Player[client].StartRetryTimer(true);
         }
     }
@@ -1961,10 +1966,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     /* Allow a late Agree selection (slot 4) to cancel a pending timeout kick or
      * record agreement if the client clicked Agree after a live ConVar toggle
      * cleared mandatoryActive while the panel was still open on their HUD. */
+    /* Require panelHadOptions so clicking "Close" (slot 4) on a voluntary !rules
+     * panel or a sm_showrules_showmenuoptions 0 close-only panel never falsely
+     * records a rules agreement timestamp or persists a ClientPrefs cookie. */
     if (!g_Player[param1].mandatoryActive)
     {
         int now = GetTime();
-        if (action == MenuAction_Select && param2 == 4 &&
+        bool panelOfferedAgree = g_Player[param1].panelHadOptions;
+        g_Player[param1].panelHadOptions = false;
+
+        if (action == MenuAction_Select && param2 == 4 && panelOfferedAgree &&
             (g_Player[param1].kickPending || !g_PluginState.showMenuOptions ||
              !g_Player[param1].HasValidAgreement(now, g_PluginState.expiration)))
         {
@@ -2009,6 +2020,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         bool wasAdminForced = g_Player[param1].adminForced;
         g_Player[param1].mandatoryActive = false;
         g_Player[param1].optionsActive = false;
+        g_Player[param1].panelHadOptions = false;
         g_Player[param1].adminForced = false;
 
         /* A menu selection confirms the panel rendered on the client; clear any
