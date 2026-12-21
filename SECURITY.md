@@ -6,8 +6,8 @@ Only the latest major release of **Menu Based Rules (`sm-menu-based-rules`)** re
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 2.2.x   | :white_check_mark: |
-| < 2.2.0 | :x:                |
+| 2.4.x   | :white_check_mark: |
+| < 2.4.0 | :x:                |
 
 ---
 
@@ -25,7 +25,7 @@ If you discover a potential security issue (such as rules enforcement bypass, pr
 
 ### What to Include in Your Report
 To help us investigate and resolve the issue quickly, please include:
-* **Plugin Version & SourceMod Version** (e.g., `sm-menu-based-rules v2.2.1` on SourceMod `1.12.X`).
+* **Plugin Version & SourceMod Version** (e.g., `sm-menu-based-rules v2.4.0` on SourceMod `1.12.X`).
 * **Game / Server Environment** (e.g., Team Fortress 2 on Debian 13.8).
 * **Description of the Vulnerability** and its potential impact.
 * **Step-by-Step Reproduction Instructions** or proof-of-concept configuration/commands.
@@ -45,5 +45,7 @@ To help us investigate and resolve the issue quickly, please include:
 
 When evaluating potential issues, please keep the following server trust boundaries in mind:
 * **Trusted Administrators:** Server operators with RCON access, `ADMFLAG_ROOT` (`z`), `ADMFLAG_KICK` (`c`), or the `sm_showrules_bypass` override are considered trusted administrators.
-* **Untrusted Players:** Connected game clients are treated as untrusted input sources (including player display names, chat triggers, `menuselect` inputs, and menu cancellation events).
-* **ClientPrefs Cookie Integrity:** Agreement timestamps are persisted via the `CookieAccess_Protected` `showrules` cookie and validated against zero, non-numeric, and future timestamps (`0 < timestamp <= GetTime()`).
+* **Untrusted Players:** Connected game clients are treated as untrusted input sources (including player display names, chat triggers, `menuselect` inputs, menu cancellation events, `QueryClientConVar` responses, and unauthorized map-transition command attempts).
+* **Bounded Deferrals & Dismissals:** Active players cannot evade mandatory prompts indefinitely. Panel dismissals (`0` / `MenuCancel_Exit` and non-navigation out-of-range `menuselect` slots) are capped at 3 per cycle, and guarded accidental `9` presses are capped at 1 re-prompt before triggering refusal enforcement, while valid page navigation keys (`6` and `7`) browse pages without resetting prompt timers. Chat-activity deferrals are capped at 3 per cycle, `!rules` cannot reset an already-visible prompt's timer, and confirmed map presence (`sessionActed`) enforces timeout kicks on the first expiration (and `cl_showtextmsg 0` display-failure policies when display failures occur) even if a player camps in Spectator or pauses movement.
+* **Mandatory Join Preservation on `sm_showrules`:** Running `sm_showrules` on a player who still owes an initial rules agreement preserves mandatory join-enforcement kicks rather than downgrading the prompt to non-kicking mode.
+* **ClientPrefs Cookie Integrity:** Agreement timestamps are persisted via the `CookieAccess_Protected` `showrules` cookie and validated against zero, non-numeric, and far-future timestamps (`0 < timestamp <= GetTime() + 300`, allowing a 300-second tolerance for minor NTP clock drift).

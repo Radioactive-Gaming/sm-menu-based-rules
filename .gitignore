@@ -1,0 +1,41 @@
+# Compiled SourcePawn Plugins
+*.smx
+
+# SourceMod Compiler & Tools (if stored locally in the repo for building)
+spcomp
+spcomp.exe
+spcomp64
+spcomp64.exe
+compile.sh
+compile.exe
+
+# Common Build & Release Output Directories
+build/
+compiled/
+bin/
+dist/
+releases/
+
+# IDE & Editor Settings
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+
+# OS Generated Files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# Logs & Temporary Files
+*.log
+*.tmp
+*.bak
