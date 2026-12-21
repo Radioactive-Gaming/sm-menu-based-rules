@@ -47,7 +47,7 @@
 #define MAX_RULE_LINES       10
 #define MAX_RULE_LINE_LENGTH 512
 #define MAX_MENU_TEXT_LENGTH 128
-#define MAX_PANEL_PAYLOAD    480
+#define MAX_PANEL_PAYLOAD    440
 #define PLUGIN_AUTHORS       "XARiUS, X8ETr1x, TheOGCaptainUndies"
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
@@ -63,6 +63,7 @@ enum struct Player
     int index;             /**< Client slot index (1 to MaxClients). */
     int userId;            /**< Cached client UserID for fast timer creation without native calls. */
     int agreedTimestamp;   /**< Unix timestamp of the client's last valid rules agreement (0 if none). */
+    float firstPromptTime; /**< Engine timestamp when the current mandatory prompt cycle began. */
     float menuShownTime;   /**< Engine timestamp when the active mandatory rules panel was sent. */
     float readySinceTime;  /**< Engine timestamp when the client first passed team/class readiness checks. */
     float actedSinceTime;  /**< Engine timestamp when the client first sent confirmed input this map. */
@@ -87,7 +88,10 @@ enum struct Player
     bool awaitingHudQuery; /**< True while an in-flight QueryClientConVar for cl_showtextmsg is pending for this slot. */
     bool hasSpawned;       /**< True once the client has spawned alive at least once this session. */
     bool hasActed;         /**< True once the client has sent any button/impulse input or menu response. */
+    bool sessionActed;     /**< True once the client has confirmed live keyboard/mouse presence this map. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
+    int chatDeferCount;    /**< Number of times recent chat activity has deferred enforcement this cycle. */
+    int exitDismissCount;  /**< Number of times slot 0 (MenuCancel_Exit) has dismissed the prompt this cycle. */
     int panelDisplayTime;  /**< Duration in seconds configured when the active rules panel was sent. */
     int lastButtons;       /**< Previous tick's IN_* button bitmask to detect actual state changes vs stuck/Alt-Tab keys. */
     int kickSerial;        /**< Monotonic generation counter invalidating cancelled kick timers. */
@@ -117,6 +121,9 @@ enum struct Player
     void ClearPromptState(bool keepAdminForced = false)
     {
         this.displayCount              = 0;
+        this.chatDeferCount            = 0;
+        this.exitDismissCount          = 0;
+        this.firstPromptTime           = 0.0;
         this.mandatoryActive           = false;
         this.replacingPanel            = false;
         this.optionsActive             = false;
@@ -550,6 +557,7 @@ public void OnMapStart()
             g_Player[i].ClearPromptState();
             g_Player[i].hasSpawned       = false;
             g_Player[i].hasActed         = false;
+            g_Player[i].sessionActed     = false;
             g_Player[i].actedSinceTime   = 0.0;
             g_Player[i].lastInputTime    = 0.0;
             g_Player[i].lastChatTime     = 0.0;
@@ -774,6 +782,22 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
     /* Only record active gameplay input while alive on an active team (team > 1);
      * Spectator camera-cycling buttons (team == 1) must not mark a player active
      * or bypass accidental slot9 protection. */
+    if (hasFreshInput &&
+        !IsFakeClient(client) &&
+        team >= 1 &&
+        IsClientReadyForMenu(client))
+    {
+        /* Require a 5.0s settle window in Spectator (team == 1) so clicking to
+         * dismiss the initial HTML MOTD VGUI screen does not falsely mark an AFK
+         * spectator as actively present. */
+        float nowPresence = GetEngineTime();
+        float requiredSettle = (team == 1) ? 5.0 : 1.0;
+        if ((nowPresence - g_Player[client].readySinceTime) >= requiredSettle)
+        {
+            g_Player[client].sessionActed = true;
+        }
+    }
+
     if (hasOngoingInput &&
         !IsFakeClient(client) &&
         isAliveActiveTeam &&
@@ -803,6 +827,7 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
             if (!g_Player[client].hasActed && hasFreshInput)
             {
                 g_Player[client].hasActed = true;
+                g_Player[client].sessionActed = true;
                 g_Player[client].actedSinceTime = nowEngine;
             }
 
@@ -1295,9 +1320,17 @@ public Action Command_AdminShowRules(int client, int args)
             continue;
         }
 
-        /* Mark this display as admin-forced so menu timeouts or display retries
-         * do not trigger automatic join-enforcement kicks. */
-        g_Player[target].adminForced = true;
+        /* Only mark this display as non-kicking adminForced if automatic join
+         * enforcement is disabled, the target is an exempt admin, or the target
+         * already holds a valid agreement—so running sm_showrules on an unverified
+         * new player cannot strip mandatory join-enforcement kicks. */
+        bool isExemptAdmin = (!g_PluginState.showToAdmins &&
+                              CheckCommandAccess(target, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
+        bool requiresMandatoryJoin = (g_PluginState.enabled &&
+                                      g_PluginState.showOnJoin &&
+                                      !isExemptAdmin &&
+                                      !g_Player[target].HasValidAgreement(GetTime(), g_PluginState.expiration));
+        g_Player[target].adminForced = !requiresMandatoryJoin;
 
         /* Cancel any pending join-enforcement kick flag if an admin manually
          * overrides the prompt with sm_showrules. */
@@ -1373,7 +1406,11 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
          * panel behind an active VGUI overlay. */
         if (g_Player[client].mandatoryActive || g_Player[client].retryTimer != null)
         {
-            if (g_Player[client].mandatoryActive || (IsClientReadyForMenu(client) && GetClientMenu(client) == MenuSource_None))
+            /* Only re-send when no menu is currently open on the client's HUD so
+             * spamming !rules while the mandatory panel is already visible cannot
+             * repeatedly reset menuShownTime and evade timeout enforcement. */
+            if (GetClientMenu(client) == MenuSource_None &&
+                (g_Player[client].mandatoryActive || IsClientReadyForMenu(client)))
             {
                 delete g_Player[client].retryTimer;
                 g_Player[client].displayCount = 0;
@@ -1609,52 +1646,36 @@ bool ShouldCountDisplayFailure(int client)
 
     float nowEngine = GetEngineTime();
     bool recentlyChatted = (g_Player[client].lastChatTime > 0.0 &&
-                            (nowEngine - g_Player[client].lastChatTime) <= 5.0);
+                            (nowEngine - g_Player[client].lastChatTime) <= 5.0 &&
+                            g_Player[client].chatDeferCount < 3);
     if (g_Player[client].combatUntilTime > nowEngine || recentlyChatted)
     {
+        if (recentlyChatted)
+        {
+            g_Player[client].chatDeferCount++;
+        }
         return false;
     }
 
-    /**
-     * Require recent post-readiness input within the last 15.0 seconds so
-     * players who moved earlier in the map and later went AFK in spawn
-     * do not accumulate display-failure kicks while away from keyboard.
-     */
     bool recentlyActive = g_Player[client].hasActed &&
                           g_Player[client].lastInputTime > 0.0 &&
                           ((nowEngine - g_Player[client].lastInputTime) <= 15.0);
 
-    if (!recentlyActive)
+    /* Require either recent alive gameplay input (within 15.0s) or confirmed
+     * map presence (sessionActed) so truly AFK spawn/MOTD clients are not
+     * penalized, while active players or Spectators with cl_showtextmsg 0
+     * cannot evade display-failure warnings and kicks between 3.0s timer ticks. */
+    if (!recentlyActive && !g_Player[client].sessionActed)
     {
         return false;
     }
 
-    /**
-     * Require fresh input within the last 3.0 seconds (one retry interval).
-     * When a player opens chat (messagemode/messagemode2), the Steam Overlay, an
-     * external VGUI window (e.g., plugin MOTD), or Alt-Tabs with a stuck/toggle-bound
-     * button held, fresh input transitions cease while VGUI suppresses radio panels;
-     * unconditionally requiring fresh input within the current retry window prevents
-     * kicking players in VGUI overlays or with held keys.
-     */
-    if ((nowEngine - g_Player[client].lastInputTime) > 3.0)
-    {
-        return false;
-    }
-
-    /* Active-team players (team > 1) must currently be alive and have sent at least
-     * one recent post-ready control/menu input before display failures count
-     * toward kicks, preventing dead players in single-life rounds from being kicked. */
     if (IsPlayerAlive(client))
     {
         g_Player[client].hasSpawned = true;
-        return true;
     }
 
-    /* Never penalize display failures for Spectators (team 1) or dead players,
-     * as camera-switching buttons (Mouse1/Mouse2/Space) and Spectator VGUI overlays
-     * can trigger false input timestamps while blocking radio menu panels. */
-    return false;
+    return true;
 }
 
 /**
@@ -1698,12 +1719,12 @@ void ShowRulesMenu(int client, bool voluntary = false)
         FormatEx(question,        sizeof(question),        "%T", "Agree Question", client);
         FormatEx(optionPrimary,   sizeof(optionPrimary),   "%T", "Yes Option",     client);
         FormatEx(optionSecondary, sizeof(optionSecondary), "%T", "No Option",      client);
-        reservedBytes += strlen(question) + strlen(optionPrimary) + strlen(optionSecondary) + 16;
+        reservedBytes += strlen(question) + strlen(optionPrimary) + strlen(optionSecondary) + 24;
     }
     else
     {
         FormatEx(optionPrimary, sizeof(optionPrimary), "%T", "Close Option", client);
-        reservedBytes += strlen(optionPrimary) + 8;
+        reservedBytes += strlen(optionPrimary) + 12;
     }
 
     int remainingBytes = MAX_PANEL_PAYLOAD - reservedBytes;
@@ -1716,8 +1737,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
         if (ruleLine[0] != '\0' && ruleLine[1] != '\0')
         {
-            int lineLen = strlen(ruleLine) + 2;
-            if (remainingBytes <= 2)
+            /* Account for SourceMod Panel.DrawText() formatting prefix and newline overhead. */
+            int lineLen = strlen(ruleLine) + 4;
+            if (remainingBytes <= 4)
             {
                 truncatedRules = true;
                 break;
@@ -1725,7 +1747,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
             if (lineLen > remainingBytes)
             {
-                int safeCut = remainingBytes - 2;
+                int safeCut = remainingBytes - 4;
                 ruleLine[safeCut] = '\0';
                 TrimIncompleteUtf8(ruleLine, 0, safeCut);
                 truncatedRules = true;
@@ -1734,7 +1756,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
             if (ruleLine[0] != '\0')
             {
                 panel.DrawText(ruleLine);
-                remainingBytes -= (strlen(ruleLine) + 2);
+                remainingBytes -= (strlen(ruleLine) + 4);
             }
         }
     }
@@ -1771,6 +1793,10 @@ void ShowRulesMenu(int client, bool voluntary = false)
     g_Player[client].mandatoryActive = showOptions;
     g_Player[client].optionsActive   = showOptions;
     g_Player[client].panelHadOptions = showOptions;
+    if (showOptions && g_Player[client].firstPromptTime <= 0.0)
+    {
+        g_Player[client].firstPromptTime = GetEngineTime();
+    }
     g_Player[client].menuShownTime   = GetEngineTime();
     g_Player[client].panelDisplayTime = g_PluginState.menuTime;
 
@@ -2045,6 +2071,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             /* Player actively selected Agree; mark input as confirmed. */
             float nowEngine = GetEngineTime();
             g_Player[param1].hasActed = true;
+            g_Player[param1].sessionActed = true;
             g_Player[param1].actedSinceTime = nowEngine;
             g_Player[param1].lastInputTime = nowEngine;
 
@@ -2073,6 +2100,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         float priorLastInputTime = g_Player[param1].lastInputTime;
         float nowEngine = GetEngineTime();
         g_Player[param1].hasActed = true;
+        g_Player[param1].sessionActed = true;
         g_Player[param1].lastInputTime = nowEngine;
         if (g_Player[param1].actedSinceTime <= 0.0)
         {
@@ -2141,15 +2169,17 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             bool hasRecentPriorInput = (hadPriorActed &&
                                         priorLastInputTime > 0.0 &&
                                         (nowSlot9 - priorLastInputTime) <= 1.5);
-            if ((nowSlot9 - g_Player[param1].menuShownTime) < 2.0 ||
-                (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
-                (!wasAdminForced && g_Player[param1].lastWeaponSelectTime > 0.0 && (nowSlot9 - g_Player[param1].lastWeaponSelectTime) <= 1.5) ||
-                (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
-                (!wasAdminForced && g_Player[param1].lastChatTime > 0.0 && (nowSlot9 - g_Player[param1].lastChatTime) <= 2.0) ||
-                (!wasAdminForced && (GetClientTeam(param1) <= 1 || !IsPlayerAlive(param1))) ||
-                (!wasAdminForced && !IsClientReadyForMenu(param1)) ||
-                (!wasAdminForced && !hasRecentPriorInput))
+            bool isLikelyAccidentalSlot9 = ((nowSlot9 - g_Player[param1].menuShownTime) < 2.0 ||
+                                            (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
+                                            (!wasAdminForced && g_Player[param1].lastWeaponSelectTime > 0.0 && (nowSlot9 - g_Player[param1].lastWeaponSelectTime) <= 1.5) ||
+                                            (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
+                                            (!wasAdminForced && g_Player[param1].lastChatTime > 0.0 && (nowSlot9 - g_Player[param1].lastChatTime) <= 2.0) ||
+                                            (!wasAdminForced && (GetClientTeam(param1) <= 1 || !IsPlayerAlive(param1))) ||
+                                            (!wasAdminForced && !IsClientReadyForMenu(param1)) ||
+                                            (!wasAdminForced && !hasRecentPriorInput));
+            if (isLikelyAccidentalSlot9 && (wasAdminForced || g_Player[param1].exitDismissCount < 3))
             {
+                g_Player[param1].exitDismissCount++;
                 g_Player[param1].adminForced = wasAdminForced;
                 /* Throttle rapid accidental slot9 re-displays (< 1.0s since menuShownTime)
                  * via StartRetryTimer() so holding key 9 cannot flood usermessages. */
@@ -2201,16 +2231,45 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         g_Player[param1].adminForced = wasAdminForced;
         if (!g_PluginState.intermissionCalled && hadOptions)
         {
-            /* Throttle rapid synchronous re-displays (< 1.0s since menuShownTime)
-             * via StartRetryTimer() to prevent reliable channel overflow / usermessage
-             * flooding from held keys or automated menuselect binds. */
-            if ((GetEngineTime() - g_Player[param1].menuShownTime) >= 1.0 && GetClientMenu(param1) == MenuSource_None)
+            /* Count unexpected menuselect slots toward exitDismissCount so players
+             * cannot send menuselect 1-8 to dismiss the panel indefinitely without
+             * reaching timeout or triggering slot 0/9 enforcement. */
+            if (wasAdminForced || g_Player[param1].exitDismissCount < 3)
             {
-                ShowRulesMenu(param1, false);
+                g_Player[param1].exitDismissCount++;
+                /* Throttle rapid synchronous re-displays (< 1.0s since menuShownTime)
+                 * via StartRetryTimer() to prevent reliable channel overflow / usermessage
+                 * flooding from held keys or automated menuselect binds. */
+                if ((GetEngineTime() - g_Player[param1].menuShownTime) >= 1.0 && GetClientMenu(param1) == MenuSource_None)
+                {
+                    ShowRulesMenu(param1, false);
+                }
+                else
+                {
+                    g_Player[param1].StartRetryTimer(false);
+                }
             }
             else
             {
-                g_Player[param1].StartRetryTimer(false);
+                g_Player[param1].adminForced = false;
+                bool isExemptAdmin = (!g_PluginState.showToAdmins &&
+                                      CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
+                if (!isExemptAdmin && g_PluginState.showMenuOptions && g_PluginState.showOnJoin)
+                {
+                    char rawClientName[MAX_NAME_LENGTH];
+                    char safeClientName[MAX_NAME_LENGTH];
+                    GetClientName(param1, rawClientName, sizeof(rawClientName));
+                    SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+
+                    for (int i = 1; i <= MaxClients; i++)
+                    {
+                        if (IsClientInGame(i) && !IsFakeClient(i))
+                        {
+                            PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
+                        }
+                    }
+                    g_Player[param1].ScheduleKick(0.5, true);
+                }
             }
         }
     }
@@ -2291,7 +2350,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     bool recentlyActive = (g_Player[param1].lastInputTime > 0.0 &&
                                            (nowEngine - g_Player[param1].lastInputTime) <= 5.0);
                     bool recentlyChatted = (g_Player[param1].lastChatTime > 0.0 &&
-                                            (nowEngine - g_Player[param1].lastChatTime) <= 5.0);
+                                            (nowEngine - g_Player[param1].lastChatTime) <= 5.0 &&
+                                            g_Player[param1].chatDeferCount < 3);
 
                     /* Enforce a 10.0s absolute floor and the maximum of the live
                      * sm_showrules_menutime and the duration active when the panel was sent
@@ -2300,16 +2360,25 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                                             ? g_PluginState.menuTime
                                             : g_Player[param1].panelDisplayTime;
                     float minRequiredDisplay = (effectiveMenuTime > 10) ? float(effectiveMenuTime) : 10.0;
-                    if ((nowEngine - g_Player[param1].menuShownTime) < minRequiredDisplay ||
+                    float elapsedPromptTime = (g_Player[param1].firstPromptTime > 0.0)
+                                              ? (nowEngine - g_Player[param1].firstPromptTime)
+                                              : (nowEngine - g_Player[param1].menuShownTime);
+                    /* Once a player has confirmed active presence this map (sessionActed),
+                     * do not allow camping in Spectator, self-killing, or pausing movement
+                     * for 5s right before timeout to defer mandatory rules enforcement forever. */
+                    bool activeGameplayReady = (team > 1 && IsPlayerAlive(param1) &&
+                                                g_Player[param1].hasActed && recentlyActive);
+                    if (elapsedPromptTime < minRequiredDisplay ||
                         !IsClientReadyForMenu(param1) ||
                         IsClientControlsFrozen(param1) ||
                         g_Player[param1].combatUntilTime > nowEngine ||
                         recentlyChatted ||
-                        team <= 1 ||
-                        !g_Player[param1].hasActed ||
-                        !recentlyActive ||
-                        !IsPlayerAlive(param1))
+                        (!g_Player[param1].sessionActed && !activeGameplayReady))
                     {
+                        if (recentlyChatted)
+                        {
+                            g_Player[param1].chatDeferCount++;
+                        }
                         g_Player[param1].panelHadOptions = false;
                         g_Player[param1].displayCount = 0;
                         g_Player[param1].StartRetryTimer(false);
@@ -2394,12 +2463,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_Interrupted:
             {
                 /* Another server menu/vote (e.g., MapChooser/RTV) superseded the rules panel.
-                 * Reset displayCount since the panel was actively displayed prior to interruption,
+                 * Preserve displayCount so competing menus do not erase accumulated display-failure
+                 * attempts on clients with cl_showtextmsg 0,
                  * while preserving HUD suppression/warning tracking so competing menus do not
                  * desynchronize hudChecked and hudSuppressed state.
                  * and re-queue cleanly so competing server menus do not kick players. */
                 g_Player[param1].panelHadOptions = false;
-                g_Player[param1].displayCount = 0;
                 /* Only re-queue if the interrupted panel required mandatory Agree/Disagree options. */
                 /* Also preserve and re-queue admin-forced prompts interrupted during
                  * intermission so sm_showrules requests are not silently dropped. */
@@ -2441,17 +2510,46 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     (g_PluginState.showOnJoin || wasAdminForced) &&
                     (wasAdminForced || !g_Player[param1].HasValidAgreement(GetTime(), g_PluginState.expiration)))
                 {
-                    g_Player[param1].adminForced = wasAdminForced;
-                    /* Only re-send synchronously if at least 1.0s has elapsed since the
-                     * panel was displayed; otherwise defer to the 3.0s retry timer so
-                     * holding key 0 (slot10) cannot flood usermessages. */
-                    if ((GetEngineTime() - g_Player[param1].menuShownTime) >= 1.0 && GetClientMenu(param1) == MenuSource_None)
+                    /* Allow up to 3 slot 0 dismissals per prompt cycle for closing VGUI/buy
+                     * overlays; treat repeated dismissals beyond that as an explicit refusal
+                     * so players cannot indefinitely evade the rules by pressing 0. */
+                    if (wasAdminForced || g_Player[param1].exitDismissCount < 3)
                     {
-                        ShowRulesMenu(param1, false);
+                        g_Player[param1].exitDismissCount++;
+                        g_Player[param1].adminForced = wasAdminForced;
+                        /* Only re-send synchronously if at least 1.0s has elapsed since the
+                         * panel was displayed; otherwise defer to the 3.0s retry timer so
+                         * holding key 0 (slot10) cannot flood usermessages. */
+                        if ((GetEngineTime() - g_Player[param1].menuShownTime) >= 1.0 && GetClientMenu(param1) == MenuSource_None)
+                        {
+                            ShowRulesMenu(param1, false);
+                        }
+                        else
+                        {
+                            g_Player[param1].StartRetryTimer(false);
+                        }
                     }
                     else
                     {
-                        g_Player[param1].StartRetryTimer(false);
+                        g_Player[param1].adminForced = false;
+                        bool isExemptAdmin = (!g_PluginState.showToAdmins &&
+                                              CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
+                        if (!isExemptAdmin && g_PluginState.showMenuOptions && g_PluginState.showOnJoin)
+                        {
+                            char rawClientName[MAX_NAME_LENGTH];
+                            char safeClientName[MAX_NAME_LENGTH];
+                            GetClientName(param1, rawClientName, sizeof(rawClientName));
+                            SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+
+                            for (int i = 1; i <= MaxClients; i++)
+                            {
+                                if (IsClientInGame(i) && !IsFakeClient(i))
+                                {
+                                    PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
+                                }
+                            }
+                            g_Player[param1].ScheduleKick(0.5, true);
+                        }
                     }
                     return 0;
                 }
@@ -2735,8 +2833,8 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
          */
         if (!wasExplicitDisagree &&
             IsClientInGame(client) &&
-            (!IsClientReadyForMenu(client) || GetClientTeam(client) <= 1 || !IsPlayerAlive(client) ||
-             !g_Player[client].hasActed ||
+            (!IsClientReadyForMenu(client) ||
+             (!g_Player[client].sessionActed && (GetClientTeam(client) <= 1 || !IsPlayerAlive(client) || !g_Player[client].hasActed)) ||
              GetClientMenu(client) != MenuSource_None))
         {
             g_Player[client].StartRetryTimer(false);
@@ -2750,13 +2848,18 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
          */
         float nowEngine = GetEngineTime();
         bool recentlyChatted = (g_Player[client].lastChatTime > 0.0 &&
-                                (nowEngine - g_Player[client].lastChatTime) <= 5.0);
+                                (nowEngine - g_Player[client].lastChatTime) <= 5.0 &&
+                                g_Player[client].chatDeferCount < 3);
         bool stillRecentlyActive = (g_Player[client].lastInputTime > 0.0 &&
                                     (nowEngine - g_Player[client].lastInputTime) <= 5.5);
         if (!wasExplicitDisagree &&
             (g_Player[client].combatUntilTime > nowEngine || recentlyChatted ||
-             !stillRecentlyActive))
+             (!g_Player[client].sessionActed && !stillRecentlyActive)))
         {
+            if (recentlyChatted)
+            {
+                g_Player[client].chatDeferCount++;
+            }
             g_Player[client].StartRetryTimer(false);
             return Plugin_Stop;
         }

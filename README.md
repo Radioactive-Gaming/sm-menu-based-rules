@@ -10,11 +10,11 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
 - **Chat & Admin Commands:** Players can view the rules anytime with `!rules` or `/rules`, and admins can send the rules menu to specific players with `sm_showrules`.
 - **Smart Protection Against Unfair Kicks:**
   - **Loading & Team Screens:** Waits until players finish reading the MOTD and pick a team and class (with a 5-second grace period in games without class selection).
-  - **Combat, Chat & Competing Menus:** Delays prompts and timeout kicks while players are fighting, typing in chat, or using another plugin's menu.
-  - **AFK, Overlays & Spectators:** Never kicks Spectators, dead players, or frozen players. Timeout kicks only trigger for alive, active players who have moved or pressed buttons recently (ignoring held Alt-Tab keys) after the full menu timer has elapsed (at least 10 seconds).
+  - **Combat, Chat & Competing Menus:** Delays prompts and timeout kicks while players are fighting, typing in chat (up to 3 deferrals per prompt cycle), or using another plugin's menu.
+  - **AFK, Overlays & Presence Verification:** Never kicks frozen players or genuinely AFK joiners who have not confirmed keyboard/mouse presence (`sessionActed`). Once a player confirms active presence on the map (including active Spectators after a 5-second MOTD settle window), timeout kicks trigger after the full prompt duration elapses (at least 10 seconds) even if they later switch to Spectator, self-kill, or pause movement.
   - **Round, Revival & Map Transitions:** Pauses kicks during valid round ends, intermissions, map changes, restarts, team swaps, deaths/in-place revivals, and plugin reloads, and automatically re-queues pending join or admin-forced prompts interrupted by a map transition.
-  - **Accidental Keypress Protection:** Re-shows the rules menu instead of kicking if a player presses `0` (Exit), or presses `9` (No) within 2 seconds of the menu opening, while switching weapons, sprinting/walking, firing or using abilities, during combat, while checking the scoreboard, right after chatting, while dead or spectating, or right after returning from the Steam Overlay or console.
-  - **Hidden HUD Text Warnings:** Checks if a player has disabled game HUD text (`cl_showtextmsg 0`), warns them once in chat to re-enable it or type `!rules`, and gives them a full retry cycle before enforcing a display-failure kick (resetting the warning if `cl_showtextmsg 1` is restored, and enforcing the configured failure policy across repeated timeouts if `cl_showtextmsg 0` remains disabled).
+  - **Accidental Keypress Protection:** Re-shows the rules menu instead of kicking up to 3 times per prompt cycle if a player presses `0` (Exit), sends an out-of-range `menuselect` command, or presses `9` (No) within 2 seconds of the menu opening, while switching weapons, sprinting/walking, firing or using abilities, during combat, while checking the scoreboard, right after chatting, while dead or spectating, or right after returning from the Steam Overlay or console. Beyond 3 dismissals in the same cycle, repeated dismissals are treated as an explicit refusal.
+  - **Hidden HUD Text Warnings:** Checks if an active player (including active Spectators) has disabled game HUD text (`cl_showtextmsg 0`), warns them once in chat to re-enable it or type `!rules`, and gives them a full retry cycle before enforcing a display-failure kick (resetting the warning if `cl_showtextmsg 1` is restored, and enforcing the configured failure policy across repeated timeouts if `cl_showtextmsg 0` remains disabled).
 - **Admin Exemptions:** Automatically skips join prompts for admins (`ADMFLAG_GENERIC` or the `sm_showrules_bypass` override) unless `sm_showrules_showtoadmins` is enabled.
 - **Audit Logs & Name Safety:** Logs forced prompts and rule kicks to SourceMod logs, prevents duplicate kicks, validates saved timestamps against clock drift, and cleans hidden control characters from player names.
 
@@ -46,7 +46,7 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
 | `sm_showrules_showonjoin` | `1` | `0` or `1` | Displays the rules menu automatically when clients join the server (`1` = Yes, `0` = No). |
 | `sm_showrules_showtoadmins` | `0` | `0` or `1` | Displays the rules menu on join to admins (`1` = Yes, `0` = No). |
 | `sm_showrules_displayattempts` | `20` | `1` to `200` | Maximum number of 3-second retry attempts to display the rules menu before giving up. |
-| `sm_showrules_displayfailurekick` | `1` | `0` or `1` | Kicks alive active-team clients if the rules menu cannot be displayed and `cl_showtextmsg` is confirmed suppressed (`0`) after a chat warning and a follow-up retry cycle of at least 3 attempts (`1` = Yes, `0` = No). |
+| `sm_showrules_displayfailurekick` | `1` | `0` or `1` | Kicks active clients (including active Spectators) if the rules menu cannot be displayed and `cl_showtextmsg` is confirmed suppressed (`0`) after a chat warning and a follow-up retry cycle of at least 3 attempts (`1` = Yes, `0` = No). |
 | `sm_showrules_showmenuoptions` | `1` | `0` or `1` | Shows `4. Yes` / `9. No` agreement options instead of a single `4. Close` option (`1` = Agree/Disagree, `0` = Close only). |
 | `sm_showrules_expiration` | `24` | `0` to `87600` | Hours before a previous rules agreement expires (`0` = Never expires, max `87600` hours / 10 years). |
 
@@ -58,7 +58,7 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
 
 | Command | Flag | Description |
 | :--- | :--- | :--- |
-| `sm_showrules <target>` | `ADMFLAG_KICK` (`c`) | Forces the mandatory rules menu to display for the specified player(s). |
+| `sm_showrules <target>` | `ADMFLAG_KICK` (`c`) | Forces the rules menu to display for the specified player(s) (preserves mandatory join-enforcement kicks if the target has not yet agreed to the rules). |
 
 ### Player Chat Commands
 
@@ -144,16 +144,16 @@ Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 1
 
 1. **Disagree (`9. No`)**
    - **Steps:** Press **9** (**No**) while alive and actively moving outside combat (at least 2.0s after the menu appears). Separately test pressing **9** within 2.0s of the menu opening, while switching weapons, during combat, while holding movement/sprint/walk/attack/ability keys or `Tab`, right after chatting, while dead or spectating, or right after returning from the Steam Overlay.
-   - **Expected Result:** Deliberate presses kick the player once and log a single audit entry. Accidental presses under any guarded condition re-display the rules menu instead of kicking.
+   - **Expected Result:** Deliberate presses kick the player once and log a single audit entry. Accidental presses under any guarded condition re-display the rules menu up to 3 times per prompt cycle; a 4th dismissal in the same cycle kicks the player as an explicit refusal.
 2. **Exit (`0`) & Timeout**
-   - **Steps:** Press or hold **0** (**Exit**) while the rules menu is open. Separately let `sm_showrules_menutime` (at least 10s) expire while alive and actively playing outside combat and chat.
-   - **Expected Result:** Pressing **0** re-displays the rules menu (throttled via the retry timer if pressed repeatedly within 1 second to prevent usermessage flooding); letting the timer expire kicks an active player once and logs a single audit entry.
+   - **Steps:** Press or hold **0** (**Exit**) while the rules menu is open. Separately let `sm_showrules_menutime` (at least 10s) expire while active outside combat and chat (including after spamming chat or `!rules`).
+   - **Expected Result:** Pressing **0** re-displays the rules menu up to 3 times (throttled via the retry timer if pressed within 1 second) and kicks on the 4th dismissal; spamming `!rules` or sending more than 3 chat messages does not reset or indefinitely defer timeout enforcement, kicking the active player once and logs a single audit entry.
 3. **AFK, Overlay, Dead, Combat & Intermission Deferral**
-   - **Steps:** Let the menu expire while AFK, Alt-Tabbed, frozen, in the Steam Overlay or console, dead, revived in-place without sending new input, swapped teams, or during round-end and map transitions (including connecting mid-map change or running an invalid `sm_map` command). Separately reload the plugin mid-firefight.
-   - **Expected Result:** Kicks and mid-combat popups are deferred until the player is alive, out of combat, and actively sending post-transition input in-game; pending prompts across map changes re-queue on the new map, and invalid map commands do not stall enforcement.
+   - **Steps:** Let the menu expire while genuinely AFK (before any confirmed map presence), frozen, or during round-end and map transitions (including connecting mid-map change or running an invalid `sm_map` command). Separately confirm active map presence (`sessionActed`) and then self-kill, pause movement, or switch to Spectator right before timeout, or reload the plugin mid-firefight.
+   - **Expected Result:** Kicks and mid-combat popups are deferred for genuinely AFK joiners, frozen players, and active combat/transitions; once a player has confirmed active presence on the map, pausing movement, self-killing, or camping in Spectator no longer prevents timeout enforcement.
 4. **Held Keys, Scoreboard, Spectator & Hidden HUD Text (`cl_showtextmsg 0`)**
-   - **Steps:** Hold a movement key while Alt-Tabbed, tap `Tab` for the scoreboard, let the menu time out in Spectator, or set `cl_showtextmsg 0` while alive across both send failures and repeated menu timeouts (testing both `sm_showrules_displayfailurekick 1` and `0`, as well as toggling `cl_showtextmsg 1` back after the warning).
-   - **Expected Result:** Held keys, scoreboard checks, and Spectator timeouts never cause kicks. Setting `cl_showtextmsg 0` sends one chat warning first and grants a full retry cycle before enforcing a display-failure kick (or stopping retries when `displayfailurekick` is `0`), and restores the warning grace cycle if `cl_showtextmsg 1` is re-enabled.
+   - **Steps:** Hold a movement key while Alt-Tabbed, tap `Tab` for the scoreboard, join Spectator without interacting beyond MOTD dismissal, or set `cl_showtextmsg 0` while active (alive or in Spectator) across both send failures and repeated menu timeouts (testing both `sm_showrules_displayfailurekick 1` and `0`, as well as toggling `cl_showtextmsg 1` back after the warning).
+   - **Expected Result:** Held keys, scoreboard checks, and idle Spectator joins never cause kicks. Active players (including active Spectators) with `cl_showtextmsg 0` receive one chat warning first and a full retry cycle before enforcing a display-failure kick (or stopping retries when `displayfailurekick` is `0`), and restore the warning grace cycle if `cl_showtextmsg 1` is re-enabled.
 5. **Competing Menus**
    - **Steps:** Open another plugin menu (such as `!settings`) while the rules menu is open or during the 0.5-second kick delay.
    - **Expected Result:** The rules menu re-queues cleanly every 3 seconds without penalizing the player.
@@ -164,8 +164,8 @@ Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 1
    - **Steps:** Type `!rules` and `/rules` in chat both before and after accepting the rules (including while `sm_showrules_showonjoin 0`), and press **4** (**Close**) on the read-only panel.
    - **Expected Result:** Re-opens the mandatory **Yes** / **No** menu once ready if a prompt is still pending, or opens the read-only **4. Close** panel without saving an agreement cookie when closed. Commands starting with `/` are hidden from public chat.
 8. **Admin Force Prompt (`sm_showrules`)**
-   - **Steps:** Run `sm_showrules <target>` from console or chat while the target is in-game.
-   - **Expected Result:** Shows the rules menu immediately without auto-kicking on timeout or display failure, and records an admin audit log entry.
+   - **Steps:** Run `sm_showrules <target>` from console or chat on both a player who has already agreed to the rules and an unverified player who has not yet agreed.
+   - **Expected Result:** Shows the rules menu immediately and records an admin audit log entry; already-verified players are not auto-kicked on timeout/dismissal, while unverified players retain mandatory join-enforcement kicks.
 
 ---
 
