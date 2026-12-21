@@ -48,22 +48,11 @@ jobs:
 
           # Validate and stage translation files if src/translations exists.
           if [ -d "src/translations" ]; then
+            # Verify UTF-8 encoding, balanced braces, "en" presence, and format-specifier parity.
+            python3 scripts/validate_translations.py src/translations
+
             mkdir -p build/addons/sourcemod/translations
             while IFS= read -r -d '' phrase_file; do
-              # Verify valid UTF-8 encoding using standard iconv.
-              if ! iconv -f UTF-8 -t UTF-8 "${phrase_file}" > /dev/null 2>&1; then
-                echo "Error: Invalid UTF-8 encoding in ${phrase_file}." >&2
-                exit 1
-              fi
-
-              # Verify balanced KeyValues braces ({ and }) so SourceMod does not fail at runtime.
-              open_braces="$(tr -cd '{' < "${phrase_file}" | wc -c)"
-              close_braces="$(tr -cd '}' < "${phrase_file}" | wc -c)"
-              if [ "${open_braces}" -ne "${close_braces}" ]; then
-                echo "Error: Unbalanced braces in ${phrase_file} (${open_braces} '{' vs ${close_braces} '}')." >&2
-                exit 1
-              fi
-
               # Preserve directory hierarchy (including language subdirectories like de/, ru/, etc.).
               rel_path="${phrase_file#src/translations/}"
               dest_dir="build/addons/sourcemod/translations/$(dirname "${rel_path}")"
