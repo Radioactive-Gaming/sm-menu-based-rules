@@ -69,6 +69,7 @@ enum struct Player
     float lastInputTime;   /**< Engine timestamp of the client's most recent confirmed input tick. */
     float lastChatTime;    /**< Engine timestamp of the client's most recent say/say_team message. */
     float combatUntilTime; /**< Engine timestamp until which an alive player is considered in active combat. */
+    float lastWeaponSelectTime; /**< Engine timestamp of the client's most recent weapon-select command. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool hasCompletedJoinCheck; /**< True once initial join-rules evaluation has executed for this connection. */
@@ -543,6 +544,7 @@ public void OnMapStart()
             g_Player[i].lastChatTime     = 0.0;
             g_Player[i].readySinceTime   = 0.0;
             g_Player[i].combatUntilTime  = 0.0;
+            g_Player[i].lastWeaponSelectTime = 0.0;
             g_Player[i].lastButtons      = 0;
 
             /* Only evaluate join rules on map start for clients whose initial
@@ -732,7 +734,8 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
     int effectivePrevBtns   = (prevButtons & ~IN_SCORE);
     bool hasDeliberateMouse = isAliveActiveTeam && (mouse[0] > 5 || mouse[0] < -5 || mouse[1] > 5 || mouse[1] < -5);
     bool hasFineMouse       = isAliveActiveTeam && g_Player[client].hasActed && (mouse[0] != 0 || mouse[1] != 0);
-    bool hasFreshInput      = (effectiveButtons != effectivePrevBtns) || (impulse != 0) || hasDeliberateMouse;
+    bool hasWeaponSelect    = isAliveActiveTeam && (weapon != 0);
+    bool hasFreshInput      = (effectiveButtons != effectivePrevBtns) || (impulse != 0) || hasWeaponSelect || hasDeliberateMouse;
     /* Require actual input transitions (button press/release, impulse, or mouse
      * movement) so a static stuck/Alt-Tab key cannot refresh lastInputTime while AFK. */
     bool hasOngoingInput    = hasFreshInput || hasFineMouse;
@@ -746,6 +749,13 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
         IsClientReadyForMenu(client))
     {
         float nowEngine = GetEngineTime();
+
+        /* Track explicit weapon-select commands (number keys or scroll wheel) so
+         * players actively switching weapons are not kicked by accidental slot9 hits. */
+        if (hasWeaponSelect)
+        {
+            g_Player[client].lastWeaponSelectTime = nowEngine;
+        }
 
         /* Extend active combat window when an alive player fires or uses secondary attack
          * so mid-map plugin reloads do not pop up radio panels during firefights. */
@@ -1097,6 +1107,7 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
             g_Player[client].lastInputTime  = 0.0;
 
             g_Player[client].combatUntilTime = 0.0;
+            g_Player[client].lastWeaponSelectTime = 0.0;
             g_Player[client].lastButtons    = currentButtons;
         }
     }
@@ -1135,6 +1146,7 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
         g_Player[client].hudSuppressed    = false;
         g_Player[client].awaitingHudQuery = false;
         g_Player[client].combatUntilTime = 0.0;
+        g_Player[client].lastWeaponSelectTime = 0.0;
         g_Player[client].lastButtons = GetClientButtons(client);
         g_Player[client].readySinceTime = (newTeam >= 1) ? GetEngineTime() : 0.0;
 
@@ -2014,16 +2026,19 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             float nowSlot9 = GetEngineTime();
             int activeActionButtons = (IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT |
                                        IN_JUMP | IN_DUCK | IN_USE | IN_RELOAD |
-                                       IN_ATTACK | IN_ATTACK2 | IN_ZOOM |
-                                       IN_WEAPON1 | IN_WEAPON2 | IN_SCORE);
+                                       IN_SPEED | IN_WALK | IN_ATTACK | IN_ATTACK2 |
+                                       IN_ATTACK3 | IN_ALT1 | IN_ALT2 | IN_ZOOM |
+                                       IN_WEAPON1 | IN_WEAPON2 | IN_GRENADE1 |
+                                       IN_GRENADE2 | IN_SCORE);
             /* Require confirmed live input within 1.5s prior to slot 9 so players
              * returning from Steam Overlay, console, or VGUI screens are re-prompted
              * rather than unintentionally kicked on a stray keypress. */
             bool hasRecentPriorInput = (hadPriorActed &&
                                         priorLastInputTime > 0.0 &&
                                         (nowSlot9 - priorLastInputTime) <= 1.5);
-            if ((nowSlot9 - g_Player[param1].menuShownTime) < 1.5 ||
+            if ((nowSlot9 - g_Player[param1].menuShownTime) < 2.0 ||
                 (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
+                (!wasAdminForced && g_Player[param1].lastWeaponSelectTime > 0.0 && (nowSlot9 - g_Player[param1].lastWeaponSelectTime) <= 1.5) ||
                 (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
                 (!wasAdminForced && g_Player[param1].lastChatTime > 0.0 && (nowSlot9 - g_Player[param1].lastChatTime) <= 2.0) ||
                 (!wasAdminForced && (GetClientTeam(param1) <= 1 || !IsPlayerAlive(param1))) ||
