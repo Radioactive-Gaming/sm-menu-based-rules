@@ -1977,52 +1977,29 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_Exit:
             {
                 g_Player[param1].displayCount = 0;
-                g_Player[param1].adminForced = false;
 
-                /* Intentionally exiting a mandatory Agree/Disagree panel via slot 10
-                 * without agreeing is treated as explicit disagreement. */
+                /* Key 0 (slot10) is widely used across Source games to dismiss VGUI/MOTD
+                 * overlays, buy menus, and built-in voice/radio menus. Re-display the
+                 * mandatory panel instead of treating MenuCancel_Exit as an explicit
+                 * refusal so players are only kicked if they explicitly choose Disagree
+                 * (slot 9) or allow the mandatory prompt to time out. */
                 if (!g_PluginState.intermissionCalled &&
                     hadOptions &&
                     g_PluginState.showMenuOptions)
                 {
-                    /* Guard against accidental slot10 ('0') keypresses within 1.5s of
-                     * display, within 3.0s of initial post-spawn input (closing game HUDs),
-                     * or while actively engaged in combat by re-showing the panel once. */
-                    float nowExit = GetEngineTime();
-                    if ((nowExit - g_Player[param1].menuShownTime) < 1.5 ||
-                        (g_Player[param1].actedSinceTime > 0.0 && (nowExit - g_Player[param1].actedSinceTime) < 3.0) ||
-                        (!wasAdminForced && g_Player[param1].combatUntilTime > nowExit))
+                    g_Player[param1].adminForced = wasAdminForced;
+                    if (GetClientMenu(param1) == MenuSource_None)
                     {
-                        g_Player[param1].adminForced = wasAdminForced;
                         ShowRulesMenu(param1, false);
-                        return 0;
                     }
-
-                    bool isExemptAdmin = (!g_PluginState.showToAdmins &&
-                                          CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
-
-                    if (!isExemptAdmin && (g_PluginState.showOnJoin || wasAdminForced))
+                    else
                     {
-                        char rawClientName[MAX_NAME_LENGTH];
-                        char safeClientName[MAX_NAME_LENGTH];
-                        GetClientName(param1, rawClientName, sizeof(rawClientName));
-                        SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
-
-                        for (int i = 1; i <= MaxClients; i++)
-                        {
-                            if (IsClientInGame(i) && !IsFakeClient(i))
-                            {
-                                PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
-                            }
-                        }
+                        g_Player[param1].StartRetryTimer(false);
                     }
-
-                    /* Only kick on automatic join enforcement, never on admin-forced prompts. */
-                    if (!wasAdminForced && !isExemptAdmin)
-                    {
-                        g_Player[param1].ScheduleKick(0.5, true);
-                    }
+                    return 0;
                 }
+
+                g_Player[param1].adminForced = false;
             }
             case MenuCancel_NoDisplay:
             {
