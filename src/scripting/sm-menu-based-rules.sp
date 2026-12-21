@@ -106,6 +106,34 @@ enum struct Player
     }
 
     /**
+     * Resets all transient rules prompt, HUD check, and pending kick state
+     * fields while preserving connection-lifetime fields (such as index,
+     * userId, agreedTimestamp, adminChecked, and cookiesCached).
+     *
+     * @param keepAdminForced  True to preserve adminForced across state clear.
+     */
+    void ClearPromptState(bool keepAdminForced = false)
+    {
+        this.displayCount              = 0;
+        this.mandatoryActive           = false;
+        this.replacingPanel            = false;
+        this.optionsActive             = false;
+        if (!keepAdminForced)
+        {
+            this.adminForced           = false;
+        }
+        this.kickPending               = false;
+        this.explicitDisagree          = false;
+        this.displayFailureKickPending = false;
+        this.hudWarningSent            = false;
+        this.hudChecked                = false;
+        this.hudSuppressed             = false;
+        this.awaitingHudQuery          = false;
+        this.panelDisplayTime          = 0;
+        this.kickSerial++;
+    }
+
+    /**
      * Starts or restarts the repeating menu display retry timer for this slot.
      *
      * @param resetAttempts  True to reset displayCount to 0 (new prompt), false
@@ -506,20 +534,8 @@ public void OnMapStart()
         if (IsClientConnected(i))
         {
             g_Player[i].retryTimer       = null;
-            g_Player[i].displayCount     = 0;
-            g_Player[i].mandatoryActive  = false;
-            g_Player[i].replacingPanel   = false;
-            g_Player[i].optionsActive    = false;
-            g_Player[i].adminForced      = false;
-            g_Player[i].kickPending      = false;
-            g_Player[i].explicitDisagree = false;
-            g_Player[i].displayFailureKickPending = false;
-            g_Player[i].hudWarningSent   = false;
-            g_Player[i].hudChecked       = false;
-            g_Player[i].hudSuppressed    = false;
-            g_Player[i].awaitingHudQuery = false;
-            g_Player[i].panelDisplayTime = 0;
-            g_Player[i].kickSerial++;
+            /* Clear transient prompt/kick state via helper to avoid duplicated resets. */
+            g_Player[i].ClearPromptState();
             g_Player[i].hasSpawned       = false;
             g_Player[i].hasActed         = false;
             g_Player[i].actedSinceTime   = 0.0;
@@ -627,17 +643,8 @@ public void OnRebuildAdminCache(AdminCachePart part)
             CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
         {
             delete g_Player[i].retryTimer;
-            g_Player[i].displayCount    = 0;
-            g_Player[i].mandatoryActive = false;
-            g_Player[i].optionsActive   = false;
-            g_Player[i].kickPending     = false;
-            g_Player[i].explicitDisagree = false;
-            g_Player[i].displayFailureKickPending = false;
-                g_Player[i].hudWarningSent = false;
-                g_Player[i].hudChecked = false;
-                g_Player[i].hudSuppressed = false;
-                g_Player[i].awaitingHudQuery = false;
-            g_Player[i].kickSerial++;
+            /* Clear pending prompt and kick state for newly exempt admins. */
+            g_Player[i].ClearPromptState();
         }
     }
 }
@@ -817,18 +824,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             for (int i = 1; i <= MaxClients; i++)
             {
                 delete g_Player[i].retryTimer;
-                g_Player[i].displayCount = 0;
-                g_Player[i].mandatoryActive = false;
-                g_Player[i].optionsActive = false;
-                g_Player[i].adminForced = false;
-                g_Player[i].kickPending = false;
-                g_Player[i].explicitDisagree = false;
-                g_Player[i].displayFailureKickPending = false;
-                    g_Player[i].hudWarningSent = false;
-                    g_Player[i].hudChecked = false;
-                    g_Player[i].hudSuppressed = false;
-                    g_Player[i].awaitingHudQuery = false;
-                g_Player[i].kickSerial++;
+                /* Clear all active prompt and pending kick state when disabled live. */
+                g_Player[i].ClearPromptState();
             }
         }
     }
@@ -846,17 +843,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 if (!g_Player[i].adminForced)
                 {
                     delete g_Player[i].retryTimer;
-                    g_Player[i].displayCount = 0;
-                    g_Player[i].mandatoryActive = false;
-                    g_Player[i].optionsActive = false;
-                    g_Player[i].kickPending = false;
-                    g_Player[i].explicitDisagree = false;
-                    g_Player[i].displayFailureKickPending = false;
-                    g_Player[i].hudWarningSent = false;
-                    g_Player[i].hudChecked = false;
-                    g_Player[i].hudSuppressed = false;
-                    g_Player[i].awaitingHudQuery = false;
-                    g_Player[i].kickSerial++;
+                    /* Clear non-forced join prompt and pending kick state. */
+                    g_Player[i].ClearPromptState();
                 }
             }
         }
@@ -876,13 +864,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
                 {
                     delete g_Player[i].retryTimer;
-                    g_Player[i].displayCount = 0;
-                    g_Player[i].mandatoryActive = false;
-                    g_Player[i].optionsActive = false;
-                    g_Player[i].kickPending = false;
-                    g_Player[i].explicitDisagree = false;
-                    g_Player[i].displayFailureKickPending = false;
-                    g_Player[i].kickSerial++;
+                    /* Clear non-forced prompt and kick state for exempt admins. */
+                    g_Player[i].ClearPromptState();
                 }
             }
         }
@@ -918,17 +901,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     delete g_Player[i].retryTimer;
                 }
 
-                g_Player[i].mandatoryActive = false;
-                g_Player[i].optionsActive   = false;
-                g_Player[i].kickPending     = false;
-                g_Player[i].explicitDisagree = false;
-                g_Player[i].displayFailureKickPending = false;
-                g_Player[i].displayCount    = 0;
-                g_Player[i].hudWarningSent  = false;
-                g_Player[i].hudChecked      = false;
-                g_Player[i].hudSuppressed   = false;
-                g_Player[i].awaitingHudQuery = false;
-                g_Player[i].kickSerial++;
+                /* Clear mandatory enforcement state while preserving adminForced if active. */
+                g_Player[i].ClearPromptState(true);
             }
         }
     }
@@ -1742,117 +1716,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 return;
             }
 
-            /**
-             * Defer display-failure retries/kicks while ClientPrefs cookies are
-             * still loading so returning players with a stored agreement are
-             * evaluated cleanly once cached.
-             */
-            if (g_PluginState.cookie != null && !g_Player[client].cookiesCached)
-            {
-                g_Player[client].StartRetryTimer(false);
-                return;
-            }
-
-            /**
-             * Abort retries and prevent display-failure kicks if the client holds
-             * admin bypass privileges while sm_showrules_showtoadmins is disabled.
-             */
-            if (!g_PluginState.showToAdmins &&
-                CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
-            {
-                g_Player[client].ClearRetryTimerRef();
-                g_Player[client].adminForced = false;
-                return;
-            }
-
-            /**
-             * Stop retrying and prevent display-failure kicks if automatic join
-             * enforcement was disabled live and this prompt was not admin-forced.
-             */
-            if (!g_PluginState.showOnJoin && !g_Player[client].adminForced)
-            {
-                g_Player[client].ClearRetryTimerRef();
-                return;
-            }
-
-            /* Do not penalize displayCount or kick if the client is still in initial
-             * team/class selection, within the VGUI/MOTD settle window, or if another
-             * menu superseded the slot on the exact tick panel.Send() ran. */
-            if (!ShouldCountDisplayFailure(client) || GetClientMenu(client) != MenuSource_None)
-            {
-                g_Player[client].StartRetryTimer(false);
-                return;
-            }
-
-            g_Player[client].displayCount++;
-
-            int requiredAttempts = (g_Player[client].hudWarningSent && g_PluginState.displayAttempts < 3)
-                                   ? 3
-                                   : g_PluginState.displayAttempts;
-            if (g_Player[client].displayCount >= requiredAttempts)
-            {
-                if (!g_Player[client].hudWarningSent)
-                {
-                    /* Warn the player once in chat and grant one full retry cycle to fix
-                     * cl_showtextmsg or use !rules, resetting hudChecked/hudSuppressed so
-                     * a fresh post-warning ConVar query verifies whether HUD text remains
-                     * suppressed after the grace cycle. */
-                    g_Player[client].displayCount = 0;
-                    g_Player[client].hudWarningSent = true;
-                    g_Player[client].hudChecked = false;
-                    g_Player[client].hudSuppressed = false;
-                    g_Player[client].awaitingHudQuery = true;
-                    QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
-
-                    if (IsClientInGame(client))
-                    {
-                        PrintToChat(client, "[SM] %t", "Rules display failed warning");
-                    }
-
-                    g_Player[client].StartRetryTimer(false);
-                }
-                else if (g_Player[client].awaitingHudQuery)
-                {
-                    /* Wait for the in-flight cl_showtextmsg query to finish before deciding. */
-                    g_Player[client].StartRetryTimer(false);
-                }
-                else if (!g_Player[client].hudChecked || !g_Player[client].hudSuppressed)
-                {
-                    /* Re-verify cl_showtextmsg before kicking on send failure: if the client
-                     * has cl_showtextmsg 1 enabled (or just re-enabled it after the warning),
-                     * a transient VGUI/buy-menu overlay blocked the panel rather than HUD
-                     * suppression—keep retrying without kicking. */
-                    g_Player[client].displayCount = 0;
-                    g_Player[client].hudChecked = false;
-                    g_Player[client].awaitingHudQuery = true;
-                    QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
-
-                    if (!g_Player[client].hudWarningSent && IsClientInGame(client))
-                    {
-                        g_Player[client].hudWarningSent = true;
-                        PrintToChat(client, "[SM] %t", "Rules display failed warning");
-                    }
-
-                    g_Player[client].StartRetryTimer(false);
-                }
-                else
-                {
-                    g_Player[client].ClearRetryTimerRef();
-                    bool wasAdminForcedSend = g_Player[client].adminForced;
-                    g_Player[client].adminForced = false;
-
-                    bool isExemptAdmin = (!g_PluginState.showToAdmins &&
-                                          CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
-                    if (g_PluginState.displayFailureKick && showOptions && !wasAdminForcedSend && !isExemptAdmin)
-                    {
-                        g_Player[client].ScheduleKick(0.5, false, true);
-                    }
-                }
-            }
-            else
-            {
-                g_Player[client].StartRetryTimer(false);
-            }
+            /* Delegate display-failure retry/warning/kick logic to shared helper. */
+            HandleMenuDisplayFailure(client, showOptions);
         }
         else
         {
@@ -1863,6 +1728,149 @@ void ShowRulesMenu(int client, bool voluntary = false)
             g_Player[client].optionsActive   = false;
             g_Player[client].StartRetryTimer(true);
         }
+    }
+}
+
+/**
+ * Handles both synchronous panel.Send() failures and asynchronous
+ * MenuCancel_NoDisplay cancellations using a single unified retry, HUD ConVar
+ * verification, and display-failure kick state machine.
+ *
+ * @param client               Client index whose rules panel failed to display.
+ * @param hadOptions           True if the failed panel required Agree/Disagree options.
+ * @param checkValidAgreement  True to abort retries if a non-forced client already holds
+ *                             a valid agreement (used on asynchronous NoDisplay callbacks).
+ */
+void HandleMenuDisplayFailure(int client, bool hadOptions, bool checkValidAgreement = false)
+{
+        /**
+         * Defer display-failure retries/kicks while ClientPrefs cookies are
+         * still loading so returning players with a stored agreement are
+         * evaluated cleanly once cached.
+         */
+        if (g_PluginState.cookie != null && !g_Player[client].cookiesCached)
+        {
+            g_Player[client].StartRetryTimer(false);
+            return;
+        }
+
+        /**
+         * Abort retries and prevent display-failure kicks if the client holds
+         * admin bypass privileges while sm_showrules_showtoadmins is disabled.
+         */
+        if (!g_PluginState.showToAdmins &&
+            CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+        {
+            g_Player[client].ClearRetryTimerRef();
+            g_Player[client].adminForced = false;
+            return;
+        }
+
+        /**
+         * Stop retrying and prevent display-failure kicks if automatic join
+         * enforcement was disabled live and this prompt was not admin-forced.
+         */
+        if (!g_PluginState.showOnJoin && !g_Player[client].adminForced)
+        {
+            g_Player[client].ClearRetryTimerRef();
+            g_Player[client].adminForced = false;
+            return;
+        }
+
+        /* Stop retrying or kicking if a non-forced client now holds a valid
+         * agreement (e.g., sm_showrules_expiration increased live). */
+        if (checkValidAgreement &&
+            !g_Player[client].adminForced &&
+            g_Player[client].HasValidAgreement(GetTime(), g_PluginState.expiration))
+        {
+            g_Player[client].ClearRetryTimerRef();
+            return;
+        }
+
+        /* Do not penalize displayCount or kick if the client is still in initial
+         * team/class selection, within the VGUI/MOTD settle window, or if another
+         * menu superseded the slot on the exact tick panel.Send() ran. */
+            if (!g_PluginState.intermissionCalled && IsServerProcessing() &&
+                (!ShouldCountDisplayFailure(client) || GetClientMenu(client) != MenuSource_None))
+        {
+            g_Player[client].StartRetryTimer(false);
+            return;
+        }
+
+            if (!g_PluginState.intermissionCalled)
+            {
+        g_Player[client].displayCount++;
+
+        int requiredAttempts = (g_Player[client].hudWarningSent && g_PluginState.displayAttempts < 3)
+                               ? 3
+                               : g_PluginState.displayAttempts;
+        if (g_Player[client].displayCount >= requiredAttempts)
+        {
+            if (!g_Player[client].hudWarningSent)
+            {
+                /* Warn the player once in chat and grant one full retry cycle to fix
+                 * cl_showtextmsg or use !rules, resetting hudChecked/hudSuppressed so
+                 * a fresh post-warning ConVar query verifies whether HUD text remains
+                 * suppressed after the grace cycle. */
+                g_Player[client].displayCount = 0;
+                g_Player[client].hudWarningSent = true;
+                g_Player[client].hudChecked = false;
+                g_Player[client].hudSuppressed = false;
+                g_Player[client].awaitingHudQuery = true;
+                QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
+
+                if (IsClientInGame(client))
+                {
+                    PrintToChat(client, "[SM] %t", "Rules display failed warning");
+                }
+
+                g_Player[client].StartRetryTimer(false);
+            }
+            else if (g_Player[client].awaitingHudQuery)
+            {
+                /* Wait for the in-flight cl_showtextmsg query to finish before deciding. */
+                g_Player[client].StartRetryTimer(false);
+            }
+            else if (!g_Player[client].hudChecked || !g_Player[client].hudSuppressed)
+            {
+                /* Re-verify cl_showtextmsg before kicking on send failure: if the client
+                 * has cl_showtextmsg 1 enabled (or just re-enabled it after the warning),
+                 * a transient VGUI/buy-menu overlay blocked the panel rather than HUD
+                 * suppression—keep retrying without kicking. */
+                g_Player[client].displayCount = 0;
+                g_Player[client].hudChecked = false;
+                g_Player[client].awaitingHudQuery = true;
+                QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
+                g_Player[client].StartRetryTimer(false);
+            }
+            else
+            {
+                g_Player[client].ClearRetryTimerRef();
+                bool wasAdminForcedSend = g_Player[client].adminForced;
+                g_Player[client].adminForced = false;
+
+                bool isExemptAdmin = (!g_PluginState.showToAdmins &&
+                                      CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
+                if (g_PluginState.displayFailureKick && hadOptions && g_PluginState.showMenuOptions && !wasAdminForcedSend && !isExemptAdmin)
+                {
+                    g_Player[client].ScheduleKick(0.5, false, true);
+                }
+            }
+        }
+        else
+        {
+            g_Player[client].StartRetryTimer(false);
+        }
+            }
+    else if (g_Player[client].adminForced)
+    {
+        /* Preserve admin-forced prompts triggered during intermission so they
+         * display once the next round starts rather than being silently dropped. */
+        g_Player[client].StartRetryTimer(true);
+    }
+    else
+    {
+        g_Player[client].adminForced = false;
     }
 }
 
@@ -1902,7 +1910,6 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
      * asynchronously (e.g., SQL Admins) or if showToAdmins was disabled live. */
     if (!g_PluginState.showToAdmins &&
         !g_Player[param1].adminForced &&
-        IsClientInGame(param1) &&
         CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
     {
         g_Player[param1].mandatoryActive = false;
@@ -2267,139 +2274,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_NoDisplay:
             {
-                /**
-                 * Defer display-failure retries/kicks while ClientPrefs cookies are
-                 * still loading so stored agreements are evaluated once cached.
-                 */
-                if (g_PluginState.cookie != null && !g_Player[param1].cookiesCached)
-                {
-                    g_Player[param1].StartRetryTimer(false);
-                    return 0;
-                }
-
-                /**
-                 * Abort retries and prevent display-failure kicks if the client holds
-                 * admin bypass privileges while sm_showrules_showtoadmins is disabled.
-                 */
-                if (!g_PluginState.showToAdmins &&
-                    CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
-                {
-                    g_Player[param1].ClearRetryTimerRef();
-                    return 0;
-                }
-
-                /**
-                 * Stop retrying and prevent display-failure kicks if automatic join
-                 * enforcement was disabled live and this prompt was not admin-forced.
-                 */
-                if (!g_PluginState.showOnJoin && !g_Player[param1].adminForced)
-                {
-                    g_Player[param1].ClearRetryTimerRef();
-                    return 0;
-                }
-
-                /* Stop retrying or kicking if a non-forced client now holds a valid
-                 * agreement (e.g., sm_showrules_expiration increased live). */
-                if (!g_Player[param1].adminForced &&
-                    g_Player[param1].HasValidAgreement(GetTime(), g_PluginState.expiration))
-                {
-                    g_Player[param1].ClearRetryTimerRef();
-                    return 0;
-                }
-
-                /* Re-queue without incrementing displayCount if the client has not
-                 * finished team/class selection yet, is still within the VGUI/MOTD
-                 * settle window, has frozen controls (e.g., round-start freezetime),
-                 * or another menu took the slot on the same tick. */
-                if (!g_PluginState.intermissionCalled && IsServerProcessing() &&
-                    (IsClientControlsFrozen(param1) || !ShouldCountDisplayFailure(param1) ||
-                     GetClientMenu(param1) != MenuSource_None))
-                {
-                    g_Player[param1].StartRetryTimer(false);
-                    return 0;
-                }
-
-                if (!g_PluginState.intermissionCalled)
-                {
-                    g_Player[param1].displayCount++;
-
-                    int requiredAttempts = (g_Player[param1].hudWarningSent && g_PluginState.displayAttempts < 3)
-                                           ? 3
-                                           : g_PluginState.displayAttempts;
-                    if (g_Player[param1].displayCount >= requiredAttempts)
-                    {
-                        if (!g_Player[param1].hudWarningSent)
-                        {
-                            /* Warn the player once in chat and grant one full retry cycle to fix
-                             * cl_showtextmsg or use !rules, resetting hudChecked/hudSuppressed so
-                             * a fresh post-warning ConVar query verifies whether HUD text remains
-                             * suppressed after the grace cycle. */
-                            g_Player[param1].displayCount = 0;
-                            g_Player[param1].hudWarningSent = true;
-                            g_Player[param1].hudChecked = false;
-                            g_Player[param1].hudSuppressed = false;
-                            g_Player[param1].awaitingHudQuery = true;
-                            QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
-
-                            if (IsClientInGame(param1))
-                            {
-                                PrintToChat(param1, "[SM] %t", "Rules display failed warning");
-                            }
-
-                            g_Player[param1].StartRetryTimer(false);
-                        }
-                        else if (g_Player[param1].awaitingHudQuery)
-                        {
-                            /* Wait for the in-flight cl_showtextmsg query to finish before deciding. */
-                            g_Player[param1].StartRetryTimer(false);
-                        }
-                        else if (!g_Player[param1].hudChecked || !g_Player[param1].hudSuppressed)
-                        {
-                            /* Do not enforce displayFailureKick unless cl_showtextmsg is confirmed
-                             * 0 (or unsupported by the client/mod); re-query and keep retrying so
-                             * transient VGUI screens (buy menu, MOTD, scoreboard) never cause kicks. */
-                            g_Player[param1].displayCount = 0;
-                            g_Player[param1].hudChecked = false;
-                            g_Player[param1].awaitingHudQuery = true;
-                            QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
-
-                            if (!g_Player[param1].hudWarningSent && IsClientInGame(param1))
-                            {
-                                g_Player[param1].hudWarningSent = true;
-                                PrintToChat(param1, "[SM] %t", "Rules display failed warning");
-                            }
-
-                            g_Player[param1].StartRetryTimer(false);
-                        }
-                        else
-                        {
-                            g_Player[param1].ClearRetryTimerRef();
-                            bool wasAdminForcedNoDisp = g_Player[param1].adminForced;
-                            g_Player[param1].adminForced = false;
-
-                            /* Never kick for display failures on admin-forced sm_showrules prompts
-                             * or when Agree/Disagree enforcement is disabled. */
-                            if (g_PluginState.displayFailureKick && hadOptions && g_PluginState.showMenuOptions && !wasAdminForcedNoDisp)
-                            {
-                                g_Player[param1].ScheduleKick(0.5, false, true);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        g_Player[param1].StartRetryTimer(false);
-                    }
-                }
-                else if (g_Player[param1].adminForced)
-                {
-                    /* Preserve admin-forced prompts triggered during intermission so they
-                     * display once the next round starts rather than being silently dropped. */
-                    g_Player[param1].StartRetryTimer(true);
-                }
-                else
-                {
-                    g_Player[param1].adminForced = false;
-                }
+                /* Delegate asynchronous MenuCancel_NoDisplay handling to shared helper. */
+                HandleMenuDisplayFailure(param1, hadOptions, true);
             }
         }
     }
@@ -2489,7 +2365,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
 
     if (client <= 0 || !IsClientInGame(client))
     {
-        if (client > 0 && client <= MaxClients)
+        if (client > 0)
         {
             g_Player[client].ClearRetryTimerRef();
         }
@@ -2745,18 +2621,10 @@ void EvaluateClientJoinRules(int client)
         return;
     }
 
-    int agreedTimestamp = g_Player[client].agreedTimestamp;
-    if (agreedTimestamp > 0)
+    /* Skip prompt if the client already holds a valid, unexpired agreement. */
+    if (g_Player[client].HasValidAgreement(GetTime(), g_PluginState.expiration))
     {
-        int now = GetTime();
-        if ((agreedTimestamp - now) > 300)
-        {
-            g_Player[client].agreedTimestamp = 0;
-        }
-        else if (g_PluginState.expiration <= 0 || (now - agreedTimestamp) < g_PluginState.expiration)
-        {
-            return;
-        }
+        return;
     }
 
     g_Player[client].adminForced = false;
