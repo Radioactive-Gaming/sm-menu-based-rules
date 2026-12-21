@@ -706,9 +706,10 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
     int effectivePrevBtns   = (prevButtons & ~IN_SCORE);
     bool hasDeliberateMouse = isAliveActiveTeam && (mouse[0] > 5 || mouse[0] < -5 || mouse[1] > 5 || mouse[1] < -5);
     bool hasFineMouse       = isAliveActiveTeam && g_Player[client].hasActed && (mouse[0] != 0 || mouse[1] != 0);
-    bool hasHeldMovement    = isAliveActiveTeam && g_Player[client].hasActed && (effectiveButtons != 0);
     bool hasFreshInput      = (effectiveButtons != effectivePrevBtns) || (impulse != 0) || hasDeliberateMouse;
-    bool hasOngoingInput    = hasFreshInput || hasFineMouse || hasHeldMovement;
+    /* Require actual input transitions (button press/release, impulse, or mouse
+     * movement) so a static stuck/Alt-Tab key cannot refresh lastInputTime while AFK. */
+    bool hasOngoingInput    = hasFreshInput || hasFineMouse;
 
     /* Only record active gameplay input while alive on an active team (team > 1);
      * Spectator camera-cycling buttons (team == 1) must not mark a player active
