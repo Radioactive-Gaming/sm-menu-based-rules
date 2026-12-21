@@ -389,6 +389,8 @@ public void OnPluginStart()
     /* Hook server map-change and round-restart commands so intermission state is
      * latched immediately before level teardown cancels active menus. */
     AddCommandListener(CommandListener_MapTransition, "changelevel");
+    AddCommandListener(CommandListener_MapTransition, "map");
+    AddCommandListener(CommandListener_MapTransition, "sm_map");
     AddCommandListener(CommandListener_MapTransition, "mp_restartgame");
 
     /* Hook round/game state events via HookEventEx so non-TF2 games load cleanly */
@@ -1036,7 +1038,7 @@ public void EntityOutput_GameOver(const char[] output, int caller, int activator
  * so menu cancellations during transition never trigger player kicks.
  *
  * @param client    Client index executing the command (0 for server console).
- * @param command   Command name ("changelevel" or "mp_restartgame").
+ * @param command   Command name ("changelevel", "map", "sm_map", or "mp_restartgame").
  * @param argc      Number of command arguments.
  * @return          Plugin_Continue.
  */
@@ -1942,15 +1944,18 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
             /* Guard against accidental slot9 keypresses within 1.5s of display,
              * while actively engaged in combat or movement/action inputs, before
-             * confirmed alive input, or while dead/spectating (where slot9 camera/HUD
-             * binds are common) by re-showing the panel once instead of kicking. */
+             * confirmed alive input, right after chatting, or while dead/spectating
+             * (where slot9 camera/HUD binds are common) by re-showing the panel once
+             * instead of kicking. */
             float nowSlot9 = GetEngineTime();
             int activeActionButtons = (IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT |
                                        IN_JUMP | IN_DUCK | IN_USE | IN_RELOAD |
-                                       IN_ATTACK | IN_ATTACK2);
+                                       IN_ATTACK | IN_ATTACK2 | IN_ZOOM |
+                                       IN_WEAPON1 | IN_WEAPON2);
             if ((nowSlot9 - g_Player[param1].menuShownTime) < 1.5 ||
                 (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
                 (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
+                (!wasAdminForced && g_Player[param1].lastChatTime > 0.0 && (nowSlot9 - g_Player[param1].lastChatTime) <= 2.0) ||
                 (!wasAdminForced && (GetClientTeam(param1) <= 1 || !IsPlayerAlive(param1))) ||
                 (!wasAdminForced && !hadPriorActed))
             {
