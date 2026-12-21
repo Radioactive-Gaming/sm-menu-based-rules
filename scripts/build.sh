@@ -89,13 +89,91 @@ while [ $# -gt 0 ]; do
 done
 
 # Resolve spcomp64 path from CLI argument, SPCOMP64 env var, PATH, or /opt/sourcemod default.
+# Explicit overrides (--spcomp64 or SPCOMP64) always take precedence over auto-downloading.
 SPCOMP="${CLI_SPCOMP:-${SPCOMP64:-$(command -v spcomp64 || true)}}"
 if [ -z "${SPCOMP}" ] && [ -x "/opt/sourcemod/scripting/spcomp64" ]; then
     SPCOMP="/opt/sourcemod/scripting/spcomp64"
 fi
 
+# Automatically fetch the latest SourceMod 1.12 Linux release from AlliedModders if spcomp64 is not already provided.
+if [ -z "${SPCOMP}" ]; then
+    SM_CACHE_DIR="${REPO_ROOT}/.sm-cache/sourcemod-1.12"
+    mkdir -p "${SM_CACHE_DIR}"
+
+    # Helper using curl or wget so the script works on minimal Debian 13.8 environments without extra dependencies.
+    fetch_url() {
+        local url="$1"
+        local dest="$2"
+        if command -v curl >/dev/null 2>&1; then
+            curl -fsSL "${url}" -o "${dest}"
+        elif command -v wget >/dev/null 2>&1; then
+            wget -qO "${dest}" "${url}"
+        else
+            echo "Error: Neither curl nor wget is available to download SourceMod 1.12." >&2
+            return 1
+        fi
+    }
+
+    echo "==> spcomp64 not found locally; resolving latest SourceMod 1.12 Linux release..."
+    # Query GitHub's latest release redirect URL for alliedmodders/sourcemod to extract the 1.12.0.XXXX tag.
+    SM_GH_HOST="github.com"
+    SM_GH_PATH="alliedmodders/sourcemod/releases"
+    SM_GH_BASE="https://${SM_GH_HOST}/${SM_GH_PATH}"
+    SM_DROP_HOST="sm.alliedmods.net"
+    SM_DROP_PATH="smdrop/1.12"
+    SM_DROP_BASE="https://${SM_DROP_HOST}/${SM_DROP_PATH}"
+    LATEST_TAG=""
+    if command -v curl >/dev/null 2>&1; then
+        LATEST_EFFECTIVE_URL="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "${SM_GH_BASE}/latest" || true)"
+        LATEST_TAG="$(printf '%s\n' "${LATEST_EFFECTIVE_URL}" | sed -nE 's#.*/tag/(1\.12\.[0-9]+\.[0-9]+)$#\1#p')"
+    fi
+
+    # Construct the official GitHub release asset URL when a 1.12 tag is resolved, or fall back to AlliedModders' official 1.12 drop pointer.
+    if [ -n "${LATEST_TAG}" ]; then
+        SM_BUILD_NUM="${LATEST_TAG##*.}"
+        SM_ARCHIVE="sourcemod-1.12.0-git${SM_BUILD_NUM}-linux.tar.gz"
+        SM_URL="${SM_GH_BASE}/download/${LATEST_TAG}/${SM_ARCHIVE}"
+    else
+        SM_POINTER_FILE="${SM_CACHE_DIR}/sourcemod-latest-linux"
+        fetch_url "${SM_DROP_BASE}/sourcemod-latest-linux" "${SM_POINTER_FILE}"
+        SM_ARCHIVE="$(tr -d '[:space:]' < "${SM_POINTER_FILE}")"
+        # Reject HTML or malformed responses before constructing download URLs.
+        if ! printf '%s\n' "${SM_ARCHIVE}" | grep -Eq '^sourcemod-1\.12\.[0-9]+-git[0-9]+-linux\.tar\.gz$'; then
+            echo "Error: Failed to resolve valid SourceMod 1.12 Linux archive name." >&2
+            exit 1
+        fi
+        SM_BUILD_NUM="$(printf '%s\n' "${SM_ARCHIVE}" | sed -nE 's/^sourcemod-1\.12\.[0-9]+-git([0-9]+)-linux\.tar\.gz$/\1/p')"
+        if [ -n "${SM_BUILD_NUM}" ]; then
+            SM_URL="${SM_GH_BASE}/download/1.12.0.${SM_BUILD_NUM}/${SM_ARCHIVE}"
+        else
+            SM_URL="${SM_DROP_BASE}/${SM_ARCHIVE}"
+        fi
+    fi
+
+    # Download and extract the SourceMod 1.12 archive into .sm-cache/sourcemod-1.12 if not already cached.
+    SM_EXTRACT_DIR="${SM_CACHE_DIR}/${SM_ARCHIVE%.tar.gz}"
+    if [ ! -x "${SM_EXTRACT_DIR}/addons/sourcemod/scripting/spcomp64" ]; then
+        echo "==> Downloading ${SM_ARCHIVE} from ${SM_URL}..."
+        SM_TARBALL="${SM_CACHE_DIR}/${SM_ARCHIVE}"
+        fetch_url "${SM_URL}" "${SM_TARBALL}"
+        rm -rf "${SM_EXTRACT_DIR}"
+        mkdir -p "${SM_EXTRACT_DIR}"
+        tar -xzf "${SM_TARBALL}" -C "${SM_EXTRACT_DIR}"
+        rm -f "${SM_TARBALL}"
+    fi
+
+    SPCOMP="${SM_EXTRACT_DIR}/addons/sourcemod/scripting/spcomp64"
+fi
+
 if [ -z "${SPCOMP}" ] || [ ! -x "${SPCOMP}" ]; then
     echo "Error: spcomp64 executable not found. Pass --spcomp64 /path/to/spcomp64, set SPCOMP64, or add it to PATH." >&2
+    exit 1
+fi
+
+# Verify the compiler reports SourcePawn 1.12.x to guarantee 64-bit SM 1.12 bytecode compliance.
+SPCOMP_BANNER="$("${SPCOMP}" 2>&1 | head -n 1 || true)"
+if ! printf '%s\n' "${SPCOMP_BANNER}" | grep -q '1\.12\.'; then
+    echo "Error: Expected SourcePawn 1.12.x compiler, got: ${SPCOMP_BANNER}" >&2
     exit 1
 fi
 
@@ -123,9 +201,15 @@ mkdir -p "${PKG_DIR}/addons/sourcemod/plugins" "${REL_DIR}"
 
 # 1. Enforce strict Unix LF line endings across all repository text files.
 echo "==> Verifying Unix LF line endings..."
-if grep -rnI $'\r' src/ scripts/ .github/ Doxyfile; then
+if grep -rnI $'\r' src/ scripts/ .github/ Doxyfile README.md CHANGELOG.md CONTRIBUTING.md CODE_OF_CONDUCT.md SECURITY.md .gitignore LICENSE; then
     echo "Error: Windows CRLF line endings detected. Convert all files to Unix LF." >&2
     exit 1
+fi
+
+# Run shellcheck on scripts/build.sh if installed locally to enforce GNU/Linux shell standards.
+if command -v shellcheck >/dev/null 2>&1; then
+    echo "==> Auditing shell script compliance with shellcheck..."
+    shellcheck scripts/build.sh
 fi
 
 # 2. Validate translation key and format-specifier parity using separate Python 3.13+ script.
@@ -188,8 +272,8 @@ for sp_file in "${SP_FILES[@]}"; do
     fi
 
     magic_hex="$(od -An -tx1 -N4 "${out_smx}" | tr -d ' \n')"
-    if [ "${magic_hex}" != "53504646" ]; then
-        echo "Error: Invalid SMX header (${magic_hex}) in ${out_smx}; expected 53504646 (SPFF)." >&2
+    if [ "${magic_hex}" != "46465053" ]; then
+        echo "Error: Invalid SMX header (${magic_hex}) in ${out_smx}; expected 46465053 (little-endian SPFF)." >&2
         exit 1
     fi
 done
