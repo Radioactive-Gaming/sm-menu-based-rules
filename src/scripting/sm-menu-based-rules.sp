@@ -171,7 +171,9 @@ enum struct Player
      */
     bool HasValidAgreement(int now, int expirationSeconds)
     {
-        if (this.agreedTimestamp <= 0 || this.agreedTimestamp > now)
+        /* Allow a 300-second tolerance for minor backward NTP clock adjustments
+         * so valid stored agreements are not invalidated by system time drift. */
+        if (this.agreedTimestamp <= 0 || (this.agreedTimestamp - now) > 300)
         {
             return false;
         }
@@ -629,7 +631,8 @@ public void OnClientCookiesCached(int client)
     g_Player[client].cookiesCached = true;
 
     int cookieTimestamp = g_PluginState.cookie.GetInt(client);
-    if (cookieTimestamp > g_Player[client].agreedTimestamp && cookieTimestamp <= GetTime())
+    int now = GetTime();
+    if (cookieTimestamp > g_Player[client].agreedTimestamp && (cookieTimestamp - now) <= 300)
     {
         g_Player[client].agreedTimestamp = cookieTimestamp;
     }
@@ -1621,12 +1624,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 g_Player[client].kickSerial++;
             }
 
-            /* Only reset cumulative retry attempts if mandatoryActive was not already
-             * cleared by a synchronous MenuCancel_NoDisplay callback during panel.Send(). */
-            if (g_Player[client].mandatoryActive || !showOptions)
-            {
-                g_Player[client].displayCount = 0;
-            }
+            /* Do not reset displayCount here: panel.Send() only queues the network
+             * usermessage and asynchronous MenuCancel_NoDisplay callbacks may still
+             * fire on the next frame. displayCount resets upon confirmed client interaction. */
         }
         else if (!g_PluginState.intermissionCalled)
         {
@@ -1954,6 +1954,17 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         return 0;
                     }
 
+                    /* Query cl_showtextmsg before enforcing a timeout kick if the client
+                     * has not yet been warned, preventing silent kicks when client HUD settings
+                     * suppress radio panels without firing MenuCancel_NoDisplay. */
+                    if (!g_Player[param1].hudWarningSent)
+                    {
+                        g_Player[param1].displayCount = 0;
+                        QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
+                        g_Player[param1].StartRetryTimer(false);
+                        return 0;
+                    }
+
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
                 }
@@ -2125,6 +2136,34 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     }
 
     return 0;
+}
+
+/**
+ * QueryClientConVar callback inspecting cl_showtextmsg on clients whose rules
+ * panel timed out without interaction. Warns the player in chat if radio/HUD
+ * text messages are disabled so they can re-enable them or use !rules.
+ *
+ * @param cookie    Query cookie handle.
+ * @param client    Client index.
+ * @param result    ConVar query result status.
+ * @param cvarName  Queried ConVar name ("cl_showtextmsg").
+ * @param cvarValue Client's current ConVar value string.
+ */
+public void OnQueryShowTextMsg(QueryCookie cookie, int client, ConVarQueryResult result, const char[] cvarName, const char[] cvarValue)
+{
+    if (client <= 0 || client > MaxClients || !IsClientInGame(client) || IsFakeClient(client))
+    {
+        return;
+    }
+
+    if (!g_Player[client].hudWarningSent)
+    {
+        g_Player[client].hudWarningSent = true;
+        if (result == ConVarQuery_Okay && StringToInt(cvarValue) == 0)
+        {
+            PrintToChat(client, "[SM] %t", "Rules display failed warning");
+        }
+    }
 }
 
 /**
@@ -2359,7 +2398,7 @@ void EvaluateClientJoinRules(int client)
     if (agreedTimestamp > 0)
     {
         int now = GetTime();
-        if (agreedTimestamp > now)
+        if ((agreedTimestamp - now) > 300)
         {
             g_Player[client].agreedTimestamp = 0;
         }
