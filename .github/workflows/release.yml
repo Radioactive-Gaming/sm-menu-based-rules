@@ -1,0 +1,182 @@
+# GitHub Actions workflow to build, checksum, and publish Debian 13.8 deployment packages
+# whenever a semantic version tag (v*.*.*) is pushed.
+# Runs strictly on GitHub-hosted ubuntu-latest runners without external runners or third-party actions.
+name: Release Menu Based Rules
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  # Grant write access to contents so gh release create can publish tagged releases and assets.
+  contents: write
+
+jobs:
+  release:
+    name: Build and Publish Release (SourceMod 1.12 64-bit)
+    # Enforce GitHub-hosted runner; external runners are prohibited by organization policy.
+    runs-on: ubuntu-latest
+
+    steps:
+      # Check out tagged commit using official first-party action.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Verify that the pushed Git tag (e.g., v2.4.0) matches PLUGIN_VERSION in sm-menu-based-rules.sp.
+      - name: Verify Git tag matches PLUGIN_VERSION
+        run: |
+          set -euo pipefail
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          CODE_VERSION="$(grep -E '^#define[[:space:]]+PLUGIN_VERSION[[:space:]]+"' src/scripting/sm-menu-based-rules.sp | sed -E 's/^#define[[:space:]]+PLUGIN_VERSION[[:space:]]+"([^"]+)".*/\1/')"
+          if [ -z "${CODE_VERSION}" ] || [ "${TAG_VERSION}" != "${CODE_VERSION}" ]; then
+            echo "Error: Git tag version (${TAG_VERSION}) does not match PLUGIN_VERSION (${CODE_VERSION})." >&2
+            exit 1
+          fi
+          echo "Verified tag ${GITHUB_REF_NAME} matches PLUGIN_VERSION ${CODE_VERSION}."
+
+      # Enforce Unix LF line endings and validate/stage translation files before compiling.
+      - name: Validate Unix LF line endings and translation files
+        run: |
+          set -euo pipefail
+          if grep -rnI $'\r' src/ .github/ Doxyfile; then
+            echo "Error: Windows CRLF line endings detected. Convert all files to Unix LF." >&2
+            exit 1
+          fi
+
+          if [ -d "src/translations" ]; then
+            mkdir -p build/package/addons/sourcemod/translations
+            while IFS= read -r -d '' phrase_file; do
+              if ! iconv -f UTF-8 -t UTF-8 "${phrase_file}" > /dev/null 2>&1; then
+                echo "Error: Invalid UTF-8 encoding in ${phrase_file}." >&2
+                exit 1
+              fi
+
+              open_braces="$(tr -cd '{' < "${phrase_file}" | wc -c)"
+              close_braces="$(tr -cd '}' < "${phrase_file}" | wc -c)"
+              if [ "${open_braces}" -ne "${close_braces}" ]; then
+                echo "Error: Unbalanced braces in ${phrase_file} (${open_braces} '{' vs ${close_braces} '}')." >&2
+                exit 1
+              fi
+
+              rel_path="${phrase_file#src/translations/}"
+              dest_dir="build/package/addons/sourcemod/translations/$(dirname "${rel_path}")"
+              mkdir -p "${dest_dir}"
+              cp "${phrase_file}" "${dest_dir}/"
+            done < <(find src/translations -type f -name '*.phrases.txt' -print0)
+          fi
+
+      # Audit SourcePawn 1.12 compliance and Doxygen docblock presence.
+      - name: Audit SourcePawn 1.12 compliance and Doxygen comments
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' sp_unit; do
+            if ! grep -Eq '(^[[:space:]]*/\*\*|^[[:space:]]*///)' "${sp_unit}"; then
+              echo "Error: Missing Doxygen documentation comments in ${sp_unit}." >&2
+              exit 1
+            fi
+
+            if grep -En '^[[:space:]]*(functag|funcenum|decl|using)[[:space:]]+' "${sp_unit}"; then
+              echo "Error: Legacy or removed SourcePawn syntax detected in ${sp_unit}." >&2
+              exit 1
+            fi
+
+            mapfile -t GLOBALS < <(grep -E '^(int|float|bool|char|Handle|ConVar|ArrayList|StringMap|Database|Menu|Panel|KeyValues|SMCParser)[[:space:]]+[a-zA-Z_][a-zA-Z0-9_]*' "${sp_unit}" \
+              | sed -E 's/^[a-zA-Z0-9_]+[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*).*/\1/')
+            if [ ${#GLOBALS[@]} -gt 0 ]; then
+              global_regex="$(IFS='|'; echo "${GLOBALS[*]}")"
+              if sed -n '/^[[:space:]]*enum[[:space:]]\+struct[[:space:]]/,/^}/p' "${sp_unit}" \
+                | grep -Ev '^[[:space:]]*(/\*|\*|//)' \
+                | grep -En "\b(${global_regex})\b"; then
+                echo "Error: Global variable referenced inside enum struct in ${sp_unit}." >&2
+                exit 1
+              fi
+            fi
+          done < <(find src/scripting -type f \( -name '*.sp' -o -name '*.inc' \) -print0)
+
+      # Verify Doxygen builds cleanly without warnings before packaging release.
+      - name: Verify Doxygen documentation
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends doxygen
+          doxygen Doxyfile
+
+      # Download latest SourceMod 1.12.0 Linux release from official alliedmodders/sourcemod GitHub Releases.
+      - name: Download and extract SourceMod 1.12 compiler
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/sm
+          SM_112_TAG="$(gh release list --repo alliedmodders/sourcemod --limit 50 --json tagName --jq '[.[] | select(.tagName | startswith("1.12.0."))][0].tagName')"
+          if [ -z "${SM_112_TAG}" ] || [ "${SM_112_TAG}" = "null" ]; then
+            echo "Error: Unable to resolve a SourceMod 1.12.0 release tag from alliedmodders/sourcemod." >&2
+            exit 1
+          fi
+          gh release download "${SM_112_TAG}" \
+            --repo alliedmodders/sourcemod \
+            --pattern 'sourcemod-1.12.0-git*-linux.tar.gz' \
+            --output /tmp/sm/sourcemod.tar.gz
+          tar -xzf /tmp/sm/sourcemod.tar.gz -C /tmp/sm addons/sourcemod/scripting/spcomp64 addons/sourcemod/scripting/include
+          chmod +x /tmp/sm/addons/sourcemod/scripting/spcomp64
+
+      # Compile all SourcePawn plugins with spcomp64 -E and verify SMX magic headers.
+      - name: Compile all plugins with spcomp64 (treat warnings as errors)
+        run: |
+          set -euo pipefail
+          mkdir -p build/package/addons/sourcemod/plugins
+          SPCOMP="/tmp/sm/addons/sourcemod/scripting/spcomp64"
+          SM_INC="/tmp/sm/addons/sourcemod/scripting/include"
+          LOCAL_INC="src/scripting/include"
+
+          INC_ARGS=("-i${SM_INC}")
+          if [ -d "${LOCAL_INC}" ]; then
+            INC_ARGS+=("-i${LOCAL_INC}")
+          fi
+
+          mapfile -d '' SP_FILES < <(find src/scripting -type f -name '*.sp' -print0)
+          if [ ${#SP_FILES[@]} -eq 0 ]; then
+            echo "Error: No .sp files found in src/scripting." >&2
+            exit 1
+          fi
+
+          for sp_file in "${SP_FILES[@]}"; do
+            plugin_name="$(basename "${sp_file}" .sp)"
+            out_smx="build/package/addons/sourcemod/plugins/${plugin_name}.smx"
+            if [ -e "${out_smx}" ]; then
+              echo "Error: Duplicate plugin output name ${out_smx} generated from ${sp_file}." >&2
+              exit 1
+            fi
+            "${SPCOMP}" "${sp_file}" "${INC_ARGS[@]}" -E -o"${out_smx}"
+
+            if [ ! -s "${out_smx}" ] || [ "$(od -An -tx1 -N4 "${out_smx}" | tr -d ' \n')" != "53504646" ]; then
+              echo "Error: Invalid or empty SMX binary ${out_smx}." >&2
+              exit 1
+            fi
+          done
+
+      # Package Debian 13.8 deployment archive and generate SHA256SUMS checksums.
+      - name: Package release archive and generate SHA256SUMS
+        run: |
+          set -euo pipefail
+          mkdir -p build/release
+          ARCHIVE_NAME="sm-menu-based-rules-${GITHUB_REF_NAME}-sm1.12-linux-x64.tar.gz"
+          tar -czf "build/release/${ARCHIVE_NAME}" -C build/package addons
+          (
+            cd build/release
+            sha256sum "${ARCHIVE_NAME}" > SHA256SUMS
+          )
+
+      # Publish release archive and SHA256SUMS to GitHub Releases using pre-installed gh CLI.
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release create "${GITHUB_REF_NAME}" \
+            build/release/*.tar.gz \
+            build/release/SHA256SUMS \
+            --title "Menu Based Rules ${GITHUB_REF_NAME}" \
+            --verify-tag \
+            --generate-notes
