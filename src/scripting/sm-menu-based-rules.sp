@@ -32,7 +32,7 @@
  * joining a server or on demand via chat/admin commands, persisting agreement
  * timestamps via ClientPrefs cookies.
  *
- * @version     2.3.2
+ * @version     2.4.0
  * @copyright   Radioactive Gaming
  * @license     GPL-3.0-or-later
  */
@@ -53,7 +53,7 @@
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
-#define PLUGIN_VERSION       "2.3.2"
+#define PLUGIN_VERSION       "2.4.0"
 
 /* ============================================================================
  * Data Structures
