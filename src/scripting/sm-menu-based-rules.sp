@@ -209,6 +209,26 @@ enum struct Player
     }
 
     /**
+     * Evaluates whether recent chat activity (within 5.0 seconds, capped at 3
+     * deferrals per cycle) should temporarily defer enforcement, incrementing
+     * chatDeferCount when triggered.
+     *
+     * @param nowEngine  Current engine timestamp from GetEngineTime().
+     * @return           True if enforcement should be deferred for active chat.
+     */
+    bool ShouldDeferForChat(float nowEngine)
+    {
+        if (this.lastChatTime > 0.0 &&
+            (nowEngine - this.lastChatTime) <= 5.0 &&
+            this.chatDeferCount < 3)
+        {
+            this.chatDeferCount++;
+            return true;
+        }
+        return false;
+    }
+
+    /**
      * Starts or restarts the repeating menu display retry timer for this slot.
      *
      * @param resetAttempts  True to reset displayCount to 0 (new prompt), false
@@ -1396,6 +1416,9 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
             return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
         }
 
+        /* Cache GetClientMenu() once instead of querying it twice per command. */
+        MenuSource activeMenu = GetClientMenu(client);
+
         /* If a mandatory rules prompt is active or queued (e.g., player just enabled
          * cl_showtextmsg 1 after seeing the HUD warning), re-send the mandatory panel
          * directly so they can agree instead of being trapped until timeout. */
@@ -1407,7 +1430,7 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
             /* Only re-send when no menu is currently open on the client's HUD so
              * spamming !rules while the mandatory panel is already visible cannot
              * repeatedly reset menuShownTime and evade timeout enforcement. */
-            if (GetClientMenu(client) == MenuSource_None &&
+            if (activeMenu == MenuSource_None &&
                 (g_Player[client].mandatoryActive || IsClientReadyForMenu(client)))
             {
                 delete g_Player[client].retryTimer;
@@ -1417,7 +1440,7 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
             return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
         }
 
-        if (GetClientMenu(client) != MenuSource_None)
+        if (activeMenu != MenuSource_None)
         {
             return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
         }
@@ -1655,15 +1678,9 @@ bool ShouldCountDisplayFailure(int client)
     }
 
     float nowEngine = GetEngineTime();
-    bool recentlyChatted = (g_Player[client].lastChatTime > 0.0 &&
-                            (nowEngine - g_Player[client].lastChatTime) <= 5.0 &&
-                            g_Player[client].chatDeferCount < 3);
-    if (g_Player[client].combatUntilTime > nowEngine || recentlyChatted)
+    /* Use unified chat deferral check to avoid duplicated window/cap logic. */
+    if (g_Player[client].combatUntilTime > nowEngine || g_Player[client].ShouldDeferForChat(nowEngine))
     {
-        if (recentlyChatted)
-        {
-            g_Player[client].chatDeferCount++;
-        }
         return false;
     }
 
@@ -1916,6 +1933,25 @@ void AnnouncePublicDisagreement(int client)
 }
 
 /**
+ * Records a valid rules agreement timestamp in memory and ClientPrefs storage
+ * and notifies the client in chat.
+ *
+ * @param client    Client index who agreed to the rules.
+ * @param now       Current Unix timestamp from GetTime().
+ */
+void RecordClientAgreement(int client, int now)
+{
+    g_Player[client].agreedTimestamp = now;
+
+    if (g_PluginState.cookie != null && AreClientCookiesCached(client))
+    {
+        g_PluginState.cookie.SetInt(client, now);
+    }
+
+    PrintToChat(client, "[SM] %t", "Player agrees to rules");
+}
+
+/**
  * Dispatches an asynchronous QueryClientConVar check for cl_showtextmsg and
  * falls back safely if the engine rejects the query.
  *
@@ -2135,16 +2171,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             g_Player[param1].actedSinceTime = nowEngine;
             g_Player[param1].lastInputTime = nowEngine;
 
-            g_Player[param1].agreedTimestamp = now;
+            /* Persist agreement timestamp and notify player via shared helper. */
+            RecordClientAgreement(param1, now);
             g_Player[param1].CancelKick();
             g_Player[param1].adminForced     = false;
-
-            if (g_PluginState.cookie != null && AreClientCookiesCached(param1))
-            {
-                g_PluginState.cookie.SetInt(param1, now);
-            }
-
-            PrintToChat(param1, "[SM] %t", "Player agrees to rules");
         }
 
         return 0;
@@ -2185,15 +2215,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         }
         else if (param2 == 4)
         {
-            int now = GetTime();
-            g_Player[param1].agreedTimestamp = now;
-
-            if (g_PluginState.cookie != null && AreClientCookiesCached(param1))
-            {
-                g_PluginState.cookie.SetInt(param1, now);
-            }
-
-            PrintToChat(param1, "[SM] %t", "Player agrees to rules");
+            /* Persist agreement timestamp and notify player via shared helper. */
+            RecordClientAgreement(param1, GetTime());
             return 0;
         }
         else if (param2 == 9)
@@ -2360,9 +2383,6 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     float nowEngine = GetEngineTime();
                     bool recentlyActive = (g_Player[param1].lastInputTime > 0.0 &&
                                            (nowEngine - g_Player[param1].lastInputTime) <= 5.0);
-                    bool recentlyChatted = (g_Player[param1].lastChatTime > 0.0 &&
-                                            (nowEngine - g_Player[param1].lastChatTime) <= 5.0 &&
-                                            g_Player[param1].chatDeferCount < 3);
 
                     /* Enforce a 10.0s absolute floor and the maximum of the live
                      * sm_showrules_menutime and the duration active when the panel was sent
@@ -2383,13 +2403,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         !IsClientReadyForMenu(param1) ||
                         IsClientControlsFrozen(param1) ||
                         g_Player[param1].combatUntilTime > nowEngine ||
-                        recentlyChatted ||
+                        /* Evaluate chat deferral before checking activity so chatDeferCount increments properly. */
+                        g_Player[param1].ShouldDeferForChat(nowEngine) ||
                         (!g_Player[param1].sessionActed && !activeGameplayReady))
                     {
-                        if (recentlyChatted)
-                        {
-                            g_Player[param1].chatDeferCount++;
-                        }
                         g_Player[param1].panelHadOptions = false;
                         g_Player[param1].displayCount = 0;
                         g_Player[param1].StartRetryTimer(false);
@@ -2825,19 +2842,14 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
          * or console) during the 0.5-second kick delay window.
          */
         float nowEngine = GetEngineTime();
-        bool recentlyChatted = (g_Player[client].lastChatTime > 0.0 &&
-                                (nowEngine - g_Player[client].lastChatTime) <= 5.0 &&
-                                g_Player[client].chatDeferCount < 3);
         bool stillRecentlyActive = (g_Player[client].lastInputTime > 0.0 &&
                                     (nowEngine - g_Player[client].lastInputTime) <= 5.5);
         if (!wasExplicitDisagree &&
-            (g_Player[client].combatUntilTime > nowEngine || recentlyChatted ||
+            /* Evaluate chat deferral via unified helper. */
+            (g_Player[client].combatUntilTime > nowEngine ||
+             g_Player[client].ShouldDeferForChat(nowEngine) ||
              (!g_Player[client].sessionActed && !stillRecentlyActive)))
         {
-            if (recentlyChatted)
-            {
-                g_Player[client].chatDeferCount++;
-            }
             g_Player[client].StartRetryTimer(false);
             return Plugin_Stop;
         }
