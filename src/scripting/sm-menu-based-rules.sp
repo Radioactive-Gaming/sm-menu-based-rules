@@ -542,6 +542,9 @@ public void OnMapStart()
     {
         if (IsClientConnected(i))
         {
+            bool hadPendingPrompt = (g_Player[i].retryTimer != null || g_Player[i].mandatoryActive);
+            bool wasAdminForced   = g_Player[i].adminForced;
+
             g_Player[i].retryTimer       = null;
             /* Clear transient prompt/kick state via helper to avoid duplicated resets. */
             g_Player[i].ClearPromptState();
@@ -555,6 +558,14 @@ public void OnMapStart()
             g_Player[i].lastWeaponSelectTime = 0.0;
             g_Player[i].lastButtons      = 0;
 
+            /* If a client connected during map transition and their initial join prompt
+             * timer was freed by TIMER_FLAG_NO_MAPCHANGE before they ever answered it,
+             * allow EvaluateClientJoinRules() to re-queue the prompt on the new map. */
+            if (hadPendingPrompt && !wasAdminForced)
+            {
+                g_Player[i].hasCompletedJoinCheck = false;
+            }
+
             /* Only evaluate join rules on map start for clients whose initial
              * connection check has not completed yet, preventing already-connected
              * players from being subjected to new join-kick prompts across map changes. */
@@ -563,6 +574,11 @@ public void OnMapStart()
                 g_Player[i].adminChecked && g_Player[i].cookiesCached)
             {
                 EvaluateClientJoinRules(i);
+            }
+            else if (hadPendingPrompt && wasAdminForced && IsClientInGame(i))
+            {
+                g_Player[i].adminForced = true;
+                g_Player[i].StartRetryTimer(true);
             }
         }
     }
