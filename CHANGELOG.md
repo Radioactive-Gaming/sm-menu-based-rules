@@ -12,12 +12,12 @@
 
 ### Changed
 - **Weapon-Safe Disagree Key (`9`):** Moved the `No` option from key `5` to key `9` so pressing `5` during gameplay (such as Spy disguise kits, Engineer PDAs, or bomb slots) never triggers an accidental kick.
-- **Safer Kick Verification:** Re-checks that a player is still connected, in-game, alive, non-admin, and outside intermission right before executing a delayed kick.
+- **Safer Kick Verification:** Double-checks that a player is still connected, alive, non-admin, outside intermission, out of combat, not chatting, and actively sending input right before executing a delayed kick.
 
 ### Fixed
 - **Unintended Kicks for Spectators, Dead, Frozen & AFK Players:** Spectators, dead players awaiting respawn, frozen players (including round-start freezetime), and AFK or Alt-Tabbed players (or players in the Steam Overlay, console, or chat) are no longer kicked when the rules menu times out or cannot render.
 - **Hidden Text-Reversal Character Filtering:** Strips hidden text-reversal characters and control codes from player names so players cannot spoof chat messages or server logs.
-- **Accidental `9` / `0` Keypresses & Short Timers:** Re-shows the rules menu instead of kicking if a player accidentally presses `9` or `0` right after the menu opens, during combat, while viewing the scoreboard (`IN_SCORE`), during team/class VGUI transitions, while closing game HUDs after spawning, or without confirmed alive gameplay input within the last 5 seconds, and enforces a 10-second minimum display window even if `sm_showrules_menutime` is set lower.
+- **Accidental `9` / `0` Keypresses & Short Timers:** Re-shows the rules menu instead of kicking if a player presses `9` or `0` right after the menu opens, during combat, while checking the scoreboard, during team/class screens, or right after returning from overlays, and enforces a 10-second minimum display time even if `sm_showrules_menutime` is set lower.
 - **Competing Server Menus:** Re-queues the rules panel cleanly without penalizing the player or desynchronizing `cl_showtextmsg` suppression tracking when another plugin menu (such as a map vote or RTV) interrupts it.
 - **Other Source Games & Connecting Spectators:** Prevents false kicks on games or clients that do not support the `cl_showtextmsg` setting, ignores initial spectator spawns while a player is still loading in, and respects admin exemptions if a menu fails to send.
 - **Admin-Forced Prompts, Cookie Re-Caching & Live Settings Changes:** Ensures players targeted by `sm_showrules` and exempt admins are never auto-kicked on timeout, prevents duplicate join evaluations if ClientPrefs re-caches cookies mid-session, prevents `No` (`9`) kicks after join enforcement is turned off, and cleanly resets queued prompts, kicks, and HUD warnings whenever plugin settings, admin permissions, teams, or rounds change.
@@ -58,12 +58,10 @@
 - **Expiration Overflow Protection:** Capped `sm_showrules_expiration` at `87600` hours so large expiration settings cannot overflow 32-bit math and make valid cookies appear expired.
 - **Player Name Spoofing Protection:** Strips hidden Unicode text-reversal characters and ASCII control codes from player names before printing to chat or server logs.
 
-
 ## v2.2.2 — 2026-12-09
 
 ### Fixed
 - **Compilation Compatibility:** Fixed a compile-time error introduced in v2.2.1 by replacing a missing team-count helper with standard team and observer checks.
-
 
 ## v2.2.1 — 2026-12-09
 

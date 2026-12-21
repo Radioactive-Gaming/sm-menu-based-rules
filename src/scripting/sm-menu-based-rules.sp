@@ -1827,8 +1827,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
                     g_Player[client].awaitingHudQuery = true;
                     QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
 
-                    if (IsClientInGame(client))
+                    if (!g_Player[client].hudWarningSent && IsClientInGame(client))
                     {
+                        g_Player[client].hudWarningSent = true;
                         PrintToChat(client, "[SM] %t", "Rules display failed warning");
                     }
 
@@ -2008,9 +2009,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                                        IN_JUMP | IN_DUCK | IN_USE | IN_RELOAD |
                                        IN_ATTACK | IN_ATTACK2 | IN_ZOOM |
                                        IN_WEAPON1 | IN_WEAPON2 | IN_SCORE);
+            /* Require confirmed live input within 1.5s prior to slot 9 so players
+             * returning from Steam Overlay, console, or VGUI screens are re-prompted
+             * rather than unintentionally kicked on a stray keypress. */
             bool hasRecentPriorInput = (hadPriorActed &&
                                         priorLastInputTime > 0.0 &&
-                                        (nowSlot9 - priorLastInputTime) <= 5.0);
+                                        (nowSlot9 - priorLastInputTime) <= 1.5);
             if ((nowSlot9 - g_Player[param1].menuShownTime) < 1.5 ||
                 (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
                 (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
@@ -2359,8 +2363,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                             g_Player[param1].awaitingHudQuery = true;
                             QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
 
-                            if (IsClientInGame(param1))
+                            if (!g_Player[param1].hudWarningSent && IsClientInGame(param1))
                             {
+                                g_Player[param1].hudWarningSent = true;
                                 PrintToChat(param1, "[SM] %t", "Rules display failed warning");
                             }
 
@@ -2451,6 +2456,9 @@ public void OnQueryShowTextMsg(QueryCookie cookie, int client, ConVarQueryResult
         g_Player[client].hudChecked = true;
         if (suppressed && !g_Player[client].hudWarningSent)
         {
+            /* Reset displayCount when issuing the initial HUD suppression warning
+             * so the client always gets a full retry grace cycle to re-enable HUD text. */
+            g_Player[client].displayCount = 0;
             g_Player[client].hudWarningSent = true;
             PrintToChat(client, "[SM] %t", "Rules display failed warning");
         }
@@ -2652,6 +2660,24 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
             (!IsClientReadyForMenu(client) || GetClientTeam(client) <= 1 || !IsPlayerAlive(client) ||
              !g_Player[client].hasActed ||
              GetClientMenu(client) != MenuSource_None))
+        {
+            g_Player[client].StartRetryTimer(false);
+            return Plugin_Stop;
+        }
+
+        /**
+         * Abort implicit kicks and re-queue if the client entered active combat,
+         * sent a chat message, or ceased live input (e.g., opened Steam Overlay
+         * or console) during the 0.5-second kick delay window.
+         */
+        float nowEngine = GetEngineTime();
+        bool recentlyChatted = (g_Player[client].lastChatTime > 0.0 &&
+                                (nowEngine - g_Player[client].lastChatTime) <= 5.0);
+        bool stillRecentlyActive = (g_Player[client].lastInputTime > 0.0 &&
+                                    (nowEngine - g_Player[client].lastInputTime) <= 5.5);
+        if (!wasExplicitDisagree &&
+            (g_Player[client].combatUntilTime > nowEngine || recentlyChatted ||
+             !stillRecentlyActive))
         {
             g_Player[client].StartRetryTimer(false);
             return Plugin_Stop;
