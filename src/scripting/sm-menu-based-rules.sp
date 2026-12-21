@@ -59,6 +59,9 @@
  * Data Structures
  * ============================================================================ */
 
+/**
+ * @brief Per-client runtime state, timers, and activity tracking for rules prompts.
+ */
 enum struct Player
 {
     int index;             /**< Client slot index (1 to MaxClients). */
@@ -345,6 +348,9 @@ enum struct Player
     }
 }
 
+/**
+ * @brief Global cached ConVar settings, intermission latch, and ClientPrefs handle.
+ */
 enum struct PluginState
 {
     bool enabled;            /**< Cached boolean state of sm_showrules_enabled. */
@@ -575,6 +581,7 @@ public void OnPluginStart()
     HookEntityOutput("point_intermission", "Activate", EntityOutput_GameOver);
 
     /* Load translation files */
+    LoadTranslations("core.phrases");
     LoadTranslations("common.phrases");
     LoadTranslations("showrules.phrases");
     LoadTranslations("showrulesdata.phrases");

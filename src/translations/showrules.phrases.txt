@@ -66,4 +66,16 @@
         "pl"    "Nie można wyświetlić panelu zasad na Twoim HUD. Upewnij się, że cl_showtextmsg jest ustawione na 1 lub wpisz !rules."
         "de"    "Das Regelmenü konnte nicht auf deinem HUD angezeigt werden. Stelle sicher, dass cl_showtextmsg auf 1 gesetzt ist, oder gib !rules ein."
     }
+    "Next"
+    {
+        "en"    "Next"
+        "pl"    "Dalej"
+        "de"    "Weiter"
+    }
+    "Back"
+    {
+        "en"    "Back"
+        "pl"    "Wstecz"
+        "de"    "Zurück"
+    }
 }
