@@ -633,10 +633,10 @@ public void OnRebuildAdminCache(AdminCachePart part)
             g_Player[i].kickPending     = false;
             g_Player[i].explicitDisagree = false;
             g_Player[i].displayFailureKickPending = false;
-                g_Player[i].hudWarningSent = false;
-                g_Player[i].hudChecked = false;
-                g_Player[i].hudSuppressed = false;
-                g_Player[i].awaitingHudQuery = false;
+            g_Player[i].hudWarningSent  = false;
+            g_Player[i].hudChecked      = false;
+            g_Player[i].hudSuppressed   = false;
+            g_Player[i].awaitingHudQuery = false;
             g_Player[i].kickSerial++;
         }
     }
@@ -852,6 +852,10 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     g_Player[i].kickPending = false;
                     g_Player[i].explicitDisagree = false;
                     g_Player[i].displayFailureKickPending = false;
+                    g_Player[i].hudWarningSent = false;
+                    g_Player[i].hudChecked = false;
+                    g_Player[i].hudSuppressed = false;
+                    g_Player[i].awaitingHudQuery = false;
                     g_Player[i].kickSerial++;
                 }
             }
