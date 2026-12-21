@@ -81,9 +81,11 @@ enum struct Player
     bool displayFailureKickPending; /**< True if the pending kick was triggered by repeated display failures. */
     bool hudWarningSent;   /**< True once a chat notice has been sent to a client whose HUD suppressed panels. */
     bool hudSuppressed;    /**< True when cl_showtextmsg is confirmed 0 on the client. */
+    bool awaitingHudQuery; /**< True while an in-flight QueryClientConVar for cl_showtextmsg is pending for this slot. */
     bool hasSpawned;       /**< True once the client has spawned alive at least once this session. */
     bool hasActed;         /**< True once the client has sent any button/impulse input or menu response. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
+    int panelDisplayTime;  /**< Duration in seconds configured when the active rules panel was sent. */
     int lastButtons;       /**< Previous tick's IN_* button bitmask to detect actual state changes vs stuck/Alt-Tab keys. */
     int kickSerial;        /**< Monotonic generation counter invalidating cancelled kick timers. */
     Handle retryTimer;     /**< Active repeating timer handle awaiting an unobstructed menu slot. */
@@ -511,6 +513,8 @@ public void OnMapStart()
             g_Player[i].displayFailureKickPending = false;
             g_Player[i].hudWarningSent   = false;
             g_Player[i].hudSuppressed    = false;
+            g_Player[i].awaitingHudQuery = false;
+            g_Player[i].panelDisplayTime = 0;
             g_Player[i].kickSerial++;
             g_Player[i].hasSpawned       = false;
             g_Player[i].hasActed         = false;
@@ -1662,6 +1666,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     g_Player[client].mandatoryActive = showOptions;
     g_Player[client].optionsActive   = showOptions;
     g_Player[client].menuShownTime   = GetEngineTime();
+    g_Player[client].panelDisplayTime = g_PluginState.menuTime;
 
     bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
     /* Always clear replacingPanel immediately after synchronous panel.Send()
@@ -2023,10 +2028,13 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     bool recentlyChatted = (g_Player[param1].lastChatTime > 0.0 &&
                                             (nowEngine - g_Player[param1].lastChatTime) <= 5.0);
 
-                    /* Enforce both a 10.0s absolute floor and the live sm_showrules_menutime
-                     * duration so increasing sm_showrules_menutime while a panel is open
-                     * re-queues the prompt instead of kicking on the stale old timeout. */
-                    float minRequiredDisplay = (g_PluginState.menuTime > 10) ? float(g_PluginState.menuTime) : 10.0;
+                    /* Enforce a 10.0s absolute floor and the maximum of the live
+                     * sm_showrules_menutime and the duration active when the panel was sent
+                     * so live ConVar changes never shorten an already-displayed prompt. */
+                    int effectiveMenuTime = (g_PluginState.menuTime > g_Player[param1].panelDisplayTime)
+                                            ? g_PluginState.menuTime
+                                            : g_Player[param1].panelDisplayTime;
+                    float minRequiredDisplay = (effectiveMenuTime > 10) ? float(effectiveMenuTime) : 10.0;
                     if ((nowEngine - g_Player[param1].menuShownTime) < minRequiredDisplay ||
                         !IsClientReadyForMenu(param1) ||
                         IsClientControlsFrozen(param1) ||
@@ -2048,6 +2056,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     if (!g_Player[param1].hudWarningSent || g_Player[param1].hudSuppressed)
                     {
                         g_Player[param1].displayCount = 0;
+                        g_Player[param1].awaitingHudQuery = true;
                         QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
 
                         /* On the first check, warn in chat and grant one full retry cycle;
@@ -2267,6 +2276,16 @@ public void OnQueryShowTextMsg(QueryCookie cookie, int client, ConVarQueryResult
     {
         return;
     }
+
+    /* Ignore stale ConVar query callbacks from a prior connection in this slot
+     * or after the player has already agreed to the rules. */
+    if (!g_Player[client].awaitingHudQuery ||
+        g_Player[client].HasValidAgreement(GetTime(), g_PluginState.expiration))
+    {
+        g_Player[client].awaitingHudQuery = false;
+        return;
+    }
+    g_Player[client].awaitingHudQuery = false;
 
     if (result == ConVarQuery_Okay)
     {
