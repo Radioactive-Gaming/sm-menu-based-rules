@@ -2223,6 +2223,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     if (!g_Player[param1].hudChecked || g_Player[param1].hudSuppressed)
                     {
                         g_Player[param1].displayCount = 0;
+                        /* Clear stale hudChecked state before dispatching a fresh query so
+                         * concurrent NoDisplay retries wait for the new ConVar response. */
+                        g_Player[param1].hudChecked = false;
                         g_Player[param1].awaitingHudQuery = true;
                         QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
 
@@ -2644,14 +2647,20 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
  */
 void EvaluateClientJoinRules(int client)
 {
-    if (!g_PluginState.enabled || !g_PluginState.showOnJoin || IsFakeClient(client) || IsClientSourceTV(client) || IsClientReplay(client))
+    if (IsFakeClient(client) || IsClientSourceTV(client) || IsClientReplay(client))
     {
         return;
     }
 
     /* Mark the initial join evaluation complete for this connection so subsequent
-     * map transitions do not re-trigger mandatory join enforcement on connected players. */
+     * map transitions do not re-trigger mandatory join enforcement on connected players,
+     * even if sm_showrules_enabled or sm_showrules_showonjoin was disabled at join time. */
     g_Player[client].hasCompletedJoinCheck = true;
+
+    if (!g_PluginState.enabled || !g_PluginState.showOnJoin)
+    {
+        return;
+    }
 
     if (!g_PluginState.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
     {
