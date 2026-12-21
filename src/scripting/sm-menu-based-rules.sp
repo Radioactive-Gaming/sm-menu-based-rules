@@ -2459,6 +2459,12 @@ public void OnQueryShowTextMsg(QueryCookie cookie, int client, ConVarQueryResult
          * cl_showtextmsg is actually 0, so later MenuCancel_NoDisplay retries still
          * receive their full warning grace cycle before any display-failure kick. */
         g_Player[client].hudChecked = true;
+        if (!suppressed)
+        {
+            /* Clear prior warning state once cl_showtextmsg is confirmed enabled so
+             * a future suppression event still grants a chat warning grace cycle. */
+            g_Player[client].hudWarningSent = false;
+        }
         if (suppressed && !g_Player[client].hudWarningSent)
         {
             /* Reset displayCount when issuing the initial HUD suppression warning
