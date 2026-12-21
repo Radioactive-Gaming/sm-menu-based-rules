@@ -1306,6 +1306,10 @@ public Action Command_AdminShowRules(int client, int args)
         g_Player[target].displayFailureKickPending = false;
         g_Player[target].kickSerial++;
         g_Player[target].displayCount = 0;
+        g_Player[target].hudWarningSent = false;
+        g_Player[target].hudChecked = false;
+        g_Player[target].hudSuppressed = false;
+        g_Player[target].awaitingHudQuery = false;
 
         if (GetClientMenu(target) == MenuSource_None || g_Player[target].mandatoryActive)
         {
