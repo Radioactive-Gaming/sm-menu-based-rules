@@ -13,6 +13,7 @@
 ### Changed
 - **Weapon-Safe Disagree Key (`9`):** Moved the `No` option from key `5` to key `9` so pressing `5` during gameplay (such as Spy disguise kits, Engineer PDAs, or bomb slots) never triggers an accidental kick.
 - **Safer Kick Verification:** Double-checks that a player is still connected, alive, non-admin, outside intermission, out of combat, not chatting, and actively sending input right before executing a delayed kick.
+- **Consolidated State & Tick Helpers:** Extracted reusable `Player` state resets (`ClearHudState`, `CancelKick`, `ResetActivityState`) and enforcement/broadcast helpers (`IsClientRulesExempt`, `RequeueMandatoryPrompt`, `AnnouncePublicDisagreement`, `QueryClientHudTextMsg`), and cached `GetEngineTime()` once per movement tick in `OnPlayerRunCmd`.
 
 ### Fixed
 - **Unintended Kicks for Spectators, Dead, Frozen & AFK Players:** Spectators, dead players awaiting respawn, frozen players (including round-start freezetime), and AFK or Alt-Tabbed players (or players in the Steam Overlay, console, or chat) are no longer kicked when the rules menu times out or cannot render.
