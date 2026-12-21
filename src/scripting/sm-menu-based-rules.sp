@@ -1982,10 +1982,13 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                  * overlays, buy menus, and built-in voice/radio menus. Re-display the
                  * mandatory panel instead of treating MenuCancel_Exit as an explicit
                  * refusal so players are only kicked if they explicitly choose Disagree
-                 * (slot 9) or allow the mandatory prompt to time out. */
+                 * (slot 9) or allow the mandatory prompt to time out, unless join
+                 * enforcement was disabled live or a valid agreement already exists. */
                 if (!g_PluginState.intermissionCalled &&
                     hadOptions &&
-                    g_PluginState.showMenuOptions)
+                    g_PluginState.showMenuOptions &&
+                    (g_PluginState.showOnJoin || wasAdminForced) &&
+                    (wasAdminForced || !g_Player[param1].HasValidAgreement(GetTime(), g_PluginState.expiration)))
                 {
                     g_Player[param1].adminForced = wasAdminForced;
                     if (GetClientMenu(param1) == MenuSource_None)
