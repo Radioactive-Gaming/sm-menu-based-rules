@@ -69,6 +69,7 @@ enum struct Player
     float lastInputTime;   /**< Engine timestamp of the client's most recent confirmed input tick. */
     float lastChatTime;    /**< Engine timestamp of the client's most recent say/say_team message. */
     float combatUntilTime; /**< Engine timestamp until which an alive player is considered in active combat. */
+    float lastWeaponSelectTime; /**< Engine timestamp of the client's most recent weapon-select command. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
     bool hasCompletedJoinCheck; /**< True once initial join-rules evaluation has executed for this connection. */
@@ -443,6 +444,7 @@ public void OnPluginStart()
     HookEventEx("ins_round_end",            Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("nmrih_round_end",          Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("player_spawn",             Event_PlayerSpawn, EventHookMode_Post);
+    HookEventEx("player_death",             Event_PlayerDeath, EventHookMode_Post);
     HookEventEx("player_team",              Event_PlayerTeam,  EventHookMode_Post);
     HookEventEx("player_hurt",              Event_PlayerHurt,  EventHookMode_Post);
 
@@ -475,6 +477,11 @@ public void OnPluginStart()
         {
             continue;
         }
+
+        /* Mark already-in-game clients as having completed initial join checks
+         * on late-load so mid-map plugin reloads never trigger unexpected join
+         * enforcement kicks on players who are already playing on the server. */
+        g_Player[i].hasCompletedJoinCheck = true;
 
         if (GetClientTeam(i) >= 1)
         {
@@ -543,6 +550,7 @@ public void OnMapStart()
             g_Player[i].lastChatTime     = 0.0;
             g_Player[i].readySinceTime   = 0.0;
             g_Player[i].combatUntilTime  = 0.0;
+            g_Player[i].lastWeaponSelectTime = 0.0;
             g_Player[i].lastButtons      = 0;
 
             /* Only evaluate join rules on map start for clients whose initial
@@ -732,7 +740,8 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
     int effectivePrevBtns   = (prevButtons & ~IN_SCORE);
     bool hasDeliberateMouse = isAliveActiveTeam && (mouse[0] > 5 || mouse[0] < -5 || mouse[1] > 5 || mouse[1] < -5);
     bool hasFineMouse       = isAliveActiveTeam && g_Player[client].hasActed && (mouse[0] != 0 || mouse[1] != 0);
-    bool hasFreshInput      = (effectiveButtons != effectivePrevBtns) || (impulse != 0) || hasDeliberateMouse;
+    bool hasWeaponSelect    = isAliveActiveTeam && (weapon != 0);
+    bool hasFreshInput      = (effectiveButtons != effectivePrevBtns) || (impulse != 0) || hasWeaponSelect || hasDeliberateMouse;
     /* Require actual input transitions (button press/release, impulse, or mouse
      * movement) so a static stuck/Alt-Tab key cannot refresh lastInputTime while AFK. */
     bool hasOngoingInput    = hasFreshInput || hasFineMouse;
@@ -746,6 +755,13 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
         IsClientReadyForMenu(client))
     {
         float nowEngine = GetEngineTime();
+
+        /* Track explicit weapon-select commands (number keys or scroll wheel) so
+         * players actively switching weapons are not kicked by accidental slot9 hits. */
+        if (hasWeaponSelect)
+        {
+            g_Player[client].lastWeaponSelectTime = nowEngine;
+        }
 
         /* Extend active combat window when an alive player fires or uses secondary attack
          * so mid-map plugin reloads do not pop up radio panels during firefights. */
@@ -1097,8 +1113,33 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
             g_Player[client].lastInputTime  = 0.0;
 
             g_Player[client].combatUntilTime = 0.0;
+            g_Player[client].lastWeaponSelectTime = 0.0;
             g_Player[client].lastButtons    = currentButtons;
         }
+    }
+}
+
+/**
+ * Event callback invoked when a player dies. Clears pre-death input activity
+ * timestamps immediately so players revived in-place without firing player_spawn
+ * (e.g., TF2 MvM Medic revives or L4D2 defibrillators) must send fresh input
+ * after revival before timeout or display-failure kicks can trigger.
+ *
+ * @param event         Handle to the player_death event.
+ * @param name          Event name string.
+ * @param dontBroadcast True if the event was not broadcast to clients.
+ */
+public void Event_PlayerDeath(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client))
+    {
+        g_Player[client].hasActed             = false;
+        g_Player[client].actedSinceTime       = 0.0;
+        g_Player[client].lastInputTime        = 0.0;
+        g_Player[client].combatUntilTime      = 0.0;
+        g_Player[client].lastWeaponSelectTime = 0.0;
+        g_Player[client].lastButtons          = GetClientButtons(client);
     }
 }
 
@@ -1135,6 +1176,7 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
         g_Player[client].hudSuppressed    = false;
         g_Player[client].awaitingHudQuery = false;
         g_Player[client].combatUntilTime = 0.0;
+        g_Player[client].lastWeaponSelectTime = 0.0;
         g_Player[client].lastButtons = GetClientButtons(client);
         g_Player[client].readySinceTime = (newTeam >= 1) ? GetEngineTime() : 0.0;
 
@@ -2014,16 +2056,19 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             float nowSlot9 = GetEngineTime();
             int activeActionButtons = (IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT |
                                        IN_JUMP | IN_DUCK | IN_USE | IN_RELOAD |
-                                       IN_ATTACK | IN_ATTACK2 | IN_ZOOM |
-                                       IN_WEAPON1 | IN_WEAPON2 | IN_SCORE);
+                                       IN_SPEED | IN_WALK | IN_ATTACK | IN_ATTACK2 |
+                                       IN_ATTACK3 | IN_ALT1 | IN_ALT2 | IN_ZOOM |
+                                       IN_WEAPON1 | IN_WEAPON2 | IN_GRENADE1 |
+                                       IN_GRENADE2 | IN_SCORE);
             /* Require confirmed live input within 1.5s prior to slot 9 so players
              * returning from Steam Overlay, console, or VGUI screens are re-prompted
              * rather than unintentionally kicked on a stray keypress. */
             bool hasRecentPriorInput = (hadPriorActed &&
                                         priorLastInputTime > 0.0 &&
                                         (nowSlot9 - priorLastInputTime) <= 1.5);
-            if ((nowSlot9 - g_Player[param1].menuShownTime) < 1.5 ||
+            if ((nowSlot9 - g_Player[param1].menuShownTime) < 2.0 ||
                 (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
+                (!wasAdminForced && g_Player[param1].lastWeaponSelectTime > 0.0 && (nowSlot9 - g_Player[param1].lastWeaponSelectTime) <= 1.5) ||
                 (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
                 (!wasAdminForced && g_Player[param1].lastChatTime > 0.0 && (nowSlot9 - g_Player[param1].lastChatTime) <= 2.0) ||
                 (!wasAdminForced && (GetClientTeam(param1) <= 1 || !IsPlayerAlive(param1))) ||
@@ -2178,13 +2223,17 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     if (!g_Player[param1].hudChecked || g_Player[param1].hudSuppressed)
                     {
                         g_Player[param1].displayCount = 0;
+                        bool wasHudChecked = g_Player[param1].hudChecked;
+                        /* Clear stale hudChecked state before dispatching a fresh query so
+                         * concurrent NoDisplay retries wait for the new ConVar response. */
+                        g_Player[param1].hudChecked = false;
                         g_Player[param1].awaitingHudQuery = true;
                         QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
 
                         /* On the first check, query cl_showtextmsg and grant one full retry cycle;
                          * if already checked and still suppressed, re-queue only if failure kicks
                          * are enabled so sm_showrules_displayfailurekick 0 stops cleanly. */
-                        if (!g_Player[param1].hudChecked || g_PluginState.displayFailureKick)
+                        if (!wasHudChecked || g_PluginState.displayFailureKick)
                         {
                             g_Player[param1].StartRetryTimer(false);
                         }
@@ -2599,14 +2648,20 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
  */
 void EvaluateClientJoinRules(int client)
 {
-    if (!g_PluginState.enabled || !g_PluginState.showOnJoin || IsFakeClient(client) || IsClientSourceTV(client) || IsClientReplay(client))
+    if (IsFakeClient(client) || IsClientSourceTV(client) || IsClientReplay(client))
     {
         return;
     }
 
     /* Mark the initial join evaluation complete for this connection so subsequent
-     * map transitions do not re-trigger mandatory join enforcement on connected players. */
+     * map transitions do not re-trigger mandatory join enforcement on connected players,
+     * even if sm_showrules_enabled or sm_showrules_showonjoin was disabled at join time. */
     g_Player[client].hasCompletedJoinCheck = true;
+
+    if (!g_PluginState.enabled || !g_PluginState.showOnJoin)
+    {
+        return;
+    }
 
     if (!g_PluginState.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
     {

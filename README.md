@@ -12,8 +12,8 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
   - **Loading & Team Screens:** Waits until players finish reading the MOTD and pick a team and class (with a 5-second grace period in games without class selection).
   - **Combat, Chat & Competing Menus:** Delays prompts and timeout kicks while players are fighting, typing in chat, or using another plugin's menu.
   - **AFK, Overlays & Spectators:** Never kicks Spectators, dead players, or frozen players. Timeout kicks only trigger for alive, active players who have moved or pressed buttons recently (ignoring held Alt-Tab keys) after the full menu timer has elapsed (at least 10 seconds).
-  - **Round & Map Transitions:** Pauses kicks during round ends, intermissions, map changes, restarts, team swaps, and plugin reloads.
-  - **Accidental Keypress Protection:** Re-shows the rules menu instead of kicking if a player presses `0` (Exit), or presses `9` (No) right after the menu opens, during combat, while checking the scoreboard, right after chatting, while dead or spectating, or right after returning from the Steam Overlay or console.
+  - **Round, Revival & Map Transitions:** Pauses kicks during round ends, intermissions, map changes, restarts, team swaps, deaths/in-place revivals, and plugin reloads.
+  - **Accidental Keypress Protection:** Re-shows the rules menu instead of kicking if a player presses `0` (Exit), or presses `9` (No) within 2 seconds of the menu opening, while switching weapons, sprinting/walking, firing or using abilities, during combat, while checking the scoreboard, right after chatting, while dead or spectating, or right after returning from the Steam Overlay or console.
   - **Hidden HUD Text Warnings:** Checks if a player has disabled game HUD text (`cl_showtextmsg 0`), warns them once in chat to re-enable it or type `!rules`, and gives them a full retry cycle before enforcing a display-failure kick.
 - **Admin Exemptions:** Automatically skips join prompts for admins (`ADMFLAG_GENERIC` or the `sm_showrules_bypass` override) unless `sm_showrules_showtoadmins` is enabled.
 - **Audit Logs & Name Safety:** Logs forced prompts and rule kicks to SourceMod logs, prevents duplicate kicks, validates saved timestamps against clock drift, and cleans hidden control characters from player names.
@@ -115,9 +115,9 @@ Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 1
 2. **Mid-Game Disable**
    - **Steps:** Set `sm_showrules_enabled 0` while players are queued in the 3-second retry loop.
    - **Expected Result:** All active retry timers are immediately cancelled and no further rules prompts or kicks occur.
-3. **Late-Load Evaluation**
-   - **Steps:** Run `sm plugins load sm-menu-based-rules` while non-admin players without valid cookies are in-game.
-   - **Expected Result:** Existing players have their ClientPrefs cookies checked and receive the mandatory rules prompt.
+3. **Late-Load Safety**
+   - **Steps:** Run `sm plugins load sm-menu-based-rules` while non-admin players are already in-game, then connect a new non-admin player.
+   - **Expected Result:** Already-connected players are not disrupted by unexpected join-enforcement kicks mid-match, while newly connecting players are evaluated and prompted on join.
 
 ### 2. Join Flow, Cookies & Expiration
 
@@ -143,14 +143,14 @@ Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 1
 ### 3. Enforcement, Anti-Evasion & Commands
 
 1. **Disagree (`9. No`)**
-   - **Steps:** Press **9** (**No**) while alive and actively moving outside combat (at least 1.5s after the menu appears). Separately test pressing **9** right after the menu opens, during combat, while holding movement/attack keys or `Tab`, right after chatting, while dead or spectating, or right after returning from the Steam Overlay.
+   - **Steps:** Press **9** (**No**) while alive and actively moving outside combat (at least 2.0s after the menu appears). Separately test pressing **9** within 2.0s of the menu opening, while switching weapons, during combat, while holding movement/sprint/walk/attack/ability keys or `Tab`, right after chatting, while dead or spectating, or right after returning from the Steam Overlay.
    - **Expected Result:** Deliberate presses kick the player once and log a single audit entry. Accidental presses under any guarded condition re-display the rules menu instead of kicking.
 2. **Exit (`0`) & Timeout**
    - **Steps:** Press **0** (**Exit**) while the rules menu is open. Separately let `sm_showrules_menutime` (at least 10s) expire while alive and actively playing outside combat and chat.
    - **Expected Result:** Pressing **0** re-displays the rules menu; letting the timer expire kicks an active player once and logs a single audit entry.
 3. **AFK, Overlay, Dead, Combat & Intermission Deferral**
-   - **Steps:** Let the menu expire while AFK, Alt-Tabbed, frozen, in the Steam Overlay or console, dead, swapped teams, or during round-end and map transitions. Separately reload the plugin mid-firefight.
-   - **Expected Result:** Kicks and mid-combat popups are deferred until the player is alive, out of combat, and active in-game.
+   - **Steps:** Let the menu expire while AFK, Alt-Tabbed, frozen, in the Steam Overlay or console, dead, revived in-place without sending new input, swapped teams, or during round-end and map transitions. Separately reload the plugin mid-firefight.
+   - **Expected Result:** Kicks and mid-combat popups are deferred until the player is alive, out of combat, and actively sending post-transition input in-game.
 4. **Held Keys, Scoreboard, Spectator & Hidden HUD Text (`cl_showtextmsg 0`)**
    - **Steps:** Hold a movement key while Alt-Tabbed, tap `Tab` for the scoreboard, let the menu time out in Spectator, or set `cl_showtextmsg 0` while alive (testing both `sm_showrules_displayfailurekick 1` and `0`, as well as setting `cl_showtextmsg 1` back after the warning).
    - **Expected Result:** Held keys, scoreboard checks, and Spectator timeouts never cause kicks. Setting `cl_showtextmsg 0` sends one chat warning first and grants a full retry cycle before enforcing a display-failure kick.

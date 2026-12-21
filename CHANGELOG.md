@@ -1,6 +1,6 @@
 # Change Log
 
-## v2.3.2 — 2026-12-20
+## v2.3.2 - 2026-12-20
 
 ### Added
 - **Broad Source Engine Game Support:** Automatically pauses rule enforcement during round ends, map transitions, and intermissions across TF2, Counter-Strike: Source, Day of Defeat: Source, Half-Life 2: Deathmatch, Left 4 Dead 2, Insurgency, and No More Room in Hell.
@@ -24,7 +24,7 @@
 - **Map Changes & SourceTV/Replay Bots:** Prevents false kicks during map changes and ignores SourceTV and Replay bots.
 
 
-## v2.3.1 — 2026-12-18
+## v2.3.1 - 2026-12-18
 
 ### Changed
 - **Faster Cookie Checks:** Caches each player's stored agreement timestamp when they connect so the plugin does not re-query ClientPrefs cookies unnecessarily.
@@ -36,7 +36,7 @@
 - **Close-Only Mode & Invalid Key Bypasses:** Requires players to press key `4` (`Close`) when `sm_showrules_showmenuoptions` is `0` and prevents out-of-range console `menuselect` commands from dismissing mandatory prompts.
 
 
-## v2.3.0 — 2026-12-18
+## v2.3.0 - 2026-12-18
 
 ### Added
 - **Weapon-Safe Panel Key Bindings (`4` & `5`):** Bound `Yes` (and `Close` in informational mode) to key `4` and `No` to key `5` so pressing keys `1`-`3` to switch weapons cannot accidentally decline the rules and trigger a kick.
@@ -58,12 +58,12 @@
 - **Expiration Overflow Protection:** Capped `sm_showrules_expiration` at `87600` hours so large expiration settings cannot overflow 32-bit math and make valid cookies appear expired.
 - **Player Name Spoofing Protection:** Strips hidden Unicode text-reversal characters and ASCII control codes from player names before printing to chat or server logs.
 
-## v2.2.2 — 2026-12-09
+## v2.2.2 - 2026-12-09
 
 ### Fixed
 - **Compilation Compatibility:** Fixed a compile-time error introduced in v2.2.1 by replacing a missing team-count helper with standard team and observer checks.
 
-## v2.2.1 — 2026-12-09
+## v2.2.1 - 2026-12-09
 
 ### Added
 - **Admin Audit Logging:** Logs administrative actions whenever an admin forces the rules menu via `sm_showrules` or a player is kicked for declining or timing out.
@@ -86,7 +86,7 @@
 - **Corrupt Cookie Validation:** Rejected zero, corrupt, or future ClientPrefs timestamps so invalid cookies cannot grant an indefinite bypass.
 - **Close-Only Mode Bypass:** Prevented invalid console `menuselect` commands from dismissing mandatory prompts in `Close`-only mode (`sm_showrules_showmenuoptions 0`).
 
-## v2.2.0 — 2026-12-06
+## v2.2.0 - 2026-12-06
 
 ### Added
 - **Team-Join Wait Logic:** Delays starting the rules menu timer until a player selects a team.
@@ -96,7 +96,7 @@
 - **Missing Game-End Events:** Ensured rules prompts still function properly on maps or mods that do not fire standard game-end events.
 - **Empty Server Crash:** Fixed a crash that could occur when the server was empty.
 
-## v2.1.0 — 2026-12-05
+## v2.1.0 - 2026-12-05
 
 ### Changed
 - **Version Bump:** Updated plugin version to `2.1.0`.
@@ -115,17 +115,17 @@
 ### Removed
 - **Legacy Code Cleanup:** Removed deprecated ConVar flags and unused global variables.
 
-## v2.0.2 — 2026-09-05
+## v2.0.2 - 2026-09-05
 
 ### Changed
 - **Build Automation Naming:** Renamed the plugin source file to align with build and release automation standards.
 
-## v2.0.1 — 2026-09-04
+## v2.0.1 - 2026-09-04
 
 ### Fixed
 - **Whitespace & Code Restoration:** Converted tabs to spaces, cleaned up trailing whitespace, and restored missing lines of code.
 
-## v2.0.0 — 2026-02-23
+## v2.0.0 - 2026-02-23
 
 A major rewrite of the original plugin updating it to modern SourceMod standards with improved error reporting to server logs and console.
 
@@ -142,12 +142,12 @@ A major rewrite of the original plugin updating it to modern SourceMod standards
 ### Removed
 - **Join Sound Feature:** Removed legacy join sound playback options and code.
 
-## v1.6.1 — 2026-02-21
+## v1.6.1 - 2026-02-21
 
 ### Changed
 - **Config Naming Standards:** Updated auto-generated configuration naming to follow modern SourceMod conventions.
 
-## v1.6.0 — 2026-02-21
+## v1.6.0 - 2026-02-21
 
 ### Changed
 - **New-Style SourcePawn Syntax:** Migrated the plugin to modern transitional SourcePawn declarations.
@@ -155,17 +155,17 @@ A major rewrite of the original plugin updating it to modern SourceMod standards
 ### Fixed
 - **Type Safety & Formatting:** Fixed type mismatches, standardized formatting, and added explicit return values to callback functions.
 
-## v1.5.2 — 2026-02-21
+## v1.5.2 - 2026-02-21
 
 ### Fixed
 - **Deprecated API Replacement:** Replaced legacy player-count and SteamID functions with modern SourceMod equivalents.
 
-## v1.5.1 — 2008-10-29
+## v1.5.1 - 2008-10-29
 
 ### Changed
 - **Dedicated Rules Translation File:** Moved server rule lines out of `showrules.phrases.txt` into `showrulesdata.phrases.txt` so plugin translation updates do not overwrite custom server rules.
 
-## v1.5.0 — 2008-10-29
+## v1.5.0 - 2008-10-29
 
 Automatically generates a configuration file in `cfg/sourcemod/`. Remove any `sm_showrules_*` settings from other config files when upgrading.
 
@@ -179,13 +179,13 @@ Automatically generates a configuration file in `cfg/sourcemod/`. Remove any `sm
 ### Removed
 - **Deprecated Map-Change ConVar:** Removed `sm_showrules_showonmapchange` in favor of persistent cookie expiration.
 
-## v1.4.0 — 2008-10-29
+## v1.4.0 - 2008-10-29
 
 ### Changed
 - **Unpublished Version:** Version number skipped between `1.3.0` and `1.5.0` during the ClientPrefs rewrite.
 
 
-## v1.3.0 — 2008-09-17
+## v1.3.0 - 2008-09-17
 
 ### Added
 - **Kick Audit Logging:** Logs a message whenever a player is kicked for declining the rules.
@@ -195,7 +195,7 @@ Automatically generates a configuration file in `cfg/sourcemod/`. Remove any `sm
 ### Changed
 - **Multi-Target Admin Command:** Updated `sm_showrules` to support `#userid` targets and multi-target filters.
 
-## v1.2.0 — 2008-07-23
+## v1.2.0 - 2008-07-23
 
 ### Added
 - **Menu Conflict Detection & Re-Queueing:** Waits for competing menus from other plugins or mods to close before showing the rules panel, and automatically re-queues the prompt if interrupted.
@@ -203,7 +203,7 @@ Automatically generates a configuration file in `cfg/sourcemod/`. Remove any `sm
 - **Blocked Menu Enforcement:** Added an option to kick players if the rules menu still cannot be displayed after reaching `sm_showrules_displayattempts`.
 
 
-## v1.1.0 — 2008-07-18
+## v1.1.0 - 2008-07-18
 
 ### Added
 - **Map-Change Grace Option:** Added an option to remember connected players across map changes so they are not re-prompted after a map transition.
@@ -213,7 +213,7 @@ Automatically generates a configuration file in `cfg/sourcemod/`. Remove any `sm
 - **Disconnect Timing Error:** Fixed a `GetClientName` not-connected error in `PanelHandler` and post-admin checks when a player disconnected or timed out while the rules menu was open.
 
 
-## v1.0.0 — 2008-06-16
+## v1.0.0 - 2008-06-16
 
 ### Added
 - **Initial Release:** First public release of Menu Based Rules for SourceMod (inspired by `sm_rules`), featuring automatic rules panels on connect, `Agree`/`Disagree` kick prompts, `sm_showrules` admin targeting, and `Showrules.ini` rule configuration.
