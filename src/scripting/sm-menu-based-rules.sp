@@ -1773,6 +1773,7 @@ void HandleMenuDisplayFailure(int client, bool hadOptions, bool checkValidAgreem
             if (!g_PluginState.showOnJoin && !g_Player[client].adminForced)
             {
                 g_Player[client].ClearRetryTimerRef();
+                g_Player[client].adminForced = false;
                 return;
             }
 
@@ -1865,6 +1866,7 @@ void HandleMenuDisplayFailure(int client, bool hadOptions, bool checkValidAgreem
                 g_Player[client].StartRetryTimer(false);
             }
         }
+        }
         else if (g_Player[client].adminForced)
         {
             /* Preserve admin-forced prompts triggered during intermission so they
@@ -1893,6 +1895,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     {
         return 0;
     }
+}
 
     /* Ignore synchronous MenuCancel_Interrupted callbacks triggered when ShowRulesMenu()
      * directly replaces an already-open rules panel with a refreshed panel. */
