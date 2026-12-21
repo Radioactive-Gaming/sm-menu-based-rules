@@ -76,6 +76,7 @@ enum struct Player
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
     bool replacingPanel;   /**< True while panel.Send() is replacing an active rules panel on the same tick. */
     bool optionsActive;    /**< True if the active mandatory panel rendered Agree/Disagree options. */
+    bool panelHadOptions;  /**< True if the most recently sent rules panel rendered Agree/Disagree options. */
     bool adminForced;      /**< True when the active/queued prompt was triggered manually via sm_showrules. */
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
     bool explicitDisagree; /**< True if the pending kick was triggered by explicit Disagree (slot 9). */
@@ -119,6 +120,7 @@ enum struct Player
         this.mandatoryActive           = false;
         this.replacingPanel            = false;
         this.optionsActive             = false;
+        this.panelHadOptions           = false;
         if (!keepAdminForced)
         {
             this.adminForced           = false;
@@ -1319,9 +1321,12 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         /* If a mandatory rules prompt is active or queued (e.g., player just enabled
          * cl_showtextmsg 1 after seeing the HUD warning), re-send the mandatory panel
          * directly so they can agree instead of being trapped until timeout. */
+        /* Require IsClientReadyForMenu() when flushing a queued retryTimer so typing
+         * !rules while still in MOTD or team/class VGUI screens does not send a radio
+         * panel behind an active VGUI overlay. */
         if (g_Player[client].mandatoryActive || g_Player[client].retryTimer != null)
         {
-            if (GetClientMenu(client) == MenuSource_None || g_Player[client].mandatoryActive)
+            if (g_Player[client].mandatoryActive || (IsClientReadyForMenu(client) && GetClientMenu(client) == MenuSource_None))
             {
                 delete g_Player[client].retryTimer;
                 g_Player[client].displayCount = 0;
@@ -1718,6 +1723,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
     g_Player[client].replacingPanel  = true;
     g_Player[client].mandatoryActive = showOptions;
     g_Player[client].optionsActive   = showOptions;
+    g_Player[client].panelHadOptions = showOptions;
     g_Player[client].menuShownTime   = GetEngineTime();
     g_Player[client].panelDisplayTime = g_PluginState.menuTime;
 
@@ -1752,6 +1758,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
             bool alreadyHandled = (showOptions && !g_Player[client].mandatoryActive);
             g_Player[client].mandatoryActive = false;
             g_Player[client].optionsActive   = false;
+            g_Player[client].panelHadOptions = false;
 
             if (alreadyHandled)
             {
@@ -1768,6 +1775,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
              * retry attempts before re-queuing for the next round. */
             g_Player[client].mandatoryActive = false;
             g_Player[client].optionsActive   = false;
+            g_Player[client].panelHadOptions = false;
             g_Player[client].StartRetryTimer(true);
         }
     }
@@ -1961,10 +1969,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     /* Allow a late Agree selection (slot 4) to cancel a pending timeout kick or
      * record agreement if the client clicked Agree after a live ConVar toggle
      * cleared mandatoryActive while the panel was still open on their HUD. */
+    /* Require panelHadOptions so clicking "Close" (slot 4) on a voluntary !rules
+     * panel or a sm_showrules_showmenuoptions 0 close-only panel never falsely
+     * records a rules agreement timestamp or persists a ClientPrefs cookie. */
     if (!g_Player[param1].mandatoryActive)
     {
         int now = GetTime();
-        if (action == MenuAction_Select && param2 == 4 &&
+        bool panelOfferedAgree = g_Player[param1].panelHadOptions;
+        g_Player[param1].panelHadOptions = false;
+
+        if (action == MenuAction_Select && param2 == 4 && panelOfferedAgree &&
             (g_Player[param1].kickPending || !g_PluginState.showMenuOptions ||
              !g_Player[param1].HasValidAgreement(now, g_PluginState.expiration)))
         {
@@ -2009,6 +2023,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         bool wasAdminForced = g_Player[param1].adminForced;
         g_Player[param1].mandatoryActive = false;
         g_Player[param1].optionsActive = false;
+        g_Player[param1].panelHadOptions = false;
         g_Player[param1].adminForced = false;
 
         /* A menu selection confirms the panel rendered on the client; clear any
@@ -2076,7 +2091,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 (!wasAdminForced && !hasRecentPriorInput))
             {
                 g_Player[param1].adminForced = wasAdminForced;
-                ShowRulesMenu(param1, false);
+                /* Throttle rapid accidental slot9 re-displays (< 1.0s since menuShownTime)
+                 * via StartRetryTimer() so holding key 9 cannot flood usermessages. */
+                if ((nowSlot9 - g_Player[param1].menuShownTime) >= 1.0 && GetClientMenu(param1) == MenuSource_None)
+                {
+                    ShowRulesMenu(param1, false);
+                }
+                else
+                {
+                    g_Player[param1].StartRetryTimer(false);
+                }
                 return 0;
             }
 
@@ -2117,7 +2141,17 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         g_Player[param1].adminForced = wasAdminForced;
         if (!g_PluginState.intermissionCalled && hadOptions)
         {
-            ShowRulesMenu(param1, false);
+            /* Throttle rapid synchronous re-displays (< 1.0s since menuShownTime)
+             * via StartRetryTimer() to prevent reliable channel overflow / usermessage
+             * flooding from held keys or automated menuselect binds. */
+            if ((GetEngineTime() - g_Player[param1].menuShownTime) >= 1.0 && GetClientMenu(param1) == MenuSource_None)
+            {
+                ShowRulesMenu(param1, false);
+            }
+            else
+            {
+                g_Player[param1].StartRetryTimer(false);
+            }
         }
     }
     else if (action == MenuAction_Cancel)
@@ -2131,6 +2165,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         {
             case MenuCancel_Disconnected:
             {
+                g_Player[param1].panelHadOptions = false;
                 g_Player[param1].adminForced = false;
                 return 0;
             }
@@ -2152,6 +2187,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     if (!g_PluginState.showToAdmins &&
                         CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
                     {
+                        g_Player[param1].panelHadOptions = false;
                         g_Player[param1].displayCount = 0;
                         g_Player[param1].hudChecked = false;
                         g_Player[param1].hudWarningSent = false;
@@ -2165,6 +2201,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                      */
                     if (g_PluginState.cookie != null && !g_Player[param1].cookiesCached)
                     {
+                        g_Player[param1].panelHadOptions = false;
                         g_Player[param1].StartRetryTimer(false);
                         return 0;
                     }
@@ -2173,6 +2210,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                      * unexpired agreement (e.g., sm_showrules_expiration raised live). */
                     if (g_Player[param1].HasValidAgreement(GetTime(), g_PluginState.expiration))
                     {
+                        g_Player[param1].panelHadOptions = false;
                         g_Player[param1].displayCount = 0;
                         g_Player[param1].adminForced = false;
                         return 0;
@@ -2212,6 +2250,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         !recentlyActive ||
                         !IsPlayerAlive(param1))
                     {
+                        g_Player[param1].panelHadOptions = false;
                         g_Player[param1].displayCount = 0;
                         g_Player[param1].StartRetryTimer(false);
                         return 0;
@@ -2222,6 +2261,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                      * toggled cl_showtextmsg settings are re-verified accurately. */
                     if (!g_Player[param1].hudChecked || g_Player[param1].hudSuppressed)
                     {
+                        g_Player[param1].panelHadOptions = false;
                         g_Player[param1].displayCount = 0;
                         bool wasHudChecked = g_Player[param1].hudChecked;
                         /* Clear stale hudChecked state before dispatching a fresh query so
@@ -2256,10 +2296,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 {
                     /* Re-queue the mandatory prompt for the next round if it timed out
                      * during round-end/intermission rather than dropping enforcement. */
+                    g_Player[param1].panelHadOptions = false;
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].StartRetryTimer(false);
                     return 0;
                 }
+                g_Player[param1].panelHadOptions = false;
                 g_Player[param1].adminForced = false;
             }
             case MenuCancel_Interrupted:
@@ -2269,9 +2311,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                  * while preserving HUD suppression/warning tracking so competing menus do not
                  * desynchronize hudChecked and hudSuppressed state.
                  * and re-queue cleanly so competing server menus do not kick players. */
+                g_Player[param1].panelHadOptions = false;
                 g_Player[param1].displayCount = 0;
                 /* Only re-queue if the interrupted panel required mandatory Agree/Disagree options. */
-                if (!g_PluginState.intermissionCalled && hadOptions)
+                /* Also preserve and re-queue admin-forced prompts interrupted during
+                 * intermission so sm_showrules requests are not silently dropped. */
+                if ((!g_PluginState.intermissionCalled && hadOptions) || (g_PluginState.intermissionCalled && wasAdminForced))
                 {
                     g_Player[param1].StartRetryTimer(false);
                 }
@@ -2284,8 +2329,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             {
                 /* Panels do not use ExitBack navigation; re-queue cleanly if received
                  * rather than treating it as an explicit rules refusal. */
+                g_Player[param1].panelHadOptions = false;
                 g_Player[param1].displayCount = 0;
-                if (!g_PluginState.intermissionCalled && hadOptions)
+                if ((!g_PluginState.intermissionCalled && hadOptions) || (g_PluginState.intermissionCalled && wasAdminForced))
                 {
                     g_Player[param1].StartRetryTimer(false);
                 }
@@ -2293,6 +2339,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_Exit:
             {
+                g_Player[param1].panelHadOptions = false;
                 g_Player[param1].displayCount = 0;
 
                 /* Key 0 (slot10) is widely used across Source games to dismiss VGUI/MOTD
@@ -2308,7 +2355,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     (wasAdminForced || !g_Player[param1].HasValidAgreement(GetTime(), g_PluginState.expiration)))
                 {
                     g_Player[param1].adminForced = wasAdminForced;
-                    if (GetClientMenu(param1) == MenuSource_None)
+                    /* Only re-send synchronously if at least 1.0s has elapsed since the
+                     * panel was displayed; otherwise defer to the 3.0s retry timer so
+                     * holding key 0 (slot10) cannot flood usermessages. */
+                    if ((GetEngineTime() - g_Player[param1].menuShownTime) >= 1.0 && GetClientMenu(param1) == MenuSource_None)
                     {
                         ShowRulesMenu(param1, false);
                     }
@@ -2323,6 +2373,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
             case MenuCancel_NoDisplay:
             {
+                g_Player[param1].panelHadOptions = false;
                 /* Delegate asynchronous MenuCancel_NoDisplay handling to shared helper. */
                 HandleMenuDisplayFailure(param1, hadOptions, true);
             }

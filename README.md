@@ -146,8 +146,8 @@ Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 1
    - **Steps:** Press **9** (**No**) while alive and actively moving outside combat (at least 2.0s after the menu appears). Separately test pressing **9** within 2.0s of the menu opening, while switching weapons, during combat, while holding movement/sprint/walk/attack/ability keys or `Tab`, right after chatting, while dead or spectating, or right after returning from the Steam Overlay.
    - **Expected Result:** Deliberate presses kick the player once and log a single audit entry. Accidental presses under any guarded condition re-display the rules menu instead of kicking.
 2. **Exit (`0`) & Timeout**
-   - **Steps:** Press **0** (**Exit**) while the rules menu is open. Separately let `sm_showrules_menutime` (at least 10s) expire while alive and actively playing outside combat and chat.
-   - **Expected Result:** Pressing **0** re-displays the rules menu; letting the timer expire kicks an active player once and logs a single audit entry.
+   - **Steps:** Press or hold **0** (**Exit**) while the rules menu is open. Separately let `sm_showrules_menutime` (at least 10s) expire while alive and actively playing outside combat and chat.
+   - **Expected Result:** Pressing **0** re-displays the rules menu (throttled via the retry timer if pressed repeatedly within 1 second to prevent usermessage flooding); letting the timer expire kicks an active player once and logs a single audit entry.
 3. **AFK, Overlay, Dead, Combat & Intermission Deferral**
    - **Steps:** Let the menu expire while AFK, Alt-Tabbed, frozen, in the Steam Overlay or console, dead, revived in-place without sending new input, swapped teams, or during round-end and map transitions. Separately reload the plugin mid-firefight.
    - **Expected Result:** Kicks and mid-combat popups are deferred until the player is alive, out of combat, and actively sending post-transition input in-game.
@@ -161,8 +161,8 @@ Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 1
    - **Steps:** Set `sm_showrules_showmenuoptions 0` or `sm_showrules_showonjoin 0` while players are queued or viewing the menu, then press **4** (**Close**) or **9** (**No**).
    - **Expected Result:** Queued enforcement clears immediately, pressing **9** does not kick, and pressing **4** closes the panel without saving an agreement cookie.
 7. **Viewing Rules on Demand (`!rules` / `/rules`)**
-   - **Steps:** Type `!rules` and `/rules` in chat both before and after accepting the rules.
-   - **Expected Result:** Re-opens the mandatory **Yes** / **No** menu if a prompt is still pending, or opens the read-only **4. Close** panel if already accepted. Commands starting with `/` are hidden from public chat.
+   - **Steps:** Type `!rules` and `/rules` in chat both before and after accepting the rules (including while `sm_showrules_showonjoin 0`), and press **4** (**Close**) on the read-only panel.
+   - **Expected Result:** Re-opens the mandatory **Yes** / **No** menu once ready if a prompt is still pending, or opens the read-only **4. Close** panel without saving an agreement cookie when closed. Commands starting with `/` are hidden from public chat.
 8. **Admin Force Prompt (`sm_showrules`)**
    - **Steps:** Run `sm_showrules <target>` from console or chat while the target is in-game.
    - **Expected Result:** Shows the rules menu immediately without auto-kicking on timeout or display failure, and records an admin audit log entry.

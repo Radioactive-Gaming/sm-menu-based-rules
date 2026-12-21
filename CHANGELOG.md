@@ -22,7 +22,7 @@
 - **Other Source Games & Connecting Spectators:** Prevents false kicks on games or clients that do not support the `cl_showtextmsg` setting, ignores initial spectator spawns while a player is still loading in, and respects admin exemptions if a menu fails to send.
 - **Admin-Forced Prompts, Cookie Re-Caching & Live Settings Changes:** Ensures players targeted by `sm_showrules` and exempt admins are never auto-kicked on timeout, prevents duplicate join evaluations if ClientPrefs re-caches cookies mid-session, prevents `No` (`9`) kicks after join enforcement is turned off, and cleanly resets queued prompts, kicks, and HUD warnings whenever plugin settings, admin permissions, teams, or rounds change.
 - **Map Changes & SourceTV/Replay Bots:** Prevents false kicks during map changes and ignores SourceTV and Replay bots.
-
+- **Close-Button Cookie Isolation, Re-Display Throttling & Queued `!rules` Safety:** Prevents pressing `4` (`Close`) on voluntary `!rules` / `/rules` panels or `sm_showrules_showmenuoptions 0` informational panels from falsely saving a rules agreement cookie, throttles rapid synchronous panel re-displays on held `0` or accidental `9` keys to prevent reliable-channel flooding, waits for VGUI readiness before flushing queued prompts via `!rules`, and preserves admin-forced `sm_showrules` prompts interrupted during intermission.
 
 ## v2.3.1 - 2026-12-18
 
@@ -34,7 +34,6 @@
 - **Blocked Menu Retry Tracking:** Properly detects when a rules panel fails to render on a client and re-queues it so blocked prompts are retried instead of getting stuck.
 - **Consistent Retry Counting:** Preserves the cumulative retry count across menu interruptions and failed display attempts so `sm_showrules_displayattempts` works reliably.
 - **Close-Only Mode & Invalid Key Bypasses:** Requires players to press key `4` (`Close`) when `sm_showrules_showmenuoptions` is `0` and prevents out-of-range console `menuselect` commands from dismissing mandatory prompts.
-
 
 ## v2.3.0 - 2026-12-18
 
@@ -184,7 +183,6 @@ Automatically generates a configuration file in `cfg/sourcemod/`. Remove any `sm
 ### Changed
 - **Unpublished Version:** Version number skipped between `1.3.0` and `1.5.0` during the ClientPrefs rewrite.
 
-
 ## v1.3.0 - 2008-09-17
 
 ### Added
@@ -202,7 +200,6 @@ Automatically generates a configuration file in `cfg/sourcemod/`. Remove any `sm
 - **Configurable Retry Attempts:** Added a 3-second polling limit (default `20` attempts / 60 seconds) for displaying the rules menu.
 - **Blocked Menu Enforcement:** Added an option to kick players if the rules menu still cannot be displayed after reaching `sm_showrules_displayattempts`.
 
-
 ## v1.1.0 - 2008-07-18
 
 ### Added
@@ -211,7 +208,6 @@ Automatically generates a configuration file in `cfg/sourcemod/`. Remove any `sm
 
 ### Fixed
 - **Disconnect Timing Error:** Fixed a `GetClientName` not-connected error in `PanelHandler` and post-admin checks when a player disconnected or timed out while the rules menu was open.
-
 
 ## v1.0.0 - 2008-06-16
 
