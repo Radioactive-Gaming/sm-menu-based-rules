@@ -1874,7 +1874,15 @@ void HandleMenuDisplayFailure(int client, bool hadOptions, bool checkValidAgreem
                 g_Player[client].hudChecked = false;
                 g_Player[client].hudSuppressed = false;
                 g_Player[client].awaitingHudQuery = true;
-                QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
+                if (QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg) == QUERYCOOKIE_FAILED)
+                {
+                    /* SourceMod will not invoke OnQueryShowTextMsg when the query fails
+                     * to dispatch; clear awaitingHudQuery and treat cl_showtextmsg as
+                     * unsupported so the state machine never stalls waiting for a callback. */
+                    g_Player[client].awaitingHudQuery = false;
+                    g_Player[client].hudChecked = true;
+                    g_Player[client].hudSuppressed = false;
+                }
 
                 if (IsClientInGame(client))
                 {
@@ -1897,7 +1905,12 @@ void HandleMenuDisplayFailure(int client, bool hadOptions, bool checkValidAgreem
                 g_Player[client].displayCount = 0;
                 g_Player[client].hudChecked = false;
                 g_Player[client].awaitingHudQuery = true;
-                QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
+                if (QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg) == QUERYCOOKIE_FAILED)
+                {
+                    g_Player[client].awaitingHudQuery = false;
+                    g_Player[client].hudChecked = true;
+                    g_Player[client].hudSuppressed = false;
+                }
                 g_Player[client].StartRetryTimer(false);
             }
             else
@@ -2297,7 +2310,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                          * concurrent NoDisplay retries wait for the new ConVar response. */
                         g_Player[param1].hudChecked = false;
                         g_Player[param1].awaitingHudQuery = true;
-                        QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
+                        if (QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg) == QUERYCOOKIE_FAILED)
+                        {
+                            g_Player[param1].awaitingHudQuery = false;
+                            g_Player[param1].hudChecked = true;
+                            g_Player[param1].hudSuppressed = false;
+                        }
 
                         /* On the first check, query cl_showtextmsg and grant one full retry cycle;
                          * if already checked and still suppressed, re-queue only if failure kicks
