@@ -2129,7 +2129,17 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         g_Player[param1].adminForced = wasAdminForced;
         if (!g_PluginState.intermissionCalled && hadOptions)
         {
-            ShowRulesMenu(param1, false);
+            /* Throttle rapid synchronous re-displays (< 1.0s since menuShownTime)
+             * via StartRetryTimer() to prevent reliable channel overflow / usermessage
+             * flooding from held keys or automated menuselect binds. */
+            if ((GetEngineTime() - g_Player[param1].menuShownTime) >= 1.0 && GetClientMenu(param1) == MenuSource_None)
+            {
+                ShowRulesMenu(param1, false);
+            }
+            else
+            {
+                g_Player[param1].StartRetryTimer(false);
+            }
         }
     }
     else if (action == MenuAction_Cancel)
@@ -2320,7 +2330,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     (wasAdminForced || !g_Player[param1].HasValidAgreement(GetTime(), g_PluginState.expiration)))
                 {
                     g_Player[param1].adminForced = wasAdminForced;
-                    if (GetClientMenu(param1) == MenuSource_None)
+                    /* Only re-send synchronously if at least 1.0s has elapsed since the
+                     * panel was displayed; otherwise defer to the 3.0s retry timer so
+                     * holding key 0 (slot10) cannot flood usermessages. */
+                    if ((GetEngineTime() - g_Player[param1].menuShownTime) >= 1.0 && GetClientMenu(param1) == MenuSource_None)
                     {
                         ShowRulesMenu(param1, false);
                     }
