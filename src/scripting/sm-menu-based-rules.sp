@@ -1084,6 +1084,22 @@ public Action CommandListener_MapTransition(int client, const char[] command, in
         return Plugin_Continue;
     }
 
+    /* Ignore bare command queries (e.g., typing "changelevel" or "mp_restartgame"
+     * with no arguments to view usage/value) or "mp_restartgame 0", as no map
+     * transition or round restart will fire Event_RoundStart to clear the latch. */
+    if (argc < 1)
+    {
+        return Plugin_Continue;
+    }
+
+    char arg[64];
+    GetCmdArg(1, arg, sizeof(arg));
+    TrimString(arg);
+    if (arg[0] == '\0' || (StrEqual(command, "mp_restartgame", false) && StringToInt(arg) <= 0))
+    {
+        return Plugin_Continue;
+    }
+
     g_PluginState.intermissionCalled = true;
     CancelPendingKicks();
     return Plugin_Continue;
