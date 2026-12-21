@@ -1,0 +1,19 @@
+# Native GitHub Dependabot configuration to keep first-party GitHub Actions
+# (actions/checkout, actions/upload-artifact) up to date without external runners.
+version: 2
+
+updates:
+  # Monitor workflow files under .github/workflows/ for GitHub Actions version updates.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    # Use Conventional Commits prefix matching repository commit guidelines.
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    # Limit concurrent Dependabot PRs to avoid noise.
+    open-pull-requests-limit: 5
