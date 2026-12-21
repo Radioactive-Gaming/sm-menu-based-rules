@@ -172,7 +172,7 @@ jobs:
 
       # Upload all compiled .smx binaries and staged translations as a deployment-ready artifact.
       - name: Upload compiled .smx artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sm-menu-based-rules-sm1.12-x64
           path: build/addons/sourcemod/
@@ -195,7 +195,7 @@ jobs:
 
       # Upload generated Doxygen HTML documentation as a build artifact.
       - name: Upload Doxygen HTML documentation artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sm-menu-based-rules-doxygen-html
           path: build/docs/html/
