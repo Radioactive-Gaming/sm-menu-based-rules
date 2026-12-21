@@ -46,7 +46,7 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
 | `sm_showrules_showonjoin` | `1` | `0` or `1` | Displays the rules menu automatically when clients join the server (`1` = Yes, `0` = No). |
 | `sm_showrules_showtoadmins` | `0` | `0` or `1` | Displays the rules menu on join to admins (`1` = Yes, `0` = No). |
 | `sm_showrules_displayattempts` | `20` | `1` to `200` | Maximum number of 3-second retry attempts to display the rules menu before giving up. |
-| `sm_showrules_displayfailurekick` | `1` | `0` or `1` | Kicks alive active-team clients if the rules menu cannot be displayed and `cl_showtextmsg` is confirmed suppressed (`0`) after a chat warning and a follow-up retry cycle of at least 3 attempts (`1` = Yes, `0` = No). |
+| `sm_showrules_displayfailurekick` | `1` | `0` or `1` | Kicks active clients (including active Spectators) if the rules menu cannot be displayed and `cl_showtextmsg` is confirmed suppressed (`0`) after a chat warning and a follow-up retry cycle of at least 3 attempts (`1` = Yes, `0` = No). |
 | `sm_showrules_showmenuoptions` | `1` | `0` or `1` | Shows `4. Yes` / `9. No` agreement options instead of a single `4. Close` option (`1` = Agree/Disagree, `0` = Close only). |
 | `sm_showrules_expiration` | `24` | `0` to `87600` | Hours before a previous rules agreement expires (`0` = Never expires, max `87600` hours / 10 years). |
 
@@ -58,7 +58,7 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
 
 | Command | Flag | Description |
 | :--- | :--- | :--- |
-| `sm_showrules <target>` | `ADMFLAG_KICK` (`c`) | Forces the mandatory rules menu to display for the specified player(s). |
+| `sm_showrules <target>` | `ADMFLAG_KICK` (`c`) | Forces the rules menu to display for the specified player(s) (preserves mandatory join-enforcement kicks if the target has not yet agreed to the rules). |
 
 ### Player Chat Commands
 
