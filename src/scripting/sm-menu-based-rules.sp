@@ -722,6 +722,13 @@ public void OnClientDisconnect(int client)
  */
 public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3], float angles[3], int &weapon, int &subtype, int &cmdnum, int &tickcount, int &seed, int mouse[2])
 {
+    /* Guard against non-in-game client ticks during connection/loading or bot
+     * entities so GetClientTeam() never throws a native error. */
+    if (client <= 0 || client > MaxClients || !IsClientInGame(client) || IsFakeClient(client))
+    {
+        return Plugin_Continue;
+    }
+
     /* Require IsClientReadyForMenu() plus a 1.0s post-readiness settle window before
      * recording player input so clicks or keypresses used to dismiss initial MOTD
      * or team-select VGUI screens (including in non-class games like CS:S/HL2DM/L4D2)
