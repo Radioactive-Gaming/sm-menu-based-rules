@@ -32,15 +32,19 @@ jobs:
         uses: actions/checkout@v4
 
       # Download and extract only the 64-bit SourcePawn compiler (spcomp64) and official
-      # SourceMod 1.12 include headers from AlliedModders.
+      # SourceMod 1.12 include headers from the official alliedmodders/sourcemod GitHub Releases.
       - name: Download and extract SourceMod 1.12 compiler
+        env:
+          # Authenticate gh CLI against the GitHub API to prevent unauthenticated rate limits.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          SM_BASE_URL="https://alliedmods.net"
-          LATEST_PKG="$(curl -fsSL "${SM_BASE_URL}/sourcemod-latest-linux")"
-          echo "Downloading ${SM_BASE_URL}/${LATEST_PKG}..."
           mkdir -p /tmp/sm
-          curl -fsSL "${SM_BASE_URL}/${LATEST_PKG}" -o /tmp/sm/sourcemod.tar.gz
+          # Fetch the latest stable release asset matching SourceMod 1.12 Linux from GitHub Releases.
+          gh release download \
+            --repo alliedmodders/sourcemod \
+            --pattern 'sourcemod-1.12.0-git*-linux.tar.gz' \
+            --output /tmp/sm/sourcemod.tar.gz
           tar -xzf /tmp/sm/sourcemod.tar.gz -C /tmp/sm addons/sourcemod/scripting/spcomp64 addons/sourcemod/scripting/include
           chmod +x /tmp/sm/addons/sourcemod/scripting/spcomp64
 
@@ -70,12 +74,24 @@ jobs:
 
           for sp_file in "${SP_FILES[@]}"; do
             plugin_name="$(basename "${sp_file}" .sp)"
-            echo "Compiling ${sp_file} -> build/addons/sourcemod/plugins/${plugin_name}.smx"
+            out_smx="build/addons/sourcemod/plugins/${plugin_name}.smx"
+            echo "Compiling ${sp_file} -> ${out_smx}"
             "${SPCOMP}" \
               "${sp_file}" \
               "${INC_ARGS[@]}" \
               -E \
-              -o"build/addons/sourcemod/plugins/${plugin_name}.smx"
+              -o"${out_smx}"
+
+            # Verify the compiled .smx file is non-empty and begins with the SMX magic header (SPFF / 53504646).
+            if [ ! -s "${out_smx}" ]; then
+              echo "Error: Compiled binary ${out_smx} is missing or empty." >&2
+              exit 1
+            fi
+            magic_hex="$(od -An -tx1 -N4 "${out_smx}" | tr -d ' \n')"
+            if [ "${magic_hex}" != "53504646" ]; then
+              echo "Error: Invalid SMX header (${magic_hex}) in ${out_smx}; expected 53504646 (SPFF)." >&2
+              exit 1
+            fi
           done
 
       # Upload all compiled .smx binaries as a build artifact using GitHub's official action.
