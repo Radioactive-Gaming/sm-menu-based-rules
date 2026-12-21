@@ -1316,9 +1316,17 @@ public Action Command_AdminShowRules(int client, int args)
             continue;
         }
 
-        /* Mark this display as admin-forced so menu timeouts or display retries
-         * do not trigger automatic join-enforcement kicks. */
-        g_Player[target].adminForced = true;
+        /* Only mark this display as non-kicking adminForced if automatic join
+         * enforcement is disabled, the target is an exempt admin, or the target
+         * already holds a valid agreement—so running sm_showrules on an unverified
+         * new player cannot strip mandatory join-enforcement kicks. */
+        bool isExemptAdmin = (!g_PluginState.showToAdmins &&
+                              CheckCommandAccess(target, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
+        bool requiresMandatoryJoin = (g_PluginState.enabled &&
+                                      g_PluginState.showOnJoin &&
+                                      !isExemptAdmin &&
+                                      !g_Player[target].HasValidAgreement(GetTime(), g_PluginState.expiration));
+        g_Player[target].adminForced = !requiresMandatoryJoin;
 
         /* Cancel any pending join-enforcement kick flag if an admin manually
          * overrides the prompt with sm_showrules. */
