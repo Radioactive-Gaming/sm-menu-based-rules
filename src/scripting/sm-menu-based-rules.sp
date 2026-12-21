@@ -47,7 +47,7 @@
 #define MAX_RULE_LINES       10
 #define MAX_RULE_LINE_LENGTH 512
 #define MAX_MENU_TEXT_LENGTH 128
-#define MAX_PANEL_PAYLOAD    480
+#define MAX_PANEL_PAYLOAD    440
 #define PLUGIN_AUTHORS       "XARiUS, X8ETr1x, TheOGCaptainUndies"
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
@@ -1681,10 +1681,11 @@ bool ShouldCountDisplayFailure(int client)
         return true;
     }
 
-    /* Never penalize display failures for Spectators (team 1) or dead players,
-     * as camera-switching buttons (Mouse1/Mouse2/Space) and Spectator VGUI overlays
-     * can trigger false input timestamps while blocking radio menu panels. */
-    return false;
+    /* Once a client has confirmed active presence this map (sessionActed), allow
+     * display-failure tracking for Spectators and dead players as well so clients
+     * with cl_showtextmsg 0 cannot evade display-failure warnings and kicks
+     * indefinitely by camping in Spectator. */
+    return g_Player[client].sessionActed;
 }
 
 /**
@@ -1728,12 +1729,12 @@ void ShowRulesMenu(int client, bool voluntary = false)
         FormatEx(question,        sizeof(question),        "%T", "Agree Question", client);
         FormatEx(optionPrimary,   sizeof(optionPrimary),   "%T", "Yes Option",     client);
         FormatEx(optionSecondary, sizeof(optionSecondary), "%T", "No Option",      client);
-        reservedBytes += strlen(question) + strlen(optionPrimary) + strlen(optionSecondary) + 16;
+        reservedBytes += strlen(question) + strlen(optionPrimary) + strlen(optionSecondary) + 24;
     }
     else
     {
         FormatEx(optionPrimary, sizeof(optionPrimary), "%T", "Close Option", client);
-        reservedBytes += strlen(optionPrimary) + 8;
+        reservedBytes += strlen(optionPrimary) + 12;
     }
 
     int remainingBytes = MAX_PANEL_PAYLOAD - reservedBytes;
@@ -1746,8 +1747,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
         if (ruleLine[0] != '\0' && ruleLine[1] != '\0')
         {
-            int lineLen = strlen(ruleLine) + 2;
-            if (remainingBytes <= 2)
+            /* Account for SourceMod Panel.DrawText() formatting prefix and newline overhead. */
+            int lineLen = strlen(ruleLine) + 4;
+            if (remainingBytes <= 4)
             {
                 truncatedRules = true;
                 break;
@@ -1755,7 +1757,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
             if (lineLen > remainingBytes)
             {
-                int safeCut = remainingBytes - 2;
+                int safeCut = remainingBytes - 4;
                 ruleLine[safeCut] = '\0';
                 TrimIncompleteUtf8(ruleLine, 0, safeCut);
                 truncatedRules = true;
@@ -1764,7 +1766,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
             if (ruleLine[0] != '\0')
             {
                 panel.DrawText(ruleLine);
-                remainingBytes -= (strlen(ruleLine) + 2);
+                remainingBytes -= (strlen(ruleLine) + 4);
             }
         }
     }
