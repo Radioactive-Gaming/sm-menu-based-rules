@@ -112,6 +112,32 @@ enum struct Player
     }
 
     /**
+     * Resets all cl_showtextmsg HUD verification and warning state fields.
+     */
+    void ClearHudState()
+    {
+        this.hudWarningSent   = false;
+        this.hudChecked       = false;
+        this.hudSuppressed    = false;
+        this.awaitingHudQuery = false;
+    }
+
+    /**
+     * Invalidates any pending delayed kick timer for this slot without altering
+     * active prompt or retry state.
+     */
+    void CancelKick()
+    {
+        if (this.kickPending)
+        {
+            this.kickPending               = false;
+            this.explicitDisagree          = false;
+            this.displayFailureKickPending = false;
+            this.kickSerial++;
+        }
+    }
+
+    /**
      * Resets all transient rules prompt, HUD check, and pending kick state
      * fields while preserving connection-lifetime fields (such as index,
      * userId, agreedTimestamp, adminChecked, and cookiesCached).
@@ -132,15 +158,9 @@ enum struct Player
         {
             this.adminForced           = false;
         }
-        this.kickPending               = false;
-        this.explicitDisagree          = false;
-        this.displayFailureKickPending = false;
-        this.hudWarningSent            = false;
-        this.hudChecked                = false;
-        this.hudSuppressed             = false;
-        this.awaitingHudQuery          = false;
         this.panelDisplayTime          = 0;
-        this.kickSerial++;
+        this.ClearHudState();
+        this.CancelKick();
     }
 
     /**
@@ -1015,10 +1035,7 @@ public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
     CancelPendingKicks();
     for (int i = 1; i <= MaxClients; i++)
     {
-        g_Player[i].hudWarningSent   = false;
-        g_Player[i].hudChecked       = false;
-        g_Player[i].hudSuppressed    = false;
-        g_Player[i].awaitingHudQuery = false;
+        g_Player[i].ClearHudState();
     }
 }
 
@@ -1035,10 +1052,7 @@ public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
     CancelPendingKicks();
     for (int i = 1; i <= MaxClients; i++)
     {
-        g_Player[i].hudWarningSent   = false;
-        g_Player[i].hudChecked       = false;
-        g_Player[i].hudSuppressed    = false;
-        g_Player[i].awaitingHudQuery = false;
+        g_Player[i].ClearHudState();
     }
 }
 
@@ -1143,13 +1157,7 @@ void CancelPendingKicks()
 {
     for (int i = 1; i <= MaxClients; i++)
     {
-        if (g_Player[i].kickPending)
-        {
-            g_Player[i].kickPending = false;
-            g_Player[i].explicitDisagree = false;
-            g_Player[i].displayFailureKickPending = false;
-            g_Player[i].kickSerial++;
-        }
+        g_Player[i].CancelKick();
     }
 }
 
@@ -1241,10 +1249,7 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
         g_Player[client].hasActed = false;
         g_Player[client].actedSinceTime = 0.0;
         g_Player[client].lastInputTime = 0.0;
-        g_Player[client].hudWarningSent   = false;
-        g_Player[client].hudChecked       = false;
-        g_Player[client].hudSuppressed    = false;
-        g_Player[client].awaitingHudQuery = false;
+        g_Player[client].ClearHudState();
         g_Player[client].combatUntilTime = 0.0;
         g_Player[client].lastWeaponSelectTime = 0.0;
         g_Player[client].lastButtons = GetClientButtons(client);
@@ -1256,10 +1261,7 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
          * Preserve explicit Disagree (slot 9) kicks so players cannot dodge them. */
         if (g_Player[client].kickPending && !g_Player[client].explicitDisagree)
         {
-            g_Player[client].kickPending = false;
-            g_Player[client].explicitDisagree = false;
-            g_Player[client].displayFailureKickPending = false;
-            g_Player[client].kickSerial++;
+            g_Player[client].CancelKick();
             g_Player[client].StartRetryTimer(false);
         }
     }
@@ -1334,15 +1336,9 @@ public Action Command_AdminShowRules(int client, int args)
 
         /* Cancel any pending join-enforcement kick flag if an admin manually
          * overrides the prompt with sm_showrules. */
-        g_Player[target].kickPending = false;
-        g_Player[target].explicitDisagree = false;
-        g_Player[target].displayFailureKickPending = false;
-        g_Player[target].kickSerial++;
+        g_Player[target].CancelKick();
         g_Player[target].displayCount = 0;
-        g_Player[target].hudWarningSent = false;
-        g_Player[target].hudChecked = false;
-        g_Player[target].hudSuppressed = false;
-        g_Player[target].awaitingHudQuery = false;
+        g_Player[target].ClearHudState();
 
         if (GetClientMenu(target) == MenuSource_None || g_Player[target].mandatoryActive)
         {
@@ -1814,10 +1810,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
              * fresh rules panel is successfully delivered to the client. */
             if (g_Player[client].kickPending && !g_Player[client].explicitDisagree)
             {
-                g_Player[client].kickPending = false;
-                g_Player[client].explicitDisagree = false;
-                g_Player[client].displayFailureKickPending = false;
-                g_Player[client].kickSerial++;
+                g_Player[client].CancelKick();
             }
 
             /* Do not reset displayCount here: panel.Send() only queues the network
@@ -2076,10 +2069,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             g_Player[param1].lastInputTime = nowEngine;
 
             g_Player[param1].agreedTimestamp = now;
-            g_Player[param1].kickPending     = false;
-            g_Player[param1].explicitDisagree = false;
-            g_Player[param1].displayFailureKickPending = false;
-            g_Player[param1].kickSerial++;
+            g_Player[param1].CancelKick();
             g_Player[param1].adminForced     = false;
 
             if (g_PluginState.cookie != null && AreClientCookiesCached(param1))
