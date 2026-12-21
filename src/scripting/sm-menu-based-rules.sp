@@ -1793,12 +1793,15 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         return 0;
     }
 
-    /* Allow a late Agree selection (slot 4) to cancel a pending timeout kick if
-     * the client pressed Agree on the exact tick MenuCancel_Timeout fired. */
+    /* Allow a late Agree selection (slot 4) to cancel a pending timeout kick or
+     * record agreement if the client clicked Agree after a live ConVar toggle
+     * cleared mandatoryActive while the panel was still open on their HUD. */
     if (!g_Player[param1].mandatoryActive)
     {
+        int now = GetTime();
         if (action == MenuAction_Select && param2 == 4 &&
-            (g_Player[param1].kickPending || !g_PluginState.showMenuOptions))
+            (g_Player[param1].kickPending || !g_PluginState.showMenuOptions ||
+             !g_Player[param1].HasValidAgreement(now, g_PluginState.expiration)))
         {
             /* Player actively selected Agree; mark input as confirmed. */
             float nowEngine = GetEngineTime();
@@ -1806,7 +1809,6 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             g_Player[param1].actedSinceTime = nowEngine;
             g_Player[param1].lastInputTime = nowEngine;
 
-            int now = GetTime();
             g_Player[param1].agreedTimestamp = now;
             g_Player[param1].kickPending     = false;
             g_Player[param1].explicitDisagree = false;
