@@ -444,6 +444,7 @@ public void OnPluginStart()
     HookEventEx("ins_round_end",            Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("nmrih_round_end",          Event_RoundWin,   EventHookMode_PostNoCopy);
     HookEventEx("player_spawn",             Event_PlayerSpawn, EventHookMode_Post);
+    HookEventEx("player_death",             Event_PlayerDeath, EventHookMode_Post);
     HookEventEx("player_team",              Event_PlayerTeam,  EventHookMode_Post);
     HookEventEx("player_hurt",              Event_PlayerHurt,  EventHookMode_Post);
 
@@ -476,6 +477,11 @@ public void OnPluginStart()
         {
             continue;
         }
+
+        /* Mark already-in-game clients as having completed initial join checks
+         * on late-load so mid-map plugin reloads never trigger unexpected join
+         * enforcement kicks on players who are already playing on the server. */
+        g_Player[i].hasCompletedJoinCheck = true;
 
         if (GetClientTeam(i) >= 1)
         {
@@ -1110,6 +1116,30 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
             g_Player[client].lastWeaponSelectTime = 0.0;
             g_Player[client].lastButtons    = currentButtons;
         }
+    }
+}
+
+/**
+ * Event callback invoked when a player dies. Clears pre-death input activity
+ * timestamps immediately so players revived in-place without firing player_spawn
+ * (e.g., TF2 MvM Medic revives or L4D2 defibrillators) must send fresh input
+ * after revival before timeout or display-failure kicks can trigger.
+ *
+ * @param event         Handle to the player_death event.
+ * @param name          Event name string.
+ * @param dontBroadcast True if the event was not broadcast to clients.
+ */
+public void Event_PlayerDeath(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client))
+    {
+        g_Player[client].hasActed             = false;
+        g_Player[client].actedSinceTime       = 0.0;
+        g_Player[client].lastInputTime        = 0.0;
+        g_Player[client].combatUntilTime      = 0.0;
+        g_Player[client].lastWeaponSelectTime = 0.0;
+        g_Player[client].lastButtons          = GetClientButtons(client);
     }
 }
 
