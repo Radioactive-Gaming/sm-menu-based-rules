@@ -180,6 +180,35 @@ enum struct Player
     }
 
     /**
+     * Lazily caches and returns the client's UserID so timer creation avoids
+     * redundant GetClientUserId() native calls across retries and kicks.
+     *
+     * @return  Cached positive client UserID.
+     */
+    int EnsureUserId()
+    {
+        if (this.userId <= 0)
+        {
+            this.userId = GetClientUserId(this.index);
+        }
+        return this.userId;
+    }
+
+    /**
+     * Extends the active combat protection timestamp if the new expiry is later
+     * than the currently tracked combat window.
+     *
+     * @param expiryTime  Engine timestamp until which combat protection applies.
+     */
+    void ExtendCombatWindow(float expiryTime)
+    {
+        if (expiryTime > this.combatUntilTime)
+        {
+            this.combatUntilTime = expiryTime;
+        }
+    }
+
+    /**
      * Starts or restarts the repeating menu display retry timer for this slot.
      *
      * @param resetAttempts  True to reset displayCount to 0 (new prompt), false
@@ -194,12 +223,8 @@ enum struct Player
             this.displayCount = 0;
         }
 
-        if (this.userId <= 0)
-        {
-            this.userId = GetClientUserId(this.index);
-        }
-
-        this.retryTimer = CreateTimer(3.0, Timer_CheckForMenu, this.userId, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+        /* Reuse cached UserID via helper to avoid duplicate native calls. */
+        this.retryTimer = CreateTimer(3.0, Timer_CheckForMenu, this.EnsureUserId(), TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
     }
 
     /**
@@ -227,19 +252,15 @@ enum struct Player
             return;
         }
 
-        if (this.userId <= 0)
-        {
-            this.userId = GetClientUserId(this.index);
-        }
-
         this.kickPending = true;
         this.explicitDisagree = explicitDisagree;
         this.displayFailureKickPending = displayFailureKick;
         this.kickSerial++;
 
+        /* Reuse cached UserID via helper to avoid duplicate native calls. */
         DataPack pack;
         CreateDataTimer(delay, Timer_KickPlayer, pack, TIMER_FLAG_NO_MAPCHANGE);
-        pack.WriteCell(this.userId);
+        pack.WriteCell(this.EnsureUserId());
         pack.WriteCell(this.kickSerial);
     }
 
@@ -518,7 +539,8 @@ public void OnPluginStart()
 
         g_Player[i].userId = GetClientUserId(i);
 
-        if (!IsClientInGame(i) || IsFakeClient(i) || IsClientSourceTV(i) || IsClientReplay(i))
+        /* Use consolidated human-client check to avoid repeated bot/HLTV/Replay guards. */
+        if (!IsClientInGame(i) || !IsValidHumanClient(i))
         {
             continue;
         }
@@ -667,7 +689,8 @@ public void OnPluginEnd()
  */
 public void OnClientPostAdminCheck(int client)
 {
-    if (IsFakeClient(client) || IsClientSourceTV(client) || IsClientReplay(client))
+    /* Skip bots, SourceTV, and Replay clients via unified helper. */
+    if (!IsValidHumanClient(client))
     {
         return;
     }
@@ -720,7 +743,8 @@ public void OnRebuildAdminCache(AdminCachePart part)
  */
 public void OnClientCookiesCached(int client)
 {
-    if (g_PluginState.cookie == null || IsFakeClient(client) || IsClientSourceTV(client) || IsClientReplay(client))
+    /* Skip bots, SourceTV, and Replay clients via unified helper. */
+    if (g_PluginState.cookie == null || !IsValidHumanClient(client))
     {
         return;
     }
@@ -841,12 +865,10 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
 
         /* Extend active combat window when an alive player fires or uses secondary attack
          * so mid-map plugin reloads do not pop up radio panels during firefights. */
-        if (isAliveActiveTeam && (buttons & (IN_ATTACK | IN_ATTACK2)) != 0)
+        /* isAliveActiveTeam is already guaranteed by the enclosing if-block. */
+        if ((buttons & (IN_ATTACK | IN_ATTACK2)) != 0)
         {
-            if ((nowEngine + 3.0) > g_Player[client].combatUntilTime)
-            {
-                g_Player[client].combatUntilTime = nowEngine + 3.0;
-            }
+            g_Player[client].ExtendCombatWindow(nowEngine + 3.0);
         }
 
         if ((nowEngine - g_Player[client].readySinceTime) >= 1.0)
@@ -1075,19 +1097,15 @@ public void Event_PlayerHurt(Event event, const char[] name, bool dontBroadcast)
     int victim = GetClientOfUserId(event.GetInt("userid"));
     if (victim > 0 && victim <= MaxClients && IsClientInGame(victim) && !IsFakeClient(victim))
     {
-        if (combatExpiry > g_Player[victim].combatUntilTime)
-        {
-            g_Player[victim].combatUntilTime = combatExpiry;
-        }
+        /* Update combat expiry via helper to avoid duplicated comparison logic. */
+        g_Player[victim].ExtendCombatWindow(combatExpiry);
     }
 
     int attacker = GetClientOfUserId(event.GetInt("attacker"));
     if (attacker > 0 && attacker <= MaxClients && IsClientInGame(attacker) && !IsFakeClient(attacker))
     {
-        if (combatExpiry > g_Player[attacker].combatUntilTime)
-        {
-            g_Player[attacker].combatUntilTime = combatExpiry;
-        }
+        /* Update combat expiry via helper to avoid duplicated comparison logic. */
+        g_Player[attacker].ExtendCombatWindow(combatExpiry);
     }
 }
 
@@ -1515,6 +1533,18 @@ void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
     }
 }
 
+/**
+ * Checks whether a connected client slot belongs to a human player rather than
+ * a bot, SourceTV, or Replay entity.
+ *
+ * @param client    Client index.
+ * @return          True if the client is a human player, false otherwise.
+ */
+bool IsValidHumanClient(int client)
+{
+    return (!IsFakeClient(client) && !IsClientSourceTV(client) && !IsClientReplay(client));
+}
+
 /* ============================================================================
  * Menu Display & Timers
  * ============================================================================ */
@@ -1773,11 +1803,13 @@ void ShowRulesMenu(int client, bool voluntary = false)
     g_Player[client].mandatoryActive = showOptions;
     g_Player[client].optionsActive   = showOptions;
     g_Player[client].panelHadOptions = showOptions;
+    /* Cache engine time once instead of calling GetEngineTime() twice on the same tick. */
+    float nowEngine = GetEngineTime();
     if (showOptions && g_Player[client].firstPromptTime <= 0.0)
     {
-        g_Player[client].firstPromptTime = GetEngineTime();
+        g_Player[client].firstPromptTime = nowEngine;
     }
-    g_Player[client].menuShownTime   = GetEngineTime();
+    g_Player[client].menuShownTime   = nowEngine;
     g_Player[client].panelDisplayTime = g_PluginState.menuTime;
 
     bool sent = panel.Send(client, MenuHandler_RulesPanel, g_PluginState.menuTime);
@@ -2181,7 +2213,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
              * dead/spectating (where slot9 camera/HUD binds are common) by re-showing
              * the panel once instead of kicking. Also defer if the client is not yet
              * fully clear of team/class VGUI readiness checks. */
-            float nowSlot9 = GetEngineTime();
+            /* Reuse nowEngine captured at the top of MenuAction_Select on the same tick. */
             int activeActionButtons = (IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT |
                                        IN_JUMP | IN_DUCK | IN_USE | IN_RELOAD |
                                        IN_SPEED | IN_WALK | IN_ATTACK | IN_ATTACK2 |
@@ -2193,12 +2225,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
              * rather than unintentionally kicked on a stray keypress. */
             bool hasRecentPriorInput = (hadPriorActed &&
                                         priorLastInputTime > 0.0 &&
-                                        (nowSlot9 - priorLastInputTime) <= 1.5);
-            bool isLikelyAccidentalSlot9 = ((nowSlot9 - g_Player[param1].menuShownTime) < 2.0 ||
-                                            (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
-                                            (!wasAdminForced && g_Player[param1].lastWeaponSelectTime > 0.0 && (nowSlot9 - g_Player[param1].lastWeaponSelectTime) <= 1.5) ||
+                                        (nowEngine - priorLastInputTime) <= 1.5);
+            bool isLikelyAccidentalSlot9 = ((nowEngine - g_Player[param1].menuShownTime) < 2.0 ||
+                                            (!wasAdminForced && g_Player[param1].combatUntilTime > nowEngine) ||
+                                            (!wasAdminForced && g_Player[param1].lastWeaponSelectTime > 0.0 && (nowEngine - g_Player[param1].lastWeaponSelectTime) <= 1.5) ||
                                             (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
-                                            (!wasAdminForced && g_Player[param1].lastChatTime > 0.0 && (nowSlot9 - g_Player[param1].lastChatTime) <= 2.0) ||
+                                            (!wasAdminForced && g_Player[param1].lastChatTime > 0.0 && (nowEngine - g_Player[param1].lastChatTime) <= 2.0) ||
                                             (!wasAdminForced && (GetClientTeam(param1) <= 1 || !IsPlayerAlive(param1))) ||
                                             (!wasAdminForced && !IsClientReadyForMenu(param1)) ||
                                             (!wasAdminForced && !hasRecentPriorInput));
@@ -2848,7 +2880,8 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
  */
 void EvaluateClientJoinRules(int client)
 {
-    if (IsFakeClient(client) || IsClientSourceTV(client) || IsClientReplay(client))
+    /* Skip bots, SourceTV, and Replay clients via unified helper. */
+    if (!IsValidHumanClient(client))
     {
         return;
     }
