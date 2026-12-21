@@ -1804,9 +1804,8 @@ void ShowRulesMenu(int client, bool voluntary = false)
                     g_Player[client].awaitingHudQuery = true;
                     QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
 
-                    if (!g_Player[client].hudWarningSent && IsClientInGame(client))
+                    if (IsClientInGame(client))
                     {
-                        g_Player[client].hudWarningSent = true;
                         PrintToChat(client, "[SM] %t", "Rules display failed warning");
                     }
 
@@ -1828,8 +1827,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
                     g_Player[client].awaitingHudQuery = true;
                     QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
 
-                    if (IsClientInGame(client))
+                    if (!g_Player[client].hudWarningSent && IsClientInGame(client))
                     {
+                        g_Player[client].hudWarningSent = true;
                         PrintToChat(client, "[SM] %t", "Rules display failed warning");
                     }
 
@@ -2341,9 +2341,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                             g_Player[param1].awaitingHudQuery = true;
                             QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
 
-                            if (!g_Player[param1].hudWarningSent && IsClientInGame(param1))
+                            if (IsClientInGame(param1))
                             {
-                                g_Player[param1].hudWarningSent = true;
                                 PrintToChat(param1, "[SM] %t", "Rules display failed warning");
                             }
 
@@ -2364,8 +2363,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                             g_Player[param1].awaitingHudQuery = true;
                             QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
 
-                            if (IsClientInGame(param1))
+                            if (!g_Player[param1].hudWarningSent && IsClientInGame(param1))
                             {
+                                g_Player[param1].hudWarningSent = true;
                                 PrintToChat(param1, "[SM] %t", "Rules display failed warning");
                             }
 
