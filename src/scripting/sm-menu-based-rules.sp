@@ -47,6 +47,7 @@
 #define MAX_RULE_LINES       10
 #define MAX_RULE_LINE_LENGTH 512
 #define MAX_MENU_TEXT_LENGTH 128
+#define MAX_PANEL_PAYLOAD    480
 #define PLUGIN_AUTHORS       "XARiUS, X8ETr1x, TheOGCaptainUndies"
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
@@ -1488,11 +1489,36 @@ void ShowRulesMenu(int client, bool voluntary = false)
     char title[MAX_MENU_TEXT_LENGTH];
     char phrase[16];
     char ruleLine[MAX_RULE_LINE_LENGTH];
+    char question[MAX_MENU_TEXT_LENGTH];
+    char optionPrimary[MAX_MENU_TEXT_LENGTH];
+    char optionSecondary[MAX_MENU_TEXT_LENGTH];
+
+    bool showOptions = (g_PluginState.showMenuOptions && !voluntary);
 
     Panel panel = new Panel();
 
     FormatEx(title, sizeof(title), "%T", "Rules menu title", client);
     panel.SetTitle(title);
+
+    /* Pre-format footer options and reserve their exact byte length (+ formatting
+     * overhead for slot prefixes/newlines) so long translation lines can never
+     * overflow Source's 511-byte radio panel buffer and silently clip Agree/Disagree. */
+    int reservedBytes = strlen(title) + 4;
+    if (showOptions)
+    {
+        FormatEx(question,        sizeof(question),        "%T", "Agree Question", client);
+        FormatEx(optionPrimary,   sizeof(optionPrimary),   "%T", "Yes Option",     client);
+        FormatEx(optionSecondary, sizeof(optionSecondary), "%T", "No Option",      client);
+        reservedBytes += strlen(question) + strlen(optionPrimary) + strlen(optionSecondary) + 16;
+    }
+    else
+    {
+        FormatEx(optionPrimary, sizeof(optionPrimary), "%T", "Close Option", client);
+        reservedBytes += strlen(optionPrimary) + 8;
+    }
+
+    int remainingBytes = MAX_PANEL_PAYLOAD - reservedBytes;
+    bool truncatedRules = false;
 
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
@@ -1501,37 +1527,49 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
         if (ruleLine[0] != '\0' && ruleLine[1] != '\0')
         {
+            int lineLen = strlen(ruleLine) + 2;
+            if (remainingBytes <= 2)
+            {
+                truncatedRules = true;
+                break;
+            }
+
+            if (lineLen > remainingBytes)
+            {
+                int safeCut = remainingBytes - 2;
+                ruleLine[safeCut] = '\0';
+                TrimIncompleteUtf8(ruleLine, 0, safeCut);
+                truncatedRules = true;
+            }
+
+            if (ruleLine[0] != '\0')
+            {
             panel.DrawText(ruleLine);
+                remainingBytes -= (strlen(ruleLine) + 2);
+            }
         }
     }
 
-    bool showOptions = (g_PluginState.showMenuOptions && !voluntary);
+    if (truncatedRules)
+    {
+        LogError("[WARN] Rules panel text exceeded Source radio menu byte limit (%d bytes); truncated rule lines to preserve menu options.", MAX_PANEL_PAYLOAD);
+    }
 
     if (showOptions)
     {
-        char question[MAX_MENU_TEXT_LENGTH];
-        char yes[MAX_MENU_TEXT_LENGTH];
-        char no[MAX_MENU_TEXT_LENGTH];
-
-        FormatEx(question, sizeof(question), "%T", "Agree Question", client);
-        FormatEx(yes,      sizeof(yes),      "%T", "Yes Option",     client);
-        FormatEx(no,       sizeof(no),       "%T", "No Option",      client);
-
         panel.DrawText(question);
         panel.CurrentKey = 4;
-        panel.DrawItem(yes);
+        panel.DrawItem(optionPrimary);
 
         /* Place Disagree on key 9 instead of 5 to avoid accidental kicks from
          * common gameplay weapon/PDA/disguise/bomb slot 5 keypresses. */
         panel.CurrentKey = 9;
-        panel.DrawItem(no);
+        panel.DrawItem(optionSecondary);
     }
     else
     {
-        char close[MAX_MENU_TEXT_LENGTH];
-        FormatEx(close, sizeof(close), "%T", "Close Option", client);
         panel.CurrentKey = 4;
-        panel.DrawItem(close);
+        panel.DrawItem(optionPrimary);
     }
 
     /* Set mandatory tracking state prior to panel.Send() when sending a mandatory
