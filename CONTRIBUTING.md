@@ -1,6 +1,6 @@
 # Contributing to Menu Based Rules
 
-Thank you for contributing to **Menu Based Rules** (`sm-menu-based-rules`). Please follow the guidelines below so all changes remain 64-bit compliant, portable across Source Engine games, and clean to review.
+Thank you for contributing to RG's **Menu Based Rules**. Please follow the guidelines below so all changes remain 64-bit compliant, portable across Source Engine games, and clean to review.
 
 ## Repository Layout
 
