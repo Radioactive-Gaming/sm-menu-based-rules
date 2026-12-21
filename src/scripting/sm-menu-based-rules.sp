@@ -2199,10 +2199,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             {
                 /* Another server menu/vote (e.g., MapChooser/RTV) superseded the rules panel.
                  * Reset displayCount since the panel was actively displayed prior to interruption,
+                 * while preserving HUD suppression/warning tracking so competing menus do not
+                 * desynchronize hudChecked and hudSuppressed state.
                  * and re-queue cleanly so competing server menus do not kick players. */
                 g_Player[param1].displayCount = 0;
-                g_Player[param1].hudChecked = false;
-                g_Player[param1].hudWarningSent = false;
                 /* Only re-queue if the interrupted panel required mandatory Agree/Disagree options. */
                 if (!g_PluginState.intermissionCalled && hadOptions)
                 {
