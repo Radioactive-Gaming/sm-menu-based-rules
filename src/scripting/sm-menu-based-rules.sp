@@ -78,6 +78,7 @@ enum struct Player
     bool kickPending;      /**< True once a delayed kick timer has been queued for the slot. */
     bool explicitDisagree; /**< True if the pending kick was triggered by explicit Disagree (slot 9). */
     bool hudWarningSent;   /**< True once a chat notice has been sent to a client whose HUD suppressed panels. */
+    bool hudSuppressed;    /**< True when cl_showtextmsg is confirmed 0 on the client. */
     bool hasSpawned;       /**< True once the client has spawned alive at least once this session. */
     bool hasActed;         /**< True once the client has sent any button/impulse input or menu response. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
@@ -499,6 +500,7 @@ public void OnMapStart()
             g_Player[i].kickPending      = false;
             g_Player[i].explicitDisagree = false;
             g_Player[i].hudWarningSent   = false;
+            g_Player[i].hudSuppressed    = false;
             g_Player[i].kickSerial++;
             g_Player[i].hasSpawned       = false;
             g_Player[i].hasActed         = false;
@@ -1801,8 +1803,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         g_Player[param1].adminForced = false;
 
         /* A menu selection confirms the panel rendered on the client; clear any
-         * prior display failure streak so sporadic glitches do not accumulate. */
-        g_Player[param1].displayCount = 0;
+         * prior display failure streak and HUD suppression flag. */
+        g_Player[param1].displayCount  = 0;
+        g_Player[param1].hudSuppressed = false;
 
         if (!hadOptions)
         {
@@ -1961,6 +1964,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     {
                         g_Player[param1].displayCount = 0;
                         QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
+                        g_Player[param1].StartRetryTimer(false);
+                        return 0;
+                    }
+
+                    /* If cl_showtextmsg is confirmed 0 on the client, treat timeout on
+                     * the invisible panel as a display failure rather than a refusal so
+                     * sm_showrules_displayfailurekick 0 is respected. */
+                    if (g_Player[param1].hudSuppressed && !g_PluginState.displayFailureKick)
+                    {
+                        g_Player[param1].displayCount = 0;
                         g_Player[param1].StartRetryTimer(false);
                         return 0;
                     }
@@ -2164,12 +2177,18 @@ public void OnQueryShowTextMsg(QueryCookie cookie, int client, ConVarQueryResult
         return;
     }
 
-    if (!g_Player[client].hudWarningSent)
+    if (result == ConVarQuery_Okay)
     {
-        g_Player[client].hudWarningSent = true;
-        if (result == ConVarQuery_Okay && StringToInt(cvarValue) == 0)
+        bool suppressed = (StringToInt(cvarValue) == 0);
+        g_Player[client].hudSuppressed = suppressed;
+
+        if (!g_Player[client].hudWarningSent)
         {
-            PrintToChat(client, "[SM] %t", "Rules display failed warning");
+            g_Player[client].hudWarningSent = true;
+            if (suppressed)
+            {
+                PrintToChat(client, "[SM] %t", "Rules display failed warning");
+            }
         }
     }
 }
