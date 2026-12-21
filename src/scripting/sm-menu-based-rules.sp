@@ -1750,10 +1750,13 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 if (!g_Player[client].hudWarningSent)
                 {
                     /* Warn the player once in chat and grant one full retry cycle to fix
-                     * cl_showtextmsg or use !rules, and query cl_showtextmsg to verify
-                     * whether HUD text is actually suppressed vs. a transient VGUI block. */
+                     * cl_showtextmsg or use !rules, resetting hudChecked/hudSuppressed so
+                     * a fresh post-warning ConVar query verifies whether HUD text remains
+                     * suppressed after the grace cycle. */
                     g_Player[client].displayCount = 0;
                     g_Player[client].hudWarningSent = true;
+                    g_Player[client].hudChecked = false;
+                    g_Player[client].hudSuppressed = false;
                     g_Player[client].awaitingHudQuery = true;
                     QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
 
@@ -1764,13 +1767,19 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
                     g_Player[client].StartRetryTimer(false);
                 }
+                else if (g_Player[client].awaitingHudQuery)
+                {
+                    /* Wait for the in-flight cl_showtextmsg query to finish before deciding. */
+                    g_Player[client].StartRetryTimer(false);
+                }
                 else if (!g_Player[client].hudChecked || !g_Player[client].hudSuppressed)
                 {
                     /* Re-verify cl_showtextmsg before kicking on send failure: if the client
-                     * actually has cl_showtextmsg 1 enabled, a transient VGUI/buy-menu overlay
-                     * blocked the panel rather than intentional HUD suppression—keep retrying
-                     * without kicking. */
+                     * has cl_showtextmsg 1 enabled (or just re-enabled it after the warning),
+                     * a transient VGUI/buy-menu overlay blocked the panel rather than HUD
+                     * suppression—keep retrying without kicking. */
                     g_Player[client].displayCount = 0;
+                    g_Player[client].hudChecked = false;
                     g_Player[client].awaitingHudQuery = true;
                     QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
 
@@ -2252,10 +2261,13 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         if (!g_Player[param1].hudWarningSent)
                         {
                             /* Warn the player once in chat and grant one full retry cycle to fix
-                             * cl_showtextmsg or use !rules, and query cl_showtextmsg to verify
-                             * whether HUD text is actually suppressed vs. a transient VGUI block. */
+                             * cl_showtextmsg or use !rules, resetting hudChecked/hudSuppressed so
+                             * a fresh post-warning ConVar query verifies whether HUD text remains
+                             * suppressed after the grace cycle. */
                             g_Player[param1].displayCount = 0;
                             g_Player[param1].hudWarningSent = true;
+                            g_Player[param1].hudChecked = false;
+                            g_Player[param1].hudSuppressed = false;
                             g_Player[param1].awaitingHudQuery = true;
                             QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
 
@@ -2266,12 +2278,18 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                             g_Player[param1].StartRetryTimer(false);
                         }
+                        else if (g_Player[param1].awaitingHudQuery)
+                        {
+                            /* Wait for the in-flight cl_showtextmsg query to finish before deciding. */
+                            g_Player[param1].StartRetryTimer(false);
+                        }
                         else if (!g_Player[param1].hudChecked || !g_Player[param1].hudSuppressed)
                         {
                             /* Do not enforce displayFailureKick unless cl_showtextmsg is confirmed
                              * 0 (or unsupported by the client/mod); re-query and keep retrying so
                              * transient VGUI screens (buy menu, MOTD, scoreboard) never cause kicks. */
                             g_Player[param1].displayCount = 0;
+                            g_Player[param1].hudChecked = false;
                             g_Player[param1].awaitingHudQuery = true;
                             QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
 
@@ -2539,6 +2557,17 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
          * (such as entering an unhooked scoreboard intermission) during the kick delay.
          */
         if (!wasExplicitDisagree && IsClientControlsFrozen(client))
+        {
+            g_Player[client].StartRetryTimer(false);
+            return Plugin_Stop;
+        }
+
+        /**
+         * Abort implicit kicks if a cl_showtextmsg query is still in flight or if a
+         * display-failure kick was queued when HUD suppression is no longer confirmed.
+         */
+        if (!wasExplicitDisagree &&
+            (g_Player[client].awaitingHudQuery || (wasDisplayFailureKick && !g_Player[client].hudSuppressed)))
         {
             g_Player[client].StartRetryTimer(false);
             return Plugin_Stop;
