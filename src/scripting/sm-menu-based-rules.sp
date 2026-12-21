@@ -1173,7 +1173,7 @@ public Action Command_AdminShowRules(int client, int args)
         g_Player[target].kickSerial++;
         g_Player[target].displayCount = 0;
 
-        if (GetClientMenu(target) == MenuSource_None)
+        if (GetClientMenu(target) == MenuSource_None || g_Player[target].mandatoryActive)
         {
             delete g_Player[target].retryTimer;
             g_Player[target].displayCount = 0;
@@ -2113,10 +2113,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         else
                         {
                             g_Player[param1].ClearRetryTimerRef();
+                            bool wasAdminForcedNoDisp = g_Player[param1].adminForced;
+                            g_Player[param1].adminForced = false;
 
                             /* Never kick for display failures on admin-forced sm_showrules prompts
                              * or when Agree/Disagree enforcement is disabled. */
-                            if (g_PluginState.displayFailureKick && hadOptions && g_PluginState.showMenuOptions && !g_Player[param1].adminForced)
+                            if (g_PluginState.displayFailureKick && hadOptions && g_PluginState.showMenuOptions && !wasAdminForcedNoDisp)
                             {
                                 g_Player[param1].ScheduleKick();
                             }
@@ -2126,6 +2128,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     {
                         g_Player[param1].StartRetryTimer(false);
                     }
+                }
+                else if (g_Player[param1].adminForced)
+                {
+                    /* Preserve admin-forced prompts triggered during intermission so they
+                     * display once the next round starts rather than being silently dropped. */
+                    g_Player[param1].StartRetryTimer(true);
                 }
                 else
                 {
@@ -2322,11 +2330,13 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
         /**
          * For implicit timeout or display-failure kicks, re-verify that the
          * client is still ready and alive on an active team so Spectators or
-         * players killed during the 0.5s kick delay window are deferred rather than kicked.
+         * players killed or interrupted by another menu during the 0.5s kick
+         * delay window are deferred rather than kicked.
          */
         if (!wasExplicitDisagree &&
             IsClientInGame(client) &&
-            (!IsClientReadyForMenu(client) || GetClientTeam(client) <= 1 || !IsPlayerAlive(client)))
+            (!IsClientReadyForMenu(client) || GetClientTeam(client) <= 1 || !IsPlayerAlive(client) ||
+             GetClientMenu(client) != MenuSource_None))
         {
             g_Player[client].StartRetryTimer(false);
             return Plugin_Stop;
