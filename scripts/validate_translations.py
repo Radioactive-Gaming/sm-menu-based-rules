@@ -46,9 +46,9 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://gnu.org>.
 """
 
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 
 # Match SourceMod format specifiers (e.g., %s, %d, %0.2f, %t, %T, %N, %L, %%).
 FORMAT_SPEC_RE = re.compile(

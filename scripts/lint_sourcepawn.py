@@ -46,9 +46,9 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://gnu.org>.
 """
 
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 
 REMOVED_KEYWORDS = {"functag", "funcenum", "decl", "using"}
 BANNED_NATIVES = {"GetClientAuthString", "SQL_FastQuery"}
@@ -107,8 +107,11 @@ def collect_globals(clean_source: str) -> set[str]:
     for line in clean_source.splitlines():
         stripped = line.strip()
         if depth == 0 and stripped and not stripped.startswith("#"):
-            if "(" not in stripped and not stripped.startswith(("enum ", "methodmap ", "typedef ", "typeset ", "struct ")):
-                match = re.match(r"^(?:static\s+|const\s+|stock\s+|public\s+)*[A-Za-z_][A-Za-z0-9_]*\s+([A-Za-z_][A-Za-z0-9_]*)", stripped)
+            if "(" not in stripped and not stripped.startswith(
+                ("enum ", "methodmap ", "typedef ", "typeset ", "struct ")):
+                match = re.match(
+                    r"^(?:static\s+|const\s+|stock\s+|public\s+)*[A-Za-z_][A-Za-z0-9_]*\s+([A-Za-z_][A-Za-z0-9_]*)",
+                    stripped)
                 if match and match.group(1) not in {"function", "operator"}:
                     globals_found.add(match.group(1))
         depth += line.count("{") - line.count("}")

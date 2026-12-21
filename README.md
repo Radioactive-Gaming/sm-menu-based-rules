@@ -163,7 +163,7 @@ one radio panel page automatically paginate with **6. Back** and **7. Next**:
       ConVars.
 2. **Mid-Game Disable**
     - **Steps:** Set `sm_showrules_enabled 0` while players are queued in the 3-second retry loop.
-    - **Expected Result:** All active retry timers are immediately cancelled and no further rules prompts or kicks
+    - **Expected Result:** All active retry timers are immediately canceled and no further rules prompts or kicks
       occur.
 3. **Late-Load Safety**
     - **Steps:** Run `sm plugins load sm-menu-based-rules` while non-admin players are already in-game, then connect a
