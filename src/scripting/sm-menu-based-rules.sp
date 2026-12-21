@@ -1917,7 +1917,11 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     bool recentlyActive = (g_Player[param1].lastInputTime > 0.0 &&
                                            (nowEngine - g_Player[param1].lastInputTime) <= 5.0);
 
-                    if ((nowEngine - g_Player[param1].menuShownTime) < 10.0 ||
+                    /* Enforce both a 10.0s absolute floor and the live sm_showrules_menutime
+                     * duration so increasing sm_showrules_menutime while a panel is open
+                     * re-queues the prompt instead of kicking on the stale old timeout. */
+                    float minRequiredDisplay = (g_PluginState.menuTime > 10) ? float(g_PluginState.menuTime) : 10.0;
+                    if ((nowEngine - g_Player[param1].menuShownTime) < minRequiredDisplay ||
                         !IsClientReadyForMenu(param1) ||
                         IsClientControlsFrozen(param1) ||
                         team <= 1 ||
