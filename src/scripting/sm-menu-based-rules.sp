@@ -1731,6 +1731,28 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 return;
             }
 
+            /**
+             * Abort retries and prevent display-failure kicks if the client holds
+             * admin bypass privileges while sm_showrules_showtoadmins is disabled.
+             */
+            if (!g_PluginState.showToAdmins &&
+                CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+            {
+                g_Player[client].ClearRetryTimerRef();
+                g_Player[client].adminForced = false;
+                return;
+            }
+
+            /**
+             * Stop retrying and prevent display-failure kicks if automatic join
+             * enforcement was disabled live and this prompt was not admin-forced.
+             */
+            if (!g_PluginState.showOnJoin && !g_Player[client].adminForced)
+            {
+                g_Player[client].ClearRetryTimerRef();
+                return;
+            }
+
             /* Do not penalize displayCount or kick if the client is still in initial
              * team/class selection, within the VGUI/MOTD settle window, or if another
              * menu superseded the slot on the exact tick panel.Send() ran. */
@@ -2391,11 +2413,12 @@ public void OnQueryShowTextMsg(QueryCookie cookie, int client, ConVarQueryResult
     }
     else
     {
-        /* If the mod or client does not expose cl_showtextmsg (or failed the query),
-         * treat HUD suppression as confirmed after the warning cycle so enforcement
-         * cannot be bypassed by blocking ConVar queries. */
+        /* Do not treat missing or unsupported ConVars (ConVarQuery_NotFound /
+         * ConVarQuery_Protected) as HUD suppression, as mods without cl_showtextmsg
+         * would otherwise kick legitimate players whose panels were only transiently
+         * blocked by VGUI overlays. */
         g_Player[client].hudChecked = true;
-        g_Player[client].hudSuppressed = true;
+        g_Player[client].hudSuppressed = false;
     }
 }
 
