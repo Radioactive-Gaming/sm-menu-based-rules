@@ -1748,9 +1748,29 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 if (!g_Player[client].hudWarningSent)
                 {
                     /* Warn the player once in chat and grant one full retry cycle to fix
-                     * cl_showtextmsg or use !rules before enforcing displayFailureKick. */
+                     * cl_showtextmsg or use !rules, and query cl_showtextmsg to verify
+                     * whether HUD text is actually suppressed vs. a transient VGUI block. */
                     g_Player[client].displayCount = 0;
                     g_Player[client].hudWarningSent = true;
+                    g_Player[client].awaitingHudQuery = true;
+                    QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
+
+                    if (IsClientInGame(client))
+                    {
+                        PrintToChat(client, "[SM] %t", "Rules display failed warning");
+                    }
+
+                    g_Player[client].StartRetryTimer(false);
+                }
+                else if (!g_Player[client].hudChecked || !g_Player[client].hudSuppressed)
+                {
+                    /* Re-verify cl_showtextmsg before kicking on send failure: if the client
+                     * actually has cl_showtextmsg 1 enabled, a transient VGUI/buy-menu overlay
+                     * blocked the panel rather than intentional HUD suppression—keep retrying
+                     * without kicking. */
+                    g_Player[client].displayCount = 0;
+                    g_Player[client].awaitingHudQuery = true;
+                    QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
 
                     if (IsClientInGame(client))
                     {
@@ -2227,9 +2247,28 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         if (!g_Player[param1].hudWarningSent)
                         {
                             /* Warn the player once in chat and grant one full retry cycle to fix
-                             * cl_showtextmsg or use !rules before enforcing displayFailureKick. */
+                             * cl_showtextmsg or use !rules, and query cl_showtextmsg to verify
+                             * whether HUD text is actually suppressed vs. a transient VGUI block. */
                             g_Player[param1].displayCount = 0;
                             g_Player[param1].hudWarningSent = true;
+                            g_Player[param1].awaitingHudQuery = true;
+                            QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
+
+                            if (IsClientInGame(param1))
+                            {
+                                PrintToChat(param1, "[SM] %t", "Rules display failed warning");
+                            }
+
+                            g_Player[param1].StartRetryTimer(false);
+                        }
+                        else if (!g_Player[param1].hudChecked || !g_Player[param1].hudSuppressed)
+                        {
+                            /* Do not enforce displayFailureKick unless cl_showtextmsg is confirmed
+                             * 0 (or unsupported by the client/mod); re-query and keep retrying so
+                             * transient VGUI screens (buy menu, MOTD, scoreboard) never cause kicks. */
+                            g_Player[param1].displayCount = 0;
+                            g_Player[param1].awaitingHudQuery = true;
+                            QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
 
                             if (IsClientInGame(param1))
                             {
@@ -2329,9 +2368,11 @@ public void OnQueryShowTextMsg(QueryCookie cookie, int client, ConVarQueryResult
     }
     else
     {
-        /* Mark HUD check complete if the mod/client does not expose cl_showtextmsg
-         * so timeout enforcement proceeds normally without skipping display-failure warnings. */
+        /* If the mod or client does not expose cl_showtextmsg (or failed the query),
+         * treat HUD suppression as confirmed after the warning cycle so enforcement
+         * cannot be bypassed by blocking ConVar queries. */
         g_Player[client].hudChecked = true;
+        g_Player[client].hudSuppressed = true;
     }
 }
 
