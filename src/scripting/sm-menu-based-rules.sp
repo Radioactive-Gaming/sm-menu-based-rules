@@ -1945,7 +1945,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     if (action == MenuAction_Select)
     {
         /* Any menu slot selection proves the client is actively at their keyboard. */
-        bool hadPriorActed = g_Player[param1].hasActed;
+        bool hadPriorActed       = g_Player[param1].hasActed;
+        float priorLastInputTime = g_Player[param1].lastInputTime;
         float nowEngine = GetEngineTime();
         g_Player[param1].hasActed = true;
         g_Player[param1].lastInputTime = nowEngine;
@@ -1997,20 +1998,24 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
             /* Guard against accidental slot9 keypresses within 1.5s of display,
              * while actively engaged in combat or movement/action inputs, before
-             * confirmed alive input, right after chatting, or while dead/spectating
-             * (where slot9 camera/HUD binds are common) by re-showing the panel once
-             * instead of kicking. */
+             * confirmed recent alive input (or after going AFK/opening an overlay),
+             * while viewing the scoreboard (IN_SCORE), right after chatting, or while
+             * dead/spectating (where slot9 camera/HUD binds are common) by re-showing
+             * the panel once instead of kicking. */
             float nowSlot9 = GetEngineTime();
             int activeActionButtons = (IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT |
                                        IN_JUMP | IN_DUCK | IN_USE | IN_RELOAD |
                                        IN_ATTACK | IN_ATTACK2 | IN_ZOOM |
-                                       IN_WEAPON1 | IN_WEAPON2);
+                                       IN_WEAPON1 | IN_WEAPON2 | IN_SCORE);
+            bool hasRecentPriorInput = (hadPriorActed &&
+                                        priorLastInputTime > 0.0 &&
+                                        (nowSlot9 - priorLastInputTime) <= 5.0);
             if ((nowSlot9 - g_Player[param1].menuShownTime) < 1.5 ||
                 (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
                 (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
                 (!wasAdminForced && g_Player[param1].lastChatTime > 0.0 && (nowSlot9 - g_Player[param1].lastChatTime) <= 2.0) ||
                 (!wasAdminForced && (GetClientTeam(param1) <= 1 || !IsPlayerAlive(param1))) ||
-                (!wasAdminForced && !hadPriorActed))
+                (!wasAdminForced && !hasRecentPriorInput))
             {
                 g_Player[param1].adminForced = wasAdminForced;
                 ShowRulesMenu(param1, false);
