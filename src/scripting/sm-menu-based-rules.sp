@@ -1948,6 +1948,27 @@ void RequeueMandatoryPrompt(int client)
 }
 
 /**
+ * Re-queues the retry timer if a cancelled panel required mandatory options
+ * during active gameplay or was admin-forced during intermission; otherwise
+ * clears the transient adminForced flag.
+ *
+ * @param client          Client index.
+ * @param hadOptions      True if the cancelled panel required Agree/Disagree options.
+ * @param wasAdminForced  True if the prompt was manually triggered via sm_showrules.
+ */
+void RequeueAfterCancel(int client, bool hadOptions, bool wasAdminForced)
+{
+    if ((!g_PluginState.intermissionCalled && hadOptions) || (g_PluginState.intermissionCalled && wasAdminForced))
+    {
+        g_Player[client].StartRetryTimer(false);
+    }
+    else
+    {
+        g_Player[client].adminForced = false;
+    }
+}
+
+/**
  * Broadcasts a sanitized public chat notice when a player declines the rules.
  *
  * @param client    Client index who declined the rules.
@@ -2525,14 +2546,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 /* Only re-queue if the interrupted panel required mandatory Agree/Disagree options. */
                 /* Also preserve and re-queue admin-forced prompts interrupted during
                  * intermission so sm_showrules requests are not silently dropped. */
-                if ((!g_PluginState.intermissionCalled && hadOptions) || (g_PluginState.intermissionCalled && wasAdminForced))
-                {
-                    g_Player[param1].StartRetryTimer(false);
-                }
-                else
-                {
-                    g_Player[param1].adminForced = false;
-                }
+                /* Re-queue or clear adminForced via shared cancellation helper. */
+                RequeueAfterCancel(param1, hadOptions, wasAdminForced);
             }
             case MenuCancel_ExitBack:
             {
@@ -2540,11 +2555,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                  * rather than treating it as an explicit rules refusal. */
                 g_Player[param1].panelHadOptions = false;
                 g_Player[param1].displayCount = 0;
-                if ((!g_PluginState.intermissionCalled && hadOptions) || (g_PluginState.intermissionCalled && wasAdminForced))
-                {
-                    g_Player[param1].StartRetryTimer(false);
-                }
-                g_Player[param1].adminForced = false;
+                /* Re-queue or clear adminForced via shared cancellation helper. */
+                RequeueAfterCancel(param1, hadOptions, wasAdminForced);
             }
             case MenuCancel_Exit:
             {
