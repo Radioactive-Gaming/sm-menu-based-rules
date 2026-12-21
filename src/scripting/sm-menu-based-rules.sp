@@ -882,6 +882,12 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             }
         }
     }
+    else
+    {
+        /* Mark warning phase complete if the mod/client does not expose cl_showtextmsg
+         * so timeout enforcement still proceeds normally after the initial grace cycle. */
+        g_Player[client].hudWarningSent = true;
+    }
 }
 
 /**
@@ -1289,12 +1295,6 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                 i += 2;
             }
         }
-    }
-    else
-    {
-        /* Mark warning phase complete if the mod/client does not expose cl_showtextmsg
-         * so timeout enforcement still proceeds normally after the initial grace cycle. */
-        g_Player[client].hudWarningSent = true;
     }
 }
 
@@ -1797,6 +1797,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     if (action == MenuAction_Select)
     {
         /* Any menu slot selection proves the client is actively at their keyboard. */
+        bool hadPriorActed = g_Player[param1].hasActed;
         float nowEngine = GetEngineTime();
         g_Player[param1].hasActed = true;
         g_Player[param1].lastInputTime = nowEngine;
@@ -1843,7 +1844,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             float nowSlot9 = GetEngineTime();
             if ((nowSlot9 - g_Player[param1].menuShownTime) < 1.5 ||
                 (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
-                (!wasAdminForced && !g_Player[param1].hasActed))
+                (!wasAdminForced && !hadPriorActed))
             {
                 g_Player[param1].adminForced = wasAdminForced;
                 ShowRulesMenu(param1, false);
