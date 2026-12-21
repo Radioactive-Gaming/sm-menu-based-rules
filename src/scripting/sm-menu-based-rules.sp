@@ -2223,6 +2223,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     if (!g_Player[param1].hudChecked || g_Player[param1].hudSuppressed)
                     {
                         g_Player[param1].displayCount = 0;
+                        bool wasHudChecked = g_Player[param1].hudChecked;
                         /* Clear stale hudChecked state before dispatching a fresh query so
                          * concurrent NoDisplay retries wait for the new ConVar response. */
                         g_Player[param1].hudChecked = false;
@@ -2232,7 +2233,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         /* On the first check, query cl_showtextmsg and grant one full retry cycle;
                          * if already checked and still suppressed, re-queue only if failure kicks
                          * are enabled so sm_showrules_displayfailurekick 0 stops cleanly. */
-                        if (!g_Player[param1].hudChecked || g_PluginState.displayFailureKick)
+                        if (!wasHudChecked || g_PluginState.displayFailureKick)
                         {
                             g_Player[param1].StartRetryTimer(false);
                         }
