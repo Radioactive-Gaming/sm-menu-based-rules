@@ -668,7 +668,7 @@ public void OnClientCookiesCached(int client)
         g_PluginState.cookie.SetInt(client, g_Player[client].agreedTimestamp);
     }
 
-    if (g_Player[client].adminChecked)
+    if (g_Player[client].adminChecked && !g_Player[client].hasCompletedJoinCheck)
     {
         EvaluateClientJoinRules(client);
     }
@@ -1945,7 +1945,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     if (action == MenuAction_Select)
     {
         /* Any menu slot selection proves the client is actively at their keyboard. */
-        bool hadPriorActed = g_Player[param1].hasActed;
+        bool hadPriorActed       = g_Player[param1].hasActed;
+        float priorLastInputTime = g_Player[param1].lastInputTime;
         float nowEngine = GetEngineTime();
         g_Player[param1].hasActed = true;
         g_Player[param1].lastInputTime = nowEngine;
@@ -1997,20 +1998,26 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
             /* Guard against accidental slot9 keypresses within 1.5s of display,
              * while actively engaged in combat or movement/action inputs, before
-             * confirmed alive input, right after chatting, or while dead/spectating
-             * (where slot9 camera/HUD binds are common) by re-showing the panel once
-             * instead of kicking. */
+             * confirmed recent alive input (or after going AFK/opening an overlay),
+             * while viewing the scoreboard (IN_SCORE), right after chatting, or while
+             * dead/spectating (where slot9 camera/HUD binds are common) by re-showing
+             * the panel once instead of kicking. Also defer if the client is not yet
+             * fully clear of team/class VGUI readiness checks. */
             float nowSlot9 = GetEngineTime();
             int activeActionButtons = (IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT |
                                        IN_JUMP | IN_DUCK | IN_USE | IN_RELOAD |
                                        IN_ATTACK | IN_ATTACK2 | IN_ZOOM |
-                                       IN_WEAPON1 | IN_WEAPON2);
+                                       IN_WEAPON1 | IN_WEAPON2 | IN_SCORE);
+            bool hasRecentPriorInput = (hadPriorActed &&
+                                        priorLastInputTime > 0.0 &&
+                                        (nowSlot9 - priorLastInputTime) <= 5.0);
             if ((nowSlot9 - g_Player[param1].menuShownTime) < 1.5 ||
                 (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
                 (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
                 (!wasAdminForced && g_Player[param1].lastChatTime > 0.0 && (nowSlot9 - g_Player[param1].lastChatTime) <= 2.0) ||
                 (!wasAdminForced && (GetClientTeam(param1) <= 1 || !IsPlayerAlive(param1))) ||
-                (!wasAdminForced && !hadPriorActed))
+                (!wasAdminForced && !IsClientReadyForMenu(param1)) ||
+                (!wasAdminForced && !hasRecentPriorInput))
             {
                 g_Player[param1].adminForced = wasAdminForced;
                 ShowRulesMenu(param1, false);
@@ -2082,6 +2089,19 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     g_PluginState.showOnJoin &&
                     !g_Player[param1].adminForced)
                 {
+                    /**
+                     * Abort timeout enforcement immediately if the client holds
+                     * admin bypass privileges while sm_showrules_showtoadmins is disabled.
+                     */
+                    if (!g_PluginState.showToAdmins &&
+                        CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+                    {
+                        g_Player[param1].displayCount = 0;
+                        g_Player[param1].hudChecked = false;
+                        g_Player[param1].hudWarningSent = false;
+                        return 0;
+                    }
+
                     /**
                      * Defer timeout kicks if ClientPrefs cookies have not finished
                      * caching yet so returning players with a stored agreement are
@@ -2186,10 +2206,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             {
                 /* Another server menu/vote (e.g., MapChooser/RTV) superseded the rules panel.
                  * Reset displayCount since the panel was actively displayed prior to interruption,
+                 * while preserving HUD suppression/warning tracking so competing menus do not
+                 * desynchronize hudChecked and hudSuppressed state.
                  * and re-queue cleanly so competing server menus do not kick players. */
                 g_Player[param1].displayCount = 0;
-                g_Player[param1].hudChecked = false;
-                g_Player[param1].hudWarningSent = false;
                 /* Only re-queue if the interrupted panel required mandatory Agree/Disagree options. */
                 if (!g_PluginState.intermissionCalled && hadOptions)
                 {
@@ -2285,9 +2305,11 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                 /* Re-queue without incrementing displayCount if the client has not
                  * finished team/class selection yet, is still within the VGUI/MOTD
-                 * settle window, or another menu took the slot on the same tick. */
+                 * settle window, has frozen controls (e.g., round-start freezetime),
+                 * or another menu took the slot on the same tick. */
                 if (!g_PluginState.intermissionCalled && IsServerProcessing() &&
-                    (!ShouldCountDisplayFailure(param1) || GetClientMenu(param1) != MenuSource_None))
+                    (IsClientControlsFrozen(param1) || !ShouldCountDisplayFailure(param1) ||
+                     GetClientMenu(param1) != MenuSource_None))
                 {
                     g_Player[param1].StartRetryTimer(false);
                     return 0;

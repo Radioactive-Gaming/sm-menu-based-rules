@@ -15,12 +15,12 @@
 - **Safer Kick Verification:** Re-checks that a player is still connected, in-game, alive, non-admin, and outside intermission right before executing a delayed kick.
 
 ### Fixed
-- **Unintended Kicks for Spectators, Dead & AFK Players:** Spectators, dead players awaiting respawn, frozen players, and AFK or Alt-Tabbed players (or players in the Steam Overlay, console, or chat) are no longer kicked when the rules menu times out or cannot render.
+- **Unintended Kicks for Spectators, Dead, Frozen & AFK Players:** Spectators, dead players awaiting respawn, frozen players (including round-start freezetime), and AFK or Alt-Tabbed players (or players in the Steam Overlay, console, or chat) are no longer kicked when the rules menu times out or cannot render.
 - **Hidden Text-Reversal Character Filtering:** Strips hidden text-reversal characters and control codes from player names so players cannot spoof chat messages or server logs.
-- **Accidental `9` / `0` Keypresses & Short Timers:** Re-shows the rules menu instead of kicking if a player accidentally presses `9` or `0` right after the menu opens, during combat, or while closing game HUDs after spawning, and enforces a 10-second minimum display window even if `sm_showrules_menutime` is set lower.
-- **Competing Server Menus:** Re-queues the rules panel cleanly without penalizing the player when another plugin menu (such as a map vote or RTV) interrupts it.
+- **Accidental `9` / `0` Keypresses & Short Timers:** Re-shows the rules menu instead of kicking if a player accidentally presses `9` or `0` right after the menu opens, during combat, while viewing the scoreboard (`IN_SCORE`), during team/class VGUI transitions, while closing game HUDs after spawning, or without confirmed alive gameplay input within the last 5 seconds, and enforces a 10-second minimum display window even if `sm_showrules_menutime` is set lower.
+- **Competing Server Menus:** Re-queues the rules panel cleanly without penalizing the player or desynchronizing `cl_showtextmsg` suppression tracking when another plugin menu (such as a map vote or RTV) interrupts it.
 - **Other Source Games & Connecting Spectators:** Prevents false kicks on games or clients that do not support the `cl_showtextmsg` setting, ignores initial spectator spawns while a player is still loading in, and respects admin exemptions if a menu fails to send.
-- **Admin-Forced Prompts & Live Settings Changes:** Ensures players targeted by `sm_showrules` are never auto-kicked on timeout, prevents `No` (`9`) kicks after join enforcement is turned off, and cleanly resets queued prompts, kicks, and HUD warnings whenever plugin settings, admin permissions, teams, or rounds change.
+- **Admin-Forced Prompts, Cookie Re-Caching & Live Settings Changes:** Ensures players targeted by `sm_showrules` and exempt admins are never auto-kicked on timeout, prevents duplicate join evaluations if ClientPrefs re-caches cookies mid-session, prevents `No` (`9`) kicks after join enforcement is turned off, and cleanly resets queued prompts, kicks, and HUD warnings whenever plugin settings, admin permissions, teams, or rounds change.
 - **Map Changes & SourceTV/Replay Bots:** Prevents false kicks during map changes and ignores SourceTV and Replay bots.
 
 
