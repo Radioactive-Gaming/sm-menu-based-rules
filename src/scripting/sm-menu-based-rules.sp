@@ -943,6 +943,10 @@ public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
 {
     g_PluginState.intermissionCalled = true;
     CancelPendingKicks();
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        g_Player[i].hudWarningSent = false;
+    }
 }
 
 /**
@@ -956,6 +960,10 @@ public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
 {
     g_PluginState.intermissionCalled = true;
     CancelPendingKicks();
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        g_Player[i].hudWarningSent = false;
+    }
 }
 
 /**
@@ -1110,6 +1118,7 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
         g_Player[client].hasActed = false;
         g_Player[client].actedSinceTime = 0.0;
         g_Player[client].lastInputTime = 0.0;
+        g_Player[client].hudWarningSent = false;
         g_Player[client].combatUntilTime = 0.0;
         g_Player[client].lastButtons = GetClientButtons(client);
         g_Player[client].readySinceTime = (newTeam >= 1) ? GetEngineTime() : 0.0;
@@ -1798,6 +1807,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     /* Abort mandatory enforcement if the client gained admin bypass privileges
      * asynchronously (e.g., SQL Admins) or if showToAdmins was disabled live. */
     if (!g_PluginState.showToAdmins &&
+        !g_Player[param1].adminForced &&
         IsClientInGame(param1) &&
         CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
     {
@@ -2077,6 +2087,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                  * Reset displayCount since the panel was actively displayed prior to interruption,
                  * and re-queue cleanly so competing server menus do not kick players. */
                 g_Player[param1].displayCount = 0;
+                g_Player[param1].hudWarningSent = false;
                 /* Only re-queue if the interrupted panel required mandatory Agree/Disagree options. */
                 if (!g_PluginState.intermissionCalled && hadOptions)
                 {
