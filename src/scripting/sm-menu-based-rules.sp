@@ -1910,7 +1910,6 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
      * asynchronously (e.g., SQL Admins) or if showToAdmins was disabled live. */
     if (!g_PluginState.showToAdmins &&
         !g_Player[param1].adminForced &&
-        IsClientInGame(param1) &&
         CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
     {
         g_Player[param1].mandatoryActive = false;
@@ -2366,7 +2365,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
 
     if (client <= 0 || !IsClientInGame(client))
     {
-        if (client > 0 && client <= MaxClients)
+        if (client > 0)
         {
             g_Player[client].ClearRetryTimerRef();
         }
@@ -2622,18 +2621,10 @@ void EvaluateClientJoinRules(int client)
         return;
     }
 
-    int agreedTimestamp = g_Player[client].agreedTimestamp;
-    if (agreedTimestamp > 0)
+    /* Skip prompt if the client already holds a valid, unexpired agreement. */
+    if (g_Player[client].HasValidAgreement(GetTime(), g_PluginState.expiration))
     {
-        int now = GetTime();
-        if ((agreedTimestamp - now) > 300)
-        {
-            g_Player[client].agreedTimestamp = 0;
-        }
-        else if (g_PluginState.expiration <= 0 || (now - agreedTimestamp) < g_PluginState.expiration)
-        {
-            return;
-        }
+        return;
     }
 
     g_Player[client].adminForced = false;
