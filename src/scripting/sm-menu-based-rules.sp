@@ -710,9 +710,12 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
     bool hasFreshInput      = (effectiveButtons != effectivePrevBtns) || (impulse != 0) || hasDeliberateMouse;
     bool hasOngoingInput    = hasFreshInput || hasFineMouse || hasHeldMovement;
 
+    /* Only record active gameplay input while alive on an active team (team > 1);
+     * Spectator camera-cycling buttons (team == 1) must not mark a player active
+     * or bypass accidental slot9 protection. */
     if (hasOngoingInput &&
         !IsFakeClient(client) &&
-        (team == 1 || isAliveActiveTeam) &&
+        isAliveActiveTeam &&
         IsClientReadyForMenu(client))
     {
         float nowEngine = GetEngineTime();
@@ -1855,11 +1858,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 return 0;
             }
 
-            /* Guard against accidental slot9 keypresses within 1.5s of display
-             * or while actively engaged in combat by re-showing the panel once. */
+            /* Guard against accidental slot9 keypresses within 1.5s of display,
+             * while actively engaged in combat, before confirmed alive input, or
+             * while dead/spectating (where slot9 camera/HUD binds are common) by
+             * re-showing the panel once instead of kicking immediately. */
             float nowSlot9 = GetEngineTime();
             if ((nowSlot9 - g_Player[param1].menuShownTime) < 1.5 ||
                 (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
+                (!wasAdminForced && (GetClientTeam(param1) <= 1 || !IsPlayerAlive(param1))) ||
                 (!wasAdminForced && !hadPriorActed))
             {
                 g_Player[param1].adminForced = wasAdminForced;
