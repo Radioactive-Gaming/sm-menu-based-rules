@@ -2369,8 +2369,6 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     if (action == MenuAction_Select)
     {
         /* Any menu slot selection proves the client is actively at their keyboard. */
-        bool hadPriorActed       = g_Player[param1].hasActed;
-        float priorLastInputTime = g_Player[param1].lastInputTime;
         float nowEngine = GetEngineTime();
         g_Player[param1].hasActed = true;
         g_Player[param1].sessionActed = true;
@@ -2447,21 +2445,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                                        IN_ATTACK3 | IN_ALT1 | IN_ALT2 | IN_ZOOM |
                                        IN_WEAPON1 | IN_WEAPON2 | IN_GRENADE1 |
                                        IN_GRENADE2 | IN_SCORE);
-            /* Require confirmed live input within 1.5s prior to slot 9 so players
-             * returning from Steam Overlay, console, or VGUI screens are re-prompted
-             * rather than unintentionally kicked on a stray keypress. */
-            bool hasRecentPriorInput = (hadPriorActed &&
-                                        priorLastInputTime > 0.0 &&
-                                        (nowEngine - priorLastInputTime) <= 1.5);
+            /* Do not require continuous movement within 1.5s prior to slot 9, as
+             * players naturally stop moving while reading the rules before pressing 9. */
             bool isLikelyAccidentalSlot9 = ((nowEngine - g_Player[param1].menuShownTime) < 2.0 ||
                                             (!wasAdminForced && g_Player[param1].combatUntilTime > nowEngine) ||
                                             (!wasAdminForced && g_Player[param1].lastWeaponSelectTime > 0.0 && (nowEngine - g_Player[param1].lastWeaponSelectTime) <= 1.5) ||
                                             (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
                                             (!wasAdminForced && g_Player[param1].lastChatTime > 0.0 && (nowEngine - g_Player[param1].lastChatTime) <= 2.0) ||
                                             (!wasAdminForced && (GetClientTeam(param1) <= 1 || !IsPlayerAlive(param1))) ||
-                                            (!wasAdminForced && !IsClientReadyForMenu(param1)) ||
-                                            (!wasAdminForced && !hasRecentPriorInput));
-            if (isLikelyAccidentalSlot9 && (wasAdminForced || g_Player[param1].exitDismissCount < 3))
+                                            (!wasAdminForced && !IsClientReadyForMenu(param1)));
+            if (isLikelyAccidentalSlot9 && (wasAdminForced || g_Player[param1].exitDismissCount < 1))
             {
                 g_Player[param1].exitDismissCount++;
                 g_Player[param1].adminForced = wasAdminForced;
@@ -2616,10 +2609,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         return 0;
                     }
 
-                    /* Query cl_showtextmsg before enforcing a timeout kick if the client
-                     * has not yet been warned or previously had HUD text suppressed, so
-                     * toggled cl_showtextmsg settings are re-verified accurately. */
-                    if (!g_Player[param1].hudChecked || g_Player[param1].hudSuppressed)
+                    /* Only defer a timeout kick for cl_showtextmsg verification when display
+                     * failures were observed or HUD suppression was already detected; otherwise
+                     * a successfully delivered panel that timed out kicks immediately. */
+                    if (g_Player[param1].hudSuppressed || (g_Player[param1].displayCount > 0 && !g_Player[param1].hudChecked))
                     {
                         g_Player[param1].panelHadOptions = false;
 
