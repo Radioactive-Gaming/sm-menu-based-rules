@@ -20,8 +20,8 @@ indent_size = 4
 indent_style = space
 indent_size = 4
 
-# GitHub Actions YAML workflows.
-[*.{yml,yaml}]
+# GitHub Actions YAML workflows and CLion shared XML run configurations.
+[*.{yml,yaml,xml}]
 indent_style = space
 indent_size = 2
 
