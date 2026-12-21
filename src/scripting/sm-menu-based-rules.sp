@@ -2008,9 +2008,12 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                                        IN_JUMP | IN_DUCK | IN_USE | IN_RELOAD |
                                        IN_ATTACK | IN_ATTACK2 | IN_ZOOM |
                                        IN_WEAPON1 | IN_WEAPON2 | IN_SCORE);
+            /* Require confirmed live input within 1.5s prior to slot 9 so players
+             * returning from Steam Overlay, console, or VGUI screens are re-prompted
+             * rather than unintentionally kicked on a stray keypress. */
             bool hasRecentPriorInput = (hadPriorActed &&
                                         priorLastInputTime > 0.0 &&
-                                        (nowSlot9 - priorLastInputTime) <= 5.0);
+                                        (nowSlot9 - priorLastInputTime) <= 1.5);
             if ((nowSlot9 - g_Player[param1].menuShownTime) < 1.5 ||
                 (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
                 (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
@@ -2451,6 +2454,9 @@ public void OnQueryShowTextMsg(QueryCookie cookie, int client, ConVarQueryResult
         g_Player[client].hudChecked = true;
         if (suppressed && !g_Player[client].hudWarningSent)
         {
+            /* Reset displayCount when issuing the initial HUD suppression warning
+             * so the client always gets a full retry grace cycle to re-enable HUD text. */
+            g_Player[client].displayCount = 0;
             g_Player[client].hudWarningSent = true;
             PrintToChat(client, "[SM] %t", "Rules display failed warning");
         }
