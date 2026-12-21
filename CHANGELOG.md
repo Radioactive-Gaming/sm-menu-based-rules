@@ -1,6 +1,6 @@
 # Change Log
 
-## v2.3.2 - 2026-12-20
+## v2.4.0 - 2026-12-20
 
 ### Added
 - **Broad Source Engine Game Support:** Automatically pauses rules enforcement during round ends, map changes, and intermissions across TF2, Counter-Strike: Source, Day of Defeat: Source, Half-Life 2: Deathmatch, Left 4 Dead 2, Insurgency, and No More Room in Hell.
