@@ -12,9 +12,9 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
   - **VGUI & MOTD Screens:** Waits for team and class selection, plus a 5-second settle window on join in games without class selection.
   - **Combat, Chat & Menus:** Pauses prompts and timeout kicks during gunfights, chat typing, or when another plugin menu is open.
   - **AFK, Overlays & Spectators:** Never kicks Spectators, dead players, or frozen clients; requires active mouse movement, impulse commands, or button state transitions (ignoring static held/Alt-Tab keys) within 5 seconds of timeout and at least the full panel display duration (10-second minimum floor).
-  - **Round & Map Transitions:** Pauses kicks during round-end humiliation, intermission, team swaps, and plugin reloads, and keeps completed join-check state across map changes.
-  - **Accidental Key Guards:** Re-displays the mandatory panel if key `0` (`Exit`) is pressed, or if key `9` (`No`) is pressed within 1.5 seconds of display, during combat, while holding active movement/action buttons, while dead or in Spectator, or before confirmed alive gameplay input.
-  - **Hidden HUD Detection (`cl_showtextmsg`):** Re-verifies `cl_showtextmsg` on timeout, warns players once in chat if radio text is turned off, and stops retrying when display-failure kicks are disabled (`0`).
+  - **Round & Map Transitions:** Pauses kicks during round-end humiliation, intermission, `changelevel` / `map` / `sm_map` / `mp_restartgame` transitions, team swaps, and plugin reloads, and keeps completed join-check state across map changes.
+  - **Accidental Key Guards:** Re-displays the mandatory panel if key `0` (`Exit`) is pressed, or if key `9` (`No`) is pressed within 1.5 seconds of display, during combat, while holding active movement/action/weapon/zoom buttons, within 2 seconds of chatting, while dead or in Spectator, or before confirmed alive gameplay input.
+  - **Hidden HUD Detection (`cl_showtextmsg`):** Queries and re-verifies `cl_showtextmsg` on timeout and display failures, warns players once in chat if radio text is turned off, defers kicks during transient VGUI overlays or if `cl_showtextmsg 1` is re-enabled after the warning cycle, and stops retrying when display-failure kicks are disabled (`0`).
 - **Admin Bypass & Override Support:** Exempts admins (`ADMFLAG_GENERIC` or custom `sm_showrules_bypass` override) from automatic join prompts unless `sm_showrules_showtoadmins` is enabled.
 - **Audit Logging & Input Hardening:** Emits SourceMod `LogAction()` entries for forced prompts and compliance kicks, deduplicates kick timers, validates cookie timestamps against corruption or clock skew, and strips ASCII control characters and Unicode bidirectional formatting overrides from player names before broadcasting or logging.
 
@@ -46,7 +46,7 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
 | `sm_showrules_showonjoin` | `1` | `0` or `1` | Displays the rules menu automatically when clients join the server (`1` = Yes, `0` = No). |
 | `sm_showrules_showtoadmins` | `0` | `0` or `1` | Displays the rules menu on join to admins (`1` = Yes, `0` = No). |
 | `sm_showrules_displayattempts` | `20` | `1` to `200` | Maximum number of 3-second retry attempts to display the rules menu before giving up. |
-| `sm_showrules_displayfailurekick` | `1` | `0` or `1` | Kicks alive active-team clients if the rules menu cannot be displayed after a chat warning and a follow-up retry cycle of at least 3 attempts (`1` = Yes, `0` = No). |
+| `sm_showrules_displayfailurekick` | `1` | `0` or `1` | Kicks alive active-team clients if the rules menu cannot be displayed and `cl_showtextmsg` is confirmed suppressed (`0`) after a chat warning and a follow-up retry cycle of at least 3 attempts (`1` = Yes, `0` = No). |
 | `sm_showrules_showmenuoptions` | `1` | `0` or `1` | Shows `4. Yes` / `9. No` agreement options instead of a single `4. Close` option (`1` = Agree/Disagree, `0` = Close only). |
 | `sm_showrules_expiration` | `24` | `0` to `87600` | Hours before a previous rules agreement expires (`0` = Never expires, max `87600` hours / 10 years). |
 
@@ -143,23 +143,23 @@ Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 1
 ### 3. Enforcement, Anti-Evasion & Commands
 
 1. **Disagree (`9. No`)**
-   - **Steps:** While alive on an active team outside combat, with no movement/action buttons held, after confirmed gameplay input, and at least 1.5s after display, press **9** (**No**); separately test pressing **9** within 1.5s of display, during combat, while holding movement/attack keys, while dead/spectating, or before moving/firing after spawn.
+   - **Steps:** While alive on an active team outside combat, with no movement/action/weapon/zoom buttons held, more than 2s after chatting, after confirmed gameplay input, and at least 1.5s after display, press **9** (**No**); separately test pressing **9** within 1.5s of display, during combat, while holding movement/attack/zoom/weapon keys, within 2s of chatting, while dead/spectating, or before moving/firing after spawn.
    - **Expected Result:** Confirmed presses kick the client once with the translated disagreement reason and a single `LogAction()` entry; accidental presses under any guarded condition re-display the panel instead of kicking.
 2. **Exit (`0`) & Timeout**
    - **Steps:** Press **0** (**Exit**) while the mandatory panel is open; separately let `sm_showrules_menutime` (>= 10s) expire while alive, visibly prompted, outside combat/chat, and active within the last 5 seconds.
    - **Expected Result:** Pressing **0** re-displays the mandatory panel; timeout kicks an active player once with a single `LogAction()` entry.
 3. **AFK, Overlay, Dead, Combat & Intermission Deferral**
-   - **Steps:** Let `sm_showrules_menutime` expire while AFK, Alt-Tabbed, in Steam Overlay/console/chat (no input within 5 seconds of timeout), dead on an active team, swapped/auto-balanced, or during round-end/map transitions; separately test late-loading mid-combat.
+   - **Steps:** Let `sm_showrules_menutime` expire while AFK, Alt-Tabbed, in Steam Overlay/console/chat (no input within 5 seconds of timeout), dead on an active team, swapped/auto-balanced, or during round-end/`changelevel`/`map`/`sm_map`/`mp_restartgame` transitions; separately test late-loading mid-combat.
    - **Expected Result:** Kick or mid-combat popup is deferred and the rules menu re-queues safely until the player is alive, out of combat, and active in-game.
 4. **Alt-Tab, Scoreboard, Spectator & HUD Suppression (`cl_showtextmsg 0`)**
-   - **Steps:** Hold `+voicerecord`, Alt-Tab while holding a movement key, tap `Tab` (`IN_SCORE`), let the menu time out in Spectator, or set `cl_showtextmsg 0` while alive (testing both `sm_showrules_displayfailurekick 1` and `0`).
-   - **Expected Result:** Static held keys, scoreboard checks, and Spectator timeouts never trigger kicks; `cl_showtextmsg 0` sends a localized chat warning first and grants at least 3 follow-up attempts before enforcing `sm_showrules_displayfailurekick` (or stops retrying when set to `0`).
+   - **Steps:** Hold `+voicerecord`, Alt-Tab while holding a movement key, tap `Tab` (`IN_SCORE`), let the menu time out in Spectator, or set `cl_showtextmsg 0` while alive (testing both `sm_showrules_displayfailurekick 1` and `0`, as well as re-enabling `cl_showtextmsg 1` after the warning).
+   - **Expected Result:** Static held keys, scoreboard checks, and Spectator timeouts never trigger kicks; `cl_showtextmsg 0` sends a localized chat warning first, verifies `cl_showtextmsg` across at least 3 follow-up attempts before enforcing `sm_showrules_displayfailurekick` (deferring if `cl_showtextmsg 1` is restored, or stopping retries when set to `0`).
 5. **Menu Interruption**
    - **Steps:** Open another plugin menu (`!settings`) to interrupt the mandatory rules panel (or during the 0.5s kick delay window).
    - **Expected Result:** `displayCount` resets and the mandatory prompt re-queues cleanly every 3 seconds until accepted or declined.
 6. **Close-Only Mode (`0`)**
-   - **Steps:** Set `sm_showrules_showmenuoptions 0`, prompt a player, and press **4** (**Close**).
-   - **Expected Result:** Panel closes cleanly without writing a rules agreement timestamp cookie.
+   - **Steps:** Set `sm_showrules_showmenuoptions 0` (including while players are queued in the retry loop), prompt a player, and press **4** (**Close**).
+   - **Expected Result:** Non-forced retry timers stop immediately when disabled live, and pressing **4** closes the panel cleanly without writing a rules agreement timestamp cookie.
 7. **Voluntary View (`!rules` / `/rules`)**
    - **Steps:** Type `!rules` and `/rules` in chat (or unquoted `say /rules` in console) both while a mandatory prompt is active/queued and after accepting the rules.
    - **Expected Result:** Re-displays the mandatory Agree/Disagree panel when a mandatory prompt is active or queued; opens the read-only rules panel with a single **4. Close** option once accepted; `/rules` is suppressed from public chat.

@@ -80,6 +80,7 @@ enum struct Player
     bool explicitDisagree; /**< True if the pending kick was triggered by explicit Disagree (slot 9). */
     bool displayFailureKickPending; /**< True if the pending kick was triggered by repeated display failures. */
     bool hudWarningSent;   /**< True once a chat notice has been sent to a client whose HUD suppressed panels. */
+    bool hudChecked;       /**< True once cl_showtextmsg has been queried for the current prompt cycle. */
     bool hudSuppressed;    /**< True when cl_showtextmsg is confirmed 0 on the client. */
     bool awaitingHudQuery; /**< True while an in-flight QueryClientConVar for cl_showtextmsg is pending for this slot. */
     bool hasSpawned;       /**< True once the client has spawned alive at least once this session. */
@@ -388,6 +389,8 @@ public void OnPluginStart()
     /* Hook server map-change and round-restart commands so intermission state is
      * latched immediately before level teardown cancels active menus. */
     AddCommandListener(CommandListener_MapTransition, "changelevel");
+    AddCommandListener(CommandListener_MapTransition, "map");
+    AddCommandListener(CommandListener_MapTransition, "sm_map");
     AddCommandListener(CommandListener_MapTransition, "mp_restartgame");
 
     /* Hook round/game state events via HookEventEx so non-TF2 games load cleanly */
@@ -512,6 +515,7 @@ public void OnMapStart()
             g_Player[i].explicitDisagree = false;
             g_Player[i].displayFailureKickPending = false;
             g_Player[i].hudWarningSent   = false;
+            g_Player[i].hudChecked       = false;
             g_Player[i].hudSuppressed    = false;
             g_Player[i].awaitingHudQuery = false;
             g_Player[i].panelDisplayTime = 0;
@@ -891,17 +895,25 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
         LogMessage("[INFO] Menu options %s.", g_PluginState.showMenuOptions ? "enabled" : "disabled");
 
         /* Clear mandatory enforcement and pending kicks immediately if Agree/Disagree
-         * options are disabled live so active/queued prompts become informational. */
+         * options are disabled live, and stop non-forced retry timers so queued prompts
+         * do not linger and trigger kicks if options are re-enabled later. */
         if (!g_PluginState.showMenuOptions)
         {
             for (int i = 1; i <= MaxClients; i++)
             {
+                if (!g_Player[i].adminForced)
+                {
+                    delete g_Player[i].retryTimer;
+                }
+
                 g_Player[i].mandatoryActive = false;
                 g_Player[i].optionsActive   = false;
                 g_Player[i].kickPending     = false;
                 g_Player[i].explicitDisagree = false;
                 g_Player[i].displayFailureKickPending = false;
                 g_Player[i].displayCount    = 0;
+                g_Player[i].hudWarningSent  = false;
+                g_Player[i].hudChecked      = false;
                 g_Player[i].kickSerial++;
             }
         }
@@ -950,6 +962,7 @@ public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
     for (int i = 1; i <= MaxClients; i++)
     {
         g_Player[i].hudWarningSent = false;
+        g_Player[i].hudChecked     = false;
     }
 }
 
@@ -967,6 +980,7 @@ public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
     for (int i = 1; i <= MaxClients; i++)
     {
         g_Player[i].hudWarningSent = false;
+        g_Player[i].hudChecked     = false;
     }
 }
 
@@ -1024,7 +1038,7 @@ public void EntityOutput_GameOver(const char[] output, int caller, int activator
  * so menu cancellations during transition never trigger player kicks.
  *
  * @param client    Client index executing the command (0 for server console).
- * @param command   Command name ("changelevel" or "mp_restartgame").
+ * @param command   Command name ("changelevel", "map", "sm_map", or "mp_restartgame").
  * @param argc      Number of command arguments.
  * @return          Plugin_Continue.
  */
@@ -1123,6 +1137,7 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
         g_Player[client].actedSinceTime = 0.0;
         g_Player[client].lastInputTime = 0.0;
         g_Player[client].hudWarningSent = false;
+        g_Player[client].hudChecked = false;
         g_Player[client].combatUntilTime = 0.0;
         g_Player[client].lastButtons = GetClientButtons(client);
         g_Player[client].readySinceTime = (newTeam >= 1) ? GetEngineTime() : 0.0;
@@ -1735,9 +1750,38 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 if (!g_Player[client].hudWarningSent)
                 {
                     /* Warn the player once in chat and grant one full retry cycle to fix
-                     * cl_showtextmsg or use !rules before enforcing displayFailureKick. */
+                     * cl_showtextmsg or use !rules, resetting hudChecked/hudSuppressed so
+                     * a fresh post-warning ConVar query verifies whether HUD text remains
+                     * suppressed after the grace cycle. */
                     g_Player[client].displayCount = 0;
                     g_Player[client].hudWarningSent = true;
+                    g_Player[client].hudChecked = false;
+                    g_Player[client].hudSuppressed = false;
+                    g_Player[client].awaitingHudQuery = true;
+                    QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
+
+                    if (IsClientInGame(client))
+                    {
+                        PrintToChat(client, "[SM] %t", "Rules display failed warning");
+                    }
+
+                    g_Player[client].StartRetryTimer(false);
+                }
+                else if (g_Player[client].awaitingHudQuery)
+                {
+                    /* Wait for the in-flight cl_showtextmsg query to finish before deciding. */
+                    g_Player[client].StartRetryTimer(false);
+                }
+                else if (!g_Player[client].hudChecked || !g_Player[client].hudSuppressed)
+                {
+                    /* Re-verify cl_showtextmsg before kicking on send failure: if the client
+                     * has cl_showtextmsg 1 enabled (or just re-enabled it after the warning),
+                     * a transient VGUI/buy-menu overlay blocked the panel rather than HUD
+                     * suppression—keep retrying without kicking. */
+                    g_Player[client].displayCount = 0;
+                    g_Player[client].hudChecked = false;
+                    g_Player[client].awaitingHudQuery = true;
+                    QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
 
                     if (IsClientInGame(client))
                     {
@@ -1909,15 +1953,18 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
             /* Guard against accidental slot9 keypresses within 1.5s of display,
              * while actively engaged in combat or movement/action inputs, before
-             * confirmed alive input, or while dead/spectating (where slot9 camera/HUD
-             * binds are common) by re-showing the panel once instead of kicking. */
+             * confirmed alive input, right after chatting, or while dead/spectating
+             * (where slot9 camera/HUD binds are common) by re-showing the panel once
+             * instead of kicking. */
             float nowSlot9 = GetEngineTime();
             int activeActionButtons = (IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT |
                                        IN_JUMP | IN_DUCK | IN_USE | IN_RELOAD |
-                                       IN_ATTACK | IN_ATTACK2);
+                                       IN_ATTACK | IN_ATTACK2 | IN_ZOOM |
+                                       IN_WEAPON1 | IN_WEAPON2);
             if ((nowSlot9 - g_Player[param1].menuShownTime) < 1.5 ||
                 (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
                 (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
+                (!wasAdminForced && g_Player[param1].lastChatTime > 0.0 && (nowSlot9 - g_Player[param1].lastChatTime) <= 2.0) ||
                 (!wasAdminForced && (GetClientTeam(param1) <= 1 || !IsPlayerAlive(param1))) ||
                 (!wasAdminForced && !hadPriorActed))
             {
@@ -2053,16 +2100,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     /* Query cl_showtextmsg before enforcing a timeout kick if the client
                      * has not yet been warned or previously had HUD text suppressed, so
                      * toggled cl_showtextmsg settings are re-verified accurately. */
-                    if (!g_Player[param1].hudWarningSent || g_Player[param1].hudSuppressed)
+                    if (!g_Player[param1].hudChecked || g_Player[param1].hudSuppressed)
                     {
                         g_Player[param1].displayCount = 0;
                         g_Player[param1].awaitingHudQuery = true;
                         QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
 
-                        /* On the first check, warn in chat and grant one full retry cycle;
-                         * if already warned and still suppressed, re-queue only if failure kicks
+                        /* On the first check, query cl_showtextmsg and grant one full retry cycle;
+                         * if already checked and still suppressed, re-queue only if failure kicks
                          * are enabled so sm_showrules_displayfailurekick 0 stops cleanly. */
-                        if (!g_Player[param1].hudWarningSent || g_PluginState.displayFailureKick)
+                        if (!g_Player[param1].hudChecked || g_PluginState.displayFailureKick)
                         {
                             g_Player[param1].StartRetryTimer(false);
                         }
@@ -2074,8 +2121,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         return 0;
                     }
 
-                    /* Reset hudWarningSent after a non-suppressed timeout enforcement pass
+                    /* Reset hudChecked and hudWarningSent after a non-suppressed timeout pass
                      * so future prompts still re-verify cl_showtextmsg if changed later. */
+                    g_Player[param1].hudChecked = false;
                     g_Player[param1].hudWarningSent = false;
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
@@ -2096,6 +2144,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                  * Reset displayCount since the panel was actively displayed prior to interruption,
                  * and re-queue cleanly so competing server menus do not kick players. */
                 g_Player[param1].displayCount = 0;
+                g_Player[param1].hudChecked = false;
                 g_Player[param1].hudWarningSent = false;
                 /* Only re-queue if the interrupted panel required mandatory Agree/Disagree options. */
                 if (!g_PluginState.intermissionCalled && hadOptions)
@@ -2212,9 +2261,37 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         if (!g_Player[param1].hudWarningSent)
                         {
                             /* Warn the player once in chat and grant one full retry cycle to fix
-                             * cl_showtextmsg or use !rules before enforcing displayFailureKick. */
+                             * cl_showtextmsg or use !rules, resetting hudChecked/hudSuppressed so
+                             * a fresh post-warning ConVar query verifies whether HUD text remains
+                             * suppressed after the grace cycle. */
                             g_Player[param1].displayCount = 0;
                             g_Player[param1].hudWarningSent = true;
+                            g_Player[param1].hudChecked = false;
+                            g_Player[param1].hudSuppressed = false;
+                            g_Player[param1].awaitingHudQuery = true;
+                            QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
+
+                            if (IsClientInGame(param1))
+                            {
+                                PrintToChat(param1, "[SM] %t", "Rules display failed warning");
+                            }
+
+                            g_Player[param1].StartRetryTimer(false);
+                        }
+                        else if (g_Player[param1].awaitingHudQuery)
+                        {
+                            /* Wait for the in-flight cl_showtextmsg query to finish before deciding. */
+                            g_Player[param1].StartRetryTimer(false);
+                        }
+                        else if (!g_Player[param1].hudChecked || !g_Player[param1].hudSuppressed)
+                        {
+                            /* Do not enforce displayFailureKick unless cl_showtextmsg is confirmed
+                             * 0 (or unsupported by the client/mod); re-query and keep retrying so
+                             * transient VGUI screens (buy menu, MOTD, scoreboard) never cause kicks. */
+                            g_Player[param1].displayCount = 0;
+                            g_Player[param1].hudChecked = false;
+                            g_Player[param1].awaitingHudQuery = true;
+                            QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
 
                             if (IsClientInGame(param1))
                             {
@@ -2302,20 +2379,23 @@ public void OnQueryShowTextMsg(QueryCookie cookie, int client, ConVarQueryResult
             return;
         }
 
-        if (!g_Player[client].hudWarningSent)
+        /* Mark the HUD ConVar check complete without setting hudWarningSent unless
+         * cl_showtextmsg is actually 0, so later MenuCancel_NoDisplay retries still
+         * receive their full warning grace cycle before any display-failure kick. */
+        g_Player[client].hudChecked = true;
+        if (suppressed && !g_Player[client].hudWarningSent)
         {
             g_Player[client].hudWarningSent = true;
-            if (suppressed)
-            {
-                PrintToChat(client, "[SM] %t", "Rules display failed warning");
-            }
+            PrintToChat(client, "[SM] %t", "Rules display failed warning");
         }
     }
     else
     {
-        /* Mark warning phase complete if the mod/client does not expose cl_showtextmsg
-         * so timeout enforcement still proceeds normally after the initial grace cycle. */
-        g_Player[client].hudWarningSent = true;
+        /* If the mod or client does not expose cl_showtextmsg (or failed the query),
+         * treat HUD suppression as confirmed after the warning cycle so enforcement
+         * cannot be bypassed by blocking ConVar queries. */
+        g_Player[client].hudChecked = true;
+        g_Player[client].hudSuppressed = true;
     }
 }
 
@@ -2355,9 +2435,10 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
         return Plugin_Continue;
     }
 
-    /* Stop polling if automatic join prompts were disabled live and this prompt
-     * was not manually triggered by an admin via sm_showrules. */
-    if (!g_PluginState.showOnJoin && !g_Player[client].adminForced)
+    /* Stop polling if automatic join prompts or Agree/Disagree options were disabled
+     * live and this prompt was not manually triggered by an admin via sm_showrules. */
+    if ((!g_PluginState.showOnJoin || !g_PluginState.showMenuOptions) &&
+        !g_Player[client].adminForced)
     {
         g_Player[client].ClearRetryTimerRef();
         g_Player[client].adminForced = false;
@@ -2476,6 +2557,17 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
          * (such as entering an unhooked scoreboard intermission) during the kick delay.
          */
         if (!wasExplicitDisagree && IsClientControlsFrozen(client))
+        {
+            g_Player[client].StartRetryTimer(false);
+            return Plugin_Stop;
+        }
+
+        /**
+         * Abort implicit kicks if a cl_showtextmsg query is still in flight or if a
+         * display-failure kick was queued when HUD suppression is no longer confirmed.
+         */
+        if (!wasExplicitDisagree &&
+            (g_Player[client].awaitingHudQuery || (wasDisplayFailureKick && !g_Player[client].hudSuppressed)))
         {
             g_Player[client].StartRetryTimer(false);
             return Plugin_Stop;
