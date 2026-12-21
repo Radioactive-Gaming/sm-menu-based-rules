@@ -67,6 +67,7 @@ enum struct Player
     float readySinceTime;  /**< Engine timestamp when the client first passed team/class readiness checks. */
     float actedSinceTime;  /**< Engine timestamp when the client first sent confirmed input this map. */
     float lastInputTime;   /**< Engine timestamp of the client's most recent confirmed input tick. */
+    float lastChatTime;    /**< Engine timestamp of the client's most recent say/say_team message. */
     float combatUntilTime; /**< Engine timestamp until which an alive player is considered in active combat. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
@@ -510,6 +511,7 @@ public void OnMapStart()
             g_Player[i].hasActed         = false;
             g_Player[i].actedSinceTime   = 0.0;
             g_Player[i].lastInputTime    = 0.0;
+            g_Player[i].lastChatTime     = 0.0;
             g_Player[i].readySinceTime   = 0.0;
             g_Player[i].combatUntilTime  = 0.0;
             g_Player[i].lastButtons      = 0;
@@ -1228,6 +1230,9 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         return Plugin_Continue;
     }
 
+    /* Record recent chat activity so timeout kicks are deferred while chatting. */
+    g_Player[client].lastChatTime = GetEngineTime();
+
     char text[32];
     GetCmdArgString(text, sizeof(text));
     StripQuotes(text);
@@ -1661,7 +1666,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
              * usermessage and asynchronous MenuCancel_NoDisplay callbacks may still
              * fire on the next frame. displayCount resets upon confirmed client interaction. */
         }
-        else if (!g_PluginState.intermissionCalled)
+        else if (!g_PluginState.intermissionCalled && IsServerProcessing())
         {
             /* Clear mandatoryActive on send failure; if a synchronous MenuCancel_NoDisplay
              * already handled retry scheduling, avoid double-incrementing displayCount. */
@@ -1991,6 +1996,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     float nowEngine = GetEngineTime();
                     bool recentlyActive = (g_Player[param1].lastInputTime > 0.0 &&
                                            (nowEngine - g_Player[param1].lastInputTime) <= 5.0);
+                    bool recentlyChatted = (g_Player[param1].lastChatTime > 0.0 &&
+                                            (nowEngine - g_Player[param1].lastChatTime) <= 5.0);
 
                     /* Enforce both a 10.0s absolute floor and the live sm_showrules_menutime
                      * duration so increasing sm_showrules_menutime while a panel is open
@@ -2000,6 +2007,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         !IsClientReadyForMenu(param1) ||
                         IsClientControlsFrozen(param1) ||
                         g_Player[param1].combatUntilTime > nowEngine ||
+                        recentlyChatted ||
                         team <= 1 ||
                         !g_Player[param1].hasActed ||
                         !recentlyActive ||
