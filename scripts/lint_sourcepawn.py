@@ -51,10 +51,17 @@ import sys
 from pathlib import Path
 
 REMOVED_KEYWORDS = {"functag", "funcenum", "decl", "using"}
-BANNED_NATIVES = {"GetClientAuthString", "SQL_FastQuery"}
+BANNED_NATIVES = {
+    "GetClientAuthString",
+    "GetMaxClients",
+    "SQL_FastQuery",
+    "SQL_Connect",
+    "SQL_TQuery",
+}
+LEGACY_COLON_TAGS = ("Float:", "String:", "bool:", "Handle:", "Action:")
 EXPENSIVE_TICK_CALLS = {"FindConVar", "RegClientCookie"}
 TICK_HOOKS = {"OnPlayerRunCmd", "OnGameFrame"}
-TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[{}().;,]")
+TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*:|[A-Za-z_][A-Za-z0-9_]*|[{}().;,]")
 
 
 def strip_comments_and_strings(source: str) -> str:
@@ -112,7 +119,7 @@ def collect_globals(clean_source: str) -> set[str]:
                 match = re.match(
                     r"^(?:static\s+|const\s+|stock\s+|public\s+)*[A-Za-z_][A-Za-z0-9_]*\s+([A-Za-z_][A-Za-z0-9_]*)",
                     stripped)
-                if match and match.group(1) not in {"function", "operator"}:
+                if match and match.group(1) not in {"function", "operator", "myinfo"}:
                     globals_found.add(match.group(1))
         depth += line.count("{") - line.count("}")
     return globals_found
@@ -127,6 +134,13 @@ def lint_file(file_path: Path) -> list[str]:
     if not re.search(r"(^\s*/\*\*|^\s*///)", raw_text, re.MULTILINE):
         errors.append(f"{file_path}: Missing Doxygen documentation comments.")
 
+    # Enforce strict modern SourcePawn 1.12 directives on plugin entrypoints.
+    if file_path.suffix == ".sp":
+        if not re.search(r"^\s*#pragma\s+semicolon\s+1\b", raw_text, re.MULTILINE):
+            errors.append(f"{file_path}: Missing required '#pragma semicolon 1' directive.")
+        if not re.search(r"^\s*#pragma\s+newdecls\s+required\b", raw_text, re.MULTILINE):
+            errors.append(f"{file_path}: Missing required '#pragma newdecls required' directive.")
+
     clean_text = strip_comments_and_strings(raw_text)
     global_vars = collect_globals(clean_text)
 
@@ -137,6 +151,16 @@ def lint_file(file_path: Path) -> list[str]:
                 errors.append(f"{file_path}:{line_no}: Removed SourcePawn keyword '{tok}'.")
             if tok in BANNED_NATIVES:
                 errors.append(f"{file_path}:{line_no}: Banned/deprecated native '{tok}'.")
+            if tok in LEGACY_COLON_TAGS:
+                errors.append(
+                    f"{file_path}:{line_no}: Legacy Pawn colon tag '{tok}'; use transitional SourcePawn 1.12 types."
+                )
+
+        # Block legacy Pawn 'new <ident>' variable declarations (allow 'new <ClassName>(' constructors).
+        if re.search(r"\bnew\s+[A-Za-z_][A-Za-z0-9_]*\s*(?:\[|;|=|,)", line):
+            errors.append(
+                f"{file_path}:{line_no}: Legacy 'new' variable declaration; use transitional SourcePawn 1.12 types."
+            )
 
         # Block repeating timers that omit TIMER_FLAG_NO_MAPCHANGE (prevents map-change handle leaks).
         if ("CreateTimer" in tokens or "CreateDataTimer" in tokens) and "TIMER_REPEAT" in tokens:
@@ -155,13 +179,16 @@ def lint_file(file_path: Path) -> list[str]:
     # Scan brace-delimited blocks for enum struct global accesses and expensive tick calls.
     lines = clean_text.splitlines()
     in_enum_struct = False
+    enum_opened = False
     enum_depth = 0
     in_tick_hook = ""
+    tick_opened = False
     tick_depth = 0
 
     for line_no, line in enumerate(lines, start=1):
         if not in_enum_struct and re.match(r"^\s*enum\s+struct\s+[A-Za-z_][A-Za-z0-9_]*", line):
             in_enum_struct = True
+            enum_opened = False
             enum_depth = 0
 
         if in_enum_struct:
@@ -173,13 +200,17 @@ def lint_file(file_path: Path) -> list[str]:
                         f"{file_path}:{line_no}: Global variable '{tok}' referenced inside enum struct."
                     )
             enum_depth += line.count("{") - line.count("}")
-            if enum_depth <= 0 and "{" in "".join(lines[max(0, line_no - 3):line_no]):
+            if enum_depth > 0:
+                enum_opened = True
+            elif enum_opened:
                 in_enum_struct = False
+                enum_opened = False
 
         if not in_tick_hook:
             for hook_name in TICK_HOOKS:
                 if re.search(rf"\b{hook_name}\s*\(", line):
                     in_tick_hook = hook_name
+                    tick_opened = False
                     tick_depth = 0
                     break
 
@@ -190,8 +221,11 @@ def lint_file(file_path: Path) -> list[str]:
                         f"{file_path}:{line_no}: Expensive native '{tok}' called inside {in_tick_hook}."
                     )
             tick_depth += line.count("{") - line.count("}")
-            if tick_depth <= 0 and "{" in "".join(lines[max(0, line_no - 3):line_no]):
+            if tick_depth > 0:
+                tick_opened = True
+            elif tick_opened:
                 in_tick_hook = ""
+                tick_opened = False
 
     return errors
 
