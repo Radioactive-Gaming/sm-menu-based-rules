@@ -1,0 +1,27 @@
+# Enforce strict Unix LF line endings across all text files on checkout and commit.
+* text=auto eol=lf
+
+# SourcePawn source and include files.
+*.sp text eol=lf
+*.inc text eol=lf
+
+# SourceMod KeyValues translation and config files.
+*.phrases.txt text eol=lf
+*.txt text eol=lf
+*.cfg text eol=lf
+
+# GitHub Actions workflows, scripts, and project metadata.
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+Doxyfile text eol=lf
+.editorconfig text eol=lf
+.gitattributes text eol=lf
+.gitignore text eol=lf
+
+# Prevent Git from altering compiled SourcePawn bytecode or release archives.
+*.smx binary
+*.tar.gz binary
+*.zip binary

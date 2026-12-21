@@ -1,0 +1,35 @@
+# EditorConfig rules for CLion 2026.3.1 and compatible editors.
+# Enforces Unix LF line endings, UTF-8 encoding, and consistent indentation.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# SourcePawn source and header files.
+[*.{sp,inc}]
+indent_style = space
+indent_size = 4
+
+# SourceMod KeyValues translation and configuration files.
+[*.{txt,cfg}]
+indent_style = space
+indent_size = 4
+
+# GitHub Actions YAML workflows.
+[*.{yml,yaml}]
+indent_style = space
+indent_size = 2
+
+# GNU/Linux shell scripts and Doxygen configuration.
+[*.sh]
+indent_style = space
+indent_size = 4
+
+[Doxyfile]
+indent_style = space
+indent_size = 4
