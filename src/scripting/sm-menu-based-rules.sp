@@ -1544,7 +1544,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
             if (ruleLine[0] != '\0')
             {
-            panel.DrawText(ruleLine);
+                panel.DrawText(ruleLine);
                 remainingBytes -= (strlen(ruleLine) + 2);
             }
         }
@@ -1634,9 +1634,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
             }
 
             /* Do not penalize displayCount or kick if the client is still in initial
-             * team/class selection or within the 15-second post-join VGUI/MOTD settle
-             * window before spawning. */
-            if (!ShouldCountDisplayFailure(client))
+             * team/class selection, within the VGUI/MOTD settle window, or if another
+             * menu superseded the slot on the exact tick panel.Send() ran. */
+            if (!ShouldCountDisplayFailure(client) || GetClientMenu(client) != MenuSource_None)
             {
                 g_Player[client].StartRetryTimer(false);
                 return;
