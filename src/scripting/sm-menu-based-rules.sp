@@ -47,6 +47,7 @@
 #define MAX_RULE_LINES       10
 #define MAX_RULE_LINE_LENGTH 512
 #define MAX_MENU_TEXT_LENGTH 128
+#define MAX_PANEL_PAYLOAD    480
 #define PLUGIN_AUTHORS       "XARiUS, X8ETr1x, TheOGCaptainUndies"
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
 #define PLUGIN_NAME          "Menu Based Rules"
@@ -1488,11 +1489,36 @@ void ShowRulesMenu(int client, bool voluntary = false)
     char title[MAX_MENU_TEXT_LENGTH];
     char phrase[16];
     char ruleLine[MAX_RULE_LINE_LENGTH];
+    char question[MAX_MENU_TEXT_LENGTH];
+    char optionPrimary[MAX_MENU_TEXT_LENGTH];
+    char optionSecondary[MAX_MENU_TEXT_LENGTH];
+
+    bool showOptions = (g_PluginState.showMenuOptions && !voluntary);
 
     Panel panel = new Panel();
 
     FormatEx(title, sizeof(title), "%T", "Rules menu title", client);
     panel.SetTitle(title);
+
+    /* Pre-format footer options and reserve their exact byte length (+ formatting
+     * overhead for slot prefixes/newlines) so long translation lines can never
+     * overflow Source's 511-byte radio panel buffer and silently clip Agree/Disagree. */
+    int reservedBytes = strlen(title) + 4;
+    if (showOptions)
+    {
+        FormatEx(question,        sizeof(question),        "%T", "Agree Question", client);
+        FormatEx(optionPrimary,   sizeof(optionPrimary),   "%T", "Yes Option",     client);
+        FormatEx(optionSecondary, sizeof(optionSecondary), "%T", "No Option",      client);
+        reservedBytes += strlen(question) + strlen(optionPrimary) + strlen(optionSecondary) + 16;
+    }
+    else
+    {
+        FormatEx(optionPrimary, sizeof(optionPrimary), "%T", "Close Option", client);
+        reservedBytes += strlen(optionPrimary) + 8;
+    }
+
+    int remainingBytes = MAX_PANEL_PAYLOAD - reservedBytes;
+    bool truncatedRules = false;
 
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
@@ -1501,37 +1527,49 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
         if (ruleLine[0] != '\0' && ruleLine[1] != '\0')
         {
-            panel.DrawText(ruleLine);
+            int lineLen = strlen(ruleLine) + 2;
+            if (remainingBytes <= 2)
+            {
+                truncatedRules = true;
+                break;
+            }
+
+            if (lineLen > remainingBytes)
+            {
+                int safeCut = remainingBytes - 2;
+                ruleLine[safeCut] = '\0';
+                TrimIncompleteUtf8(ruleLine, 0, safeCut);
+                truncatedRules = true;
+            }
+
+            if (ruleLine[0] != '\0')
+            {
+                panel.DrawText(ruleLine);
+                remainingBytes -= (strlen(ruleLine) + 2);
+            }
         }
     }
 
-    bool showOptions = (g_PluginState.showMenuOptions && !voluntary);
+    if (truncatedRules)
+    {
+        LogError("[WARN] Rules panel text exceeded Source radio menu byte limit (%d bytes); truncated rule lines to preserve menu options.", MAX_PANEL_PAYLOAD);
+    }
 
     if (showOptions)
     {
-        char question[MAX_MENU_TEXT_LENGTH];
-        char yes[MAX_MENU_TEXT_LENGTH];
-        char no[MAX_MENU_TEXT_LENGTH];
-
-        FormatEx(question, sizeof(question), "%T", "Agree Question", client);
-        FormatEx(yes,      sizeof(yes),      "%T", "Yes Option",     client);
-        FormatEx(no,       sizeof(no),       "%T", "No Option",      client);
-
         panel.DrawText(question);
         panel.CurrentKey = 4;
-        panel.DrawItem(yes);
+        panel.DrawItem(optionPrimary);
 
         /* Place Disagree on key 9 instead of 5 to avoid accidental kicks from
          * common gameplay weapon/PDA/disguise/bomb slot 5 keypresses. */
         panel.CurrentKey = 9;
-        panel.DrawItem(no);
+        panel.DrawItem(optionSecondary);
     }
     else
     {
-        char close[MAX_MENU_TEXT_LENGTH];
-        FormatEx(close, sizeof(close), "%T", "Close Option", client);
         panel.CurrentKey = 4;
-        panel.DrawItem(close);
+        panel.DrawItem(optionPrimary);
     }
 
     /* Set mandatory tracking state prior to panel.Send() when sending a mandatory
@@ -1596,9 +1634,9 @@ void ShowRulesMenu(int client, bool voluntary = false)
             }
 
             /* Do not penalize displayCount or kick if the client is still in initial
-             * team/class selection or within the 15-second post-join VGUI/MOTD settle
-             * window before spawning. */
-            if (!ShouldCountDisplayFailure(client))
+             * team/class selection, within the VGUI/MOTD settle window, or if another
+             * menu superseded the slot on the exact tick panel.Send() ran. */
+            if (!ShouldCountDisplayFailure(client) || GetClientMenu(client) != MenuSource_None)
             {
                 g_Player[client].StartRetryTimer(false);
                 return;
@@ -1879,7 +1917,11 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     bool recentlyActive = (g_Player[param1].lastInputTime > 0.0 &&
                                            (nowEngine - g_Player[param1].lastInputTime) <= 5.0);
 
-                    if ((nowEngine - g_Player[param1].menuShownTime) < 10.0 ||
+                    /* Enforce both a 10.0s absolute floor and the live sm_showrules_menutime
+                     * duration so increasing sm_showrules_menutime while a panel is open
+                     * re-queues the prompt instead of kicking on the stale old timeout. */
+                    float minRequiredDisplay = (g_PluginState.menuTime > 10) ? float(g_PluginState.menuTime) : 10.0;
+                    if ((nowEngine - g_Player[param1].menuShownTime) < minRequiredDisplay ||
                         !IsClientReadyForMenu(param1) ||
                         IsClientControlsFrozen(param1) ||
                         team <= 1 ||
@@ -1935,52 +1977,32 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             case MenuCancel_Exit:
             {
                 g_Player[param1].displayCount = 0;
-                g_Player[param1].adminForced = false;
 
-                /* Intentionally exiting a mandatory Agree/Disagree panel via slot 10
-                 * without agreeing is treated as explicit disagreement. */
+                /* Key 0 (slot10) is widely used across Source games to dismiss VGUI/MOTD
+                 * overlays, buy menus, and built-in voice/radio menus. Re-display the
+                 * mandatory panel instead of treating MenuCancel_Exit as an explicit
+                 * refusal so players are only kicked if they explicitly choose Disagree
+                 * (slot 9) or allow the mandatory prompt to time out, unless join
+                 * enforcement was disabled live or a valid agreement already exists. */
                 if (!g_PluginState.intermissionCalled &&
                     hadOptions &&
-                    g_PluginState.showMenuOptions)
+                    g_PluginState.showMenuOptions &&
+                    (g_PluginState.showOnJoin || wasAdminForced) &&
+                    (wasAdminForced || !g_Player[param1].HasValidAgreement(GetTime(), g_PluginState.expiration)))
                 {
-                    /* Guard against accidental slot10 ('0') keypresses within 1.5s of
-                     * display, within 3.0s of initial post-spawn input (closing game HUDs),
-                     * or while actively engaged in combat by re-showing the panel once. */
-                    float nowExit = GetEngineTime();
-                    if ((nowExit - g_Player[param1].menuShownTime) < 1.5 ||
-                        (g_Player[param1].actedSinceTime > 0.0 && (nowExit - g_Player[param1].actedSinceTime) < 3.0) ||
-                        (!wasAdminForced && g_Player[param1].combatUntilTime > nowExit))
+                    g_Player[param1].adminForced = wasAdminForced;
+                    if (GetClientMenu(param1) == MenuSource_None)
                     {
-                        g_Player[param1].adminForced = wasAdminForced;
                         ShowRulesMenu(param1, false);
-                        return 0;
                     }
-
-                    bool isExemptAdmin = (!g_PluginState.showToAdmins &&
-                                          CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
-
-                    if (!isExemptAdmin && (g_PluginState.showOnJoin || wasAdminForced))
+                    else
                     {
-                        char rawClientName[MAX_NAME_LENGTH];
-                        char safeClientName[MAX_NAME_LENGTH];
-                        GetClientName(param1, rawClientName, sizeof(rawClientName));
-                        SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
-
-                        for (int i = 1; i <= MaxClients; i++)
-                        {
-                            if (IsClientInGame(i) && !IsFakeClient(i))
-                            {
-                                PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
-                            }
-                        }
+                        g_Player[param1].StartRetryTimer(false);
                     }
-
-                    /* Only kick on automatic join enforcement, never on admin-forced prompts. */
-                    if (!wasAdminForced && !isExemptAdmin)
-                    {
-                        g_Player[param1].ScheduleKick(0.5, true);
-                    }
+                    return 0;
                 }
+
+                g_Player[param1].adminForced = false;
             }
             case MenuCancel_NoDisplay:
             {
