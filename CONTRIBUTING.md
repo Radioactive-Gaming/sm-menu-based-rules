@@ -6,7 +6,7 @@ Thank you for contributing to RG's **Menu Based Rules**. Please follow the guide
 
 - `src/scripting/` — SourcePawn 1.12 source files (`.sp`).
 - `src/translations/` — SourceMod translation phrase files (`.phrases.txt`).
-- `scripts/` — Validation and build helper scripts (`validate_translations.py`).
+- `scripts/` — Local validation and build helper scripts (`build.sh`, `validate_translations.py`).
 - `Doxyfile` — Doxygen configuration for SourcePawn documentation generation.
 - `.github/` — GitHub Actions CI/release workflows, pull request template, and issue templates.
 
@@ -15,6 +15,7 @@ Thank you for contributing to RG's **Menu Based Rules**. Please follow the guide
 1. **SourceMod & SourcePawn 1.12 (64-Bit) Compliance:**
    - All plugins must use `#pragma semicolon 1` and `#pragma newdecls required`.
    - Compile all changes locally using `spcomp64 -E` (64-bit SourcePawn compiler with warnings treated as errors) before opening a pull request.
+   - Run `./scripts/build.sh` on your GNU/Linux development host to execute line-ending, translation, Doxygen, `spcomp64 -E`, and archive checksum verification in one step.
    - Do not compile on production servers; build artifacts on your development host and package them for deployment.
 2. **Open-Source Dependencies Only:**
    - Plugins and extensions must not depend on closed-source Valve Source Engine libraries.
