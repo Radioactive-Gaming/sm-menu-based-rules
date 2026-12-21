@@ -633,6 +633,10 @@ public void OnRebuildAdminCache(AdminCachePart part)
             g_Player[i].kickPending     = false;
             g_Player[i].explicitDisagree = false;
             g_Player[i].displayFailureKickPending = false;
+                g_Player[i].hudWarningSent = false;
+                g_Player[i].hudChecked = false;
+                g_Player[i].hudSuppressed = false;
+                g_Player[i].awaitingHudQuery = false;
             g_Player[i].kickSerial++;
         }
     }
@@ -820,6 +824,10 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 g_Player[i].kickPending = false;
                 g_Player[i].explicitDisagree = false;
                 g_Player[i].displayFailureKickPending = false;
+                    g_Player[i].hudWarningSent = false;
+                    g_Player[i].hudChecked = false;
+                    g_Player[i].hudSuppressed = false;
+                    g_Player[i].awaitingHudQuery = false;
                 g_Player[i].kickSerial++;
             }
         }
@@ -844,6 +852,10 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                     g_Player[i].kickPending = false;
                     g_Player[i].explicitDisagree = false;
                     g_Player[i].displayFailureKickPending = false;
+                    g_Player[i].hudWarningSent = false;
+                    g_Player[i].hudChecked = false;
+                    g_Player[i].hudSuppressed = false;
+                    g_Player[i].awaitingHudQuery = false;
                     g_Player[i].kickSerial++;
                 }
             }
@@ -914,6 +926,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 g_Player[i].displayCount    = 0;
                 g_Player[i].hudWarningSent  = false;
                 g_Player[i].hudChecked      = false;
+                g_Player[i].hudSuppressed   = false;
+                g_Player[i].awaitingHudQuery = false;
                 g_Player[i].kickSerial++;
             }
         }
@@ -961,8 +975,10 @@ public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
     CancelPendingKicks();
     for (int i = 1; i <= MaxClients; i++)
     {
-        g_Player[i].hudWarningSent = false;
-        g_Player[i].hudChecked     = false;
+        g_Player[i].hudWarningSent   = false;
+        g_Player[i].hudChecked       = false;
+        g_Player[i].hudSuppressed    = false;
+        g_Player[i].awaitingHudQuery = false;
     }
 }
 
@@ -979,8 +995,10 @@ public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
     CancelPendingKicks();
     for (int i = 1; i <= MaxClients; i++)
     {
-        g_Player[i].hudWarningSent = false;
-        g_Player[i].hudChecked     = false;
+        g_Player[i].hudWarningSent   = false;
+        g_Player[i].hudChecked       = false;
+        g_Player[i].hudSuppressed    = false;
+        g_Player[i].awaitingHudQuery = false;
     }
 }
 
@@ -1090,10 +1108,12 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
     int client = GetClientOfUserId(event.GetInt("userid"));
     if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client))
     {
-        g_Player[client].hasSpawned = true;
-
-        if (IsPlayerAlive(client))
+        /* Only mark hasSpawned when spawning alive on an active team (team > 1);
+         * Source games fire player_spawn for Unassigned/Spectator observer entities
+         * on connect while the client is still viewing the MOTD or team-select UI. */
+        if (GetClientTeam(client) > 1 && IsPlayerAlive(client))
         {
+            g_Player[client].hasSpawned = true;
             int currentButtons = GetClientButtons(client);
             /* Always reset stale pre-death activity flags on respawn so stuck or
              * Alt-Tabbed held keys across death cannot preserve pre-death timestamps
@@ -1136,8 +1156,10 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
         g_Player[client].hasActed = false;
         g_Player[client].actedSinceTime = 0.0;
         g_Player[client].lastInputTime = 0.0;
-        g_Player[client].hudWarningSent = false;
-        g_Player[client].hudChecked = false;
+        g_Player[client].hudWarningSent   = false;
+        g_Player[client].hudChecked       = false;
+        g_Player[client].hudSuppressed    = false;
+        g_Player[client].awaitingHudQuery = false;
         g_Player[client].combatUntilTime = 0.0;
         g_Player[client].lastButtons = GetClientButtons(client);
         g_Player[client].readySinceTime = (newTeam >= 1) ? GetEngineTime() : 0.0;
@@ -1731,6 +1753,28 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 return;
             }
 
+            /**
+             * Abort retries and prevent display-failure kicks if the client holds
+             * admin bypass privileges while sm_showrules_showtoadmins is disabled.
+             */
+            if (!g_PluginState.showToAdmins &&
+                CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+            {
+                g_Player[client].ClearRetryTimerRef();
+                g_Player[client].adminForced = false;
+                return;
+            }
+
+            /**
+             * Stop retrying and prevent display-failure kicks if automatic join
+             * enforcement was disabled live and this prompt was not admin-forced.
+             */
+            if (!g_PluginState.showOnJoin && !g_Player[client].adminForced)
+            {
+                g_Player[client].ClearRetryTimerRef();
+                return;
+            }
+
             /* Do not penalize displayCount or kick if the client is still in initial
              * team/class selection, within the VGUI/MOTD settle window, or if another
              * menu superseded the slot on the exact tick panel.Send() ran. */
@@ -1996,7 +2040,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
             /* Do not kick players when the rules panel was triggered manually
              * via sm_showrules rather than automatic join enforcement. */
-            if (!wasAdminForced && !isExemptAdmin)
+            if (!wasAdminForced && !isExemptAdmin && g_PluginState.showOnJoin && g_PluginState.showMenuOptions)
             {
                 g_Player[param1].ScheduleKick(0.5, true);
             }
@@ -2391,11 +2435,12 @@ public void OnQueryShowTextMsg(QueryCookie cookie, int client, ConVarQueryResult
     }
     else
     {
-        /* If the mod or client does not expose cl_showtextmsg (or failed the query),
-         * treat HUD suppression as confirmed after the warning cycle so enforcement
-         * cannot be bypassed by blocking ConVar queries. */
+        /* Do not treat missing or unsupported ConVars (ConVarQuery_NotFound /
+         * ConVarQuery_Protected) as HUD suppression, as mods without cl_showtextmsg
+         * would otherwise kick legitimate players whose panels were only transiently
+         * blocked by VGUI overlays. */
         g_Player[client].hudChecked = true;
-        g_Player[client].hudSuppressed = true;
+        g_Player[client].hudSuppressed = false;
     }
 }
 

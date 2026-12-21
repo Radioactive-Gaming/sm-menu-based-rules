@@ -7,6 +7,8 @@
 - **Smart Activity & Combat Detection:** Tracks when players finish loading team/class screens, enter combat, or step away from the keyboard so rules menus wait until players are ready and out of firefights.
 - **Chat Warning Before HUD-Blocked Kicks:** Sends a localized chat notice advising players to enable HUD text (`cl_showtextmsg 1`) or type `!rules`, giving them one full extra retry cycle (at least 3 attempts) before `sm_showrules_displayfailurekick` takes effect.
 - **Live Admin Permission Updates & Late Agreement Grace:** Immediately cancels pending prompts and kicks if a player's admin permissions load late, and lets players cancel a timeout kick if they press `4. Yes` right as the menu expires.
+- **Long Rule Line Protection:** Automatically trims overly long rule lines cleanly without breaking multi-byte characters so the `Yes` and `No` buttons are never cut off at the bottom of the menu.
+- **Server Clock-Drift Tolerance:** Accepts saved agreement timestamps up to 5 minutes ahead of server time so minor server clock adjustments do not force players to re-accept the rules.
 
 ### Changed
 - **Weapon-Safe Disagree Key (`9`):** Moved the `No` option from key `5` to key `9` so pressing `5` during gameplay (such as Spy disguise kits, Engineer PDAs, or bomb slots) never triggers an accidental kick.
@@ -14,9 +16,11 @@
 
 ### Fixed
 - **Unintended Kicks for Spectators, Dead & AFK Players:** Spectators, dead players awaiting respawn, frozen players, and AFK or Alt-Tabbed players (or players in the Steam Overlay, console, or chat) are no longer kicked when the rules menu times out or cannot render.
+- **Hidden Text-Reversal Character Filtering:** Strips hidden text-reversal characters and control codes from player names so players cannot spoof chat messages or server logs.
 - **Accidental `9` / `0` Keypresses & Short Timers:** Re-shows the rules menu instead of kicking if a player accidentally presses `9` or `0` right after the menu opens, during combat, or while closing game HUDs after spawning, and enforces a 10-second minimum display window even if `sm_showrules_menutime` is set lower.
 - **Competing Server Menus:** Re-queues the rules panel cleanly without penalizing the player when another plugin menu (such as a map vote or RTV) interrupts it.
-- **Admin-Forced Prompts & Live Settings Changes:** Ensures players targeted by `sm_showrules` are never auto-kicked on timeout, and immediately clears queued prompts or kicks if enforcement ConVars are turned off mid-game.
+- **Other Source Games & Connecting Spectators:** Prevents false kicks on games or clients that do not support the `cl_showtextmsg` setting, ignores initial spectator spawns while a player is still loading in, and respects admin exemptions if a menu fails to send.
+- **Admin-Forced Prompts & Live Settings Changes:** Ensures players targeted by `sm_showrules` are never auto-kicked on timeout, prevents `No` (`9`) kicks after join enforcement is turned off, and cleanly resets queued prompts, kicks, and HUD warnings whenever plugin settings, admin permissions, teams, or rounds change.
 - **Map Changes & SourceTV/Replay Bots:** Prevents false kicks during map changes and ignores SourceTV and Replay bots.
 
 

@@ -45,5 +45,5 @@ To help us investigate and resolve the issue quickly, please include:
 
 When evaluating potential issues, please keep the following server trust boundaries in mind:
 * **Trusted Administrators:** Server operators with RCON access, `ADMFLAG_ROOT` (`z`), `ADMFLAG_KICK` (`c`), or the `sm_showrules_bypass` override are considered trusted administrators.
-* **Untrusted Players:** Connected game clients are treated as untrusted input sources (including player display names, chat triggers, `menuselect` inputs, and menu cancellation events).
-* **ClientPrefs Cookie Integrity:** Agreement timestamps are persisted via the `CookieAccess_Protected` `showrules` cookie and validated against zero, non-numeric, and future timestamps (`0 < timestamp <= GetTime()`).
+* **Untrusted Players:** Connected game clients are treated as untrusted input sources (including player display names, chat triggers, `menuselect` inputs, menu cancellation events, `QueryClientConVar` responses, and unauthorized map-transition command attempts).
+* **ClientPrefs Cookie Integrity:** Agreement timestamps are persisted via the `CookieAccess_Protected` `showrules` cookie and validated against zero, non-numeric, and far-future timestamps (`0 < timestamp <= GetTime() + 300`, allowing a 300-second tolerance for minor NTP clock drift).
