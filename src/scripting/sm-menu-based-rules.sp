@@ -1321,9 +1321,12 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         /* If a mandatory rules prompt is active or queued (e.g., player just enabled
          * cl_showtextmsg 1 after seeing the HUD warning), re-send the mandatory panel
          * directly so they can agree instead of being trapped until timeout. */
+        /* Require IsClientReadyForMenu() when flushing a queued retryTimer so typing
+         * !rules while still in MOTD or team/class VGUI screens does not send a radio
+         * panel behind an active VGUI overlay. */
         if (g_Player[client].mandatoryActive || g_Player[client].retryTimer != null)
         {
-            if (GetClientMenu(client) == MenuSource_None || g_Player[client].mandatoryActive)
+            if (g_Player[client].mandatoryActive || (IsClientReadyForMenu(client) && GetClientMenu(client) == MenuSource_None))
             {
                 delete g_Player[client].retryTimer;
                 g_Player[client].displayCount = 0;
@@ -2293,7 +2296,9 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                  * and re-queue cleanly so competing server menus do not kick players. */
                 g_Player[param1].displayCount = 0;
                 /* Only re-queue if the interrupted panel required mandatory Agree/Disagree options. */
-                if (!g_PluginState.intermissionCalled && hadOptions)
+                /* Also preserve and re-queue admin-forced prompts interrupted during
+                 * intermission so sm_showrules requests are not silently dropped. */
+                if ((!g_PluginState.intermissionCalled && hadOptions) || (g_PluginState.intermissionCalled && wasAdminForced))
                 {
                     g_Player[param1].StartRetryTimer(false);
                 }
@@ -2307,7 +2312,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 /* Panels do not use ExitBack navigation; re-queue cleanly if received
                  * rather than treating it as an explicit rules refusal. */
                 g_Player[param1].displayCount = 0;
-                if (!g_PluginState.intermissionCalled && hadOptions)
+                if ((!g_PluginState.intermissionCalled && hadOptions) || (g_PluginState.intermissionCalled && wasAdminForced))
                 {
                     g_Player[param1].StartRetryTimer(false);
                 }
