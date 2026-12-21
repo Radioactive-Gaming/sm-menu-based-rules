@@ -1768,22 +1768,24 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
     char title[MAX_MENU_TEXT_LENGTH];
     char phrase[16];
-    char ruleLine[MAX_RULE_LINE_LENGTH];
+    char ruleLines[MAX_RULE_LINES][MAX_RULE_LINE_LENGTH];
     char question[MAX_MENU_TEXT_LENGTH];
     char optionPrimary[MAX_MENU_TEXT_LENGTH];
     char optionSecondary[MAX_MENU_TEXT_LENGTH];
+    char optionNext[MAX_MENU_TEXT_LENGTH];
+    char optionBack[MAX_MENU_TEXT_LENGTH];
 
     bool showOptions = (g_PluginState.showMenuOptions && !voluntary);
 
-    Panel panel = new Panel();
-
     FormatEx(title, sizeof(title), "%T", "Rules menu title", client);
-    panel.SetTitle(title);
+    FormatEx(optionNext, sizeof(optionNext), "%T", "Next", client);
+    FormatEx(optionBack, sizeof(optionBack), "%T", "Back", client);
 
     /* Pre-format footer options and reserve their exact byte length (+ formatting
-     * overhead for slot prefixes/newlines) so long translation lines can never
-     * overflow Source's 511-byte radio panel buffer and silently clip Agree/Disagree. */
-    int reservedBytes = strlen(title) + 4;
+     * overhead for slot prefixes/newlines and Back/Next navigation items) so long
+     * translation lines never overflow Source's 511-byte radio panel buffer or
+     * silently clip rule text and Agree/Disagree options. */
+    int reservedBytes = strlen(title) + strlen(optionNext) + strlen(optionBack) + 20;
     if (showOptions)
     {
         FormatEx(question,        sizeof(question),        "%T", "Agree Question", client);
@@ -1797,43 +1799,107 @@ void ShowRulesMenu(int client, bool voluntary = false)
         reservedBytes += strlen(optionPrimary) + 12;
     }
 
-    int remainingBytes = MAX_PANEL_PAYLOAD - reservedBytes;
-    bool truncatedRules = false;
+    int pageBudget = MAX_PANEL_PAYLOAD - reservedBytes;
+    if (pageBudget < 64)
+    {
+        pageBudget = 64;
+    }
+
+    /* Partition non-empty translated rule lines across pages based on each line's
+     * formatted byte footprint so multi-paragraph rules paginate cleanly instead
+     * of truncating mid-sentence at the 511-byte ShowMenu usermessage limit. */
+    int pageStartLine[MAX_PANEL_PAGES];
+    int pageEndLine[MAX_PANEL_PAGES];
+    int totalPages = 0;
+    int currentBytes = 0;
+    bool hasLineOnPage = false;
 
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
         FormatEx(phrase, sizeof(phrase), "Rule Line %d", i);
-        FormatEx(ruleLine, sizeof(ruleLine), "%T", phrase, client);
+        FormatEx(ruleLines[i - 1], MAX_RULE_LINE_LENGTH, "%T", phrase, client);
 
-        if (ruleLine[0] != '\0' && ruleLine[1] != '\0')
+        if (ruleLines[i - 1][0] != '\0' && ruleLines[i - 1][1] != '\0')
         {
             /* Account for SourceMod Panel.DrawText() formatting prefix and newline overhead. */
-            int lineLen = strlen(ruleLine) + 4;
-            if (remainingBytes <= 4)
+            int lineLen = strlen(ruleLines[i - 1]) + 4;
+            if (lineLen > pageBudget)
             {
-                truncatedRules = true;
-                break;
+                int safeCut = pageBudget - 4;
+                ruleLines[i - 1][safeCut] = '\0';
+                TrimIncompleteUtf8(ruleLines[i - 1], 0, safeCut);
+                lineLen = strlen(ruleLines[i - 1]) + 4;
             }
 
-            if (lineLen > remainingBytes)
+            if (!hasLineOnPage)
             {
-                int safeCut = remainingBytes - 4;
-                ruleLine[safeCut] = '\0';
-                TrimIncompleteUtf8(ruleLine, 0, safeCut);
-                truncatedRules = true;
+                if (totalPages >= MAX_PANEL_PAGES)
+                {
+                    break;
+                }
+                pageStartLine[totalPages] = i - 1;
+                pageEndLine[totalPages]   = i - 1;
+                currentBytes              = lineLen;
+                hasLineOnPage             = true;
             }
-
-            if (ruleLine[0] != '\0')
+            else if ((currentBytes + lineLen) <= pageBudget)
             {
-                panel.DrawText(ruleLine);
-                remainingBytes -= (strlen(ruleLine) + 4);
+                pageEndLine[totalPages] = i - 1;
+                currentBytes           += lineLen;
+            }
+            else
+            {
+                totalPages++;
+                if (totalPages >= MAX_PANEL_PAGES)
+                {
+                    hasLineOnPage = false;
+                    break;
+                }
+                pageStartLine[totalPages] = i - 1;
+                pageEndLine[totalPages]   = i - 1;
+                currentBytes              = lineLen;
+                hasLineOnPage             = true;
             }
         }
     }
 
-    if (truncatedRules)
+    if (hasLineOnPage)
     {
-        LogError("[WARN] Rules panel text exceeded Source radio menu byte limit (%d bytes); truncated rule lines to preserve menu options.", MAX_PANEL_PAYLOAD);
+        totalPages++;
+    }
+
+    if (totalPages <= 0)
+    {
+        totalPages = 1;
+        pageStartLine[0] = 0;
+        pageEndLine[0]   = -1;
+    }
+
+    if (g_Player[client].currentPage < 0 || g_Player[client].currentPage >= totalPages)
+    {
+        g_Player[client].currentPage = 0;
+    }
+
+    int activePage = g_Player[client].currentPage;
+    Panel panel = new Panel();
+
+    if (totalPages > 1)
+    {
+        char pagedTitle[MAX_MENU_TEXT_LENGTH];
+        FormatEx(pagedTitle, sizeof(pagedTitle), "%s (%d/%d)", title, activePage + 1, totalPages);
+        panel.SetTitle(pagedTitle);
+    }
+    else
+    {
+        panel.SetTitle(title);
+    }
+
+    for (int lineIdx = pageStartLine[activePage]; lineIdx <= pageEndLine[activePage]; lineIdx++)
+    {
+        if (ruleLines[lineIdx][0] != '\0' && ruleLines[lineIdx][1] != '\0')
+        {
+            panel.DrawText(ruleLines[lineIdx]);
+        }
     }
 
     if (showOptions)
@@ -1841,6 +1907,18 @@ void ShowRulesMenu(int client, bool voluntary = false)
         panel.DrawText(question);
         panel.CurrentKey = 4;
         panel.DrawItem(optionPrimary);
+
+        if (activePage > 0)
+        {
+            panel.CurrentKey = 6;
+            panel.DrawItem(optionBack);
+        }
+
+        if ((activePage + 1) < totalPages)
+        {
+            panel.CurrentKey = 7;
+            panel.DrawItem(optionNext);
+        }
 
         /* Place Disagree on key 9 instead of 5 to avoid accidental kicks from
          * common gameplay weapon/PDA/disguise/bomb slot 5 keypresses. */
@@ -1851,6 +1929,18 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         panel.CurrentKey = 4;
         panel.DrawItem(optionPrimary);
+
+        if (activePage > 0)
+        {
+            panel.CurrentKey = 6;
+            panel.DrawItem(optionBack);
+        }
+
+        if ((activePage + 1) < totalPages)
+        {
+            panel.CurrentKey = 7;
+            panel.DrawItem(optionNext);
+        }
     }
 
     /* Set mandatory tracking state prior to panel.Send() when sending a mandatory
