@@ -1784,24 +1784,26 @@ void ShowRulesMenu(int client, bool voluntary = false)
     FormatEx(optionBack, sizeof(optionBack), "%T", "Back", client);
 
     /* Pre-format footer options and reserve their exact byte length (+ formatting
-     * overhead for slot prefixes/newlines and Back/Next navigation items) so long
+     * overhead for slot prefixes/newlines) so long
      * translation lines never overflow Source's 511-byte radio panel buffer or
      * silently clip rule text and Agree/Disagree options. */
-    int reservedBytes = strlen(title) + strlen(optionNext) + strlen(optionBack) + 24;
+    int baseReservedBytes = strlen(title) + 8;
     if (showOptions)
     {
         FormatEx(question,        sizeof(question),        "%T", "Agree Question", client);
         FormatEx(optionPrimary,   sizeof(optionPrimary),   "%T", "Yes Option",     client);
         FormatEx(optionSecondary, sizeof(optionSecondary), "%T", "No Option",      client);
-        reservedBytes += strlen(question) + strlen(optionPrimary) + strlen(optionSecondary) + 28;
+        baseReservedBytes += strlen(question) + strlen(optionPrimary) + strlen(optionSecondary) + 28;
     }
     else
     {
         FormatEx(optionPrimary, sizeof(optionPrimary), "%T", "Close Option", client);
-        reservedBytes += strlen(optionPrimary) + 12;
+        baseReservedBytes += strlen(optionPrimary) + 12;
     }
 
-    int pageBudget = MAX_PANEL_PAYLOAD - reservedBytes;
+    int singlePageBudget = MAX_PANEL_PAYLOAD - baseReservedBytes;
+    int navOverhead      = strlen(optionNext) + strlen(optionBack) + 16;
+    int pageBudget       = singlePageBudget - navOverhead;
     if (pageBudget < 64)
     {
         pageBudget = 64;
@@ -1814,13 +1816,28 @@ void ShowRulesMenu(int client, bool voluntary = false)
     int pageEndLine[MAX_PANEL_PAGES];
     int totalPages = 0;
     int currentBytes = 0;
+    int totalRuleBytes = 0;
     bool hasLineOnPage = false;
 
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
         FormatEx(phrase, sizeof(phrase), "Rule Line %d", i);
         FormatEx(ruleLines[i - 1], MAX_RULE_LINE_LENGTH, "%T", phrase, client);
+        if (ruleLines[i - 1][0] != '\0' && ruleLines[i - 1][1] != '\0')
+        {
+            totalRuleBytes += strlen(ruleLines[i - 1]) + 4;
+        }
+    }
 
+    /* If all rule lines fit within singlePageBudget without Back/Next items,
+     * use singlePageBudget so single-page rule sets do not split unnecessarily. */
+    if (totalRuleBytes <= singlePageBudget)
+    {
+        pageBudget = singlePageBudget;
+    }
+
+    for (int i = 1; i <= MAX_RULE_LINES; i++)
+    {
         if (ruleLines[i - 1][0] != '\0' && ruleLines[i - 1][1] != '\0')
         {
             /* Account for SourceMod Panel.DrawText() formatting prefix and newline overhead. */
