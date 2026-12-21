@@ -1090,10 +1090,12 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
     int client = GetClientOfUserId(event.GetInt("userid"));
     if (client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client))
     {
-        g_Player[client].hasSpawned = true;
-
-        if (IsPlayerAlive(client))
+        /* Only mark hasSpawned when spawning alive on an active team (team > 1);
+         * Source games fire player_spawn for Unassigned/Spectator observer entities
+         * on connect while the client is still viewing the MOTD or team-select UI. */
+        if (GetClientTeam(client) > 1 && IsPlayerAlive(client))
         {
+            g_Player[client].hasSpawned = true;
             int currentButtons = GetClientButtons(client);
             /* Always reset stale pre-death activity flags on respawn so stuck or
              * Alt-Tabbed held keys across death cannot preserve pre-death timestamps
@@ -2018,7 +2020,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
             /* Do not kick players when the rules panel was triggered manually
              * via sm_showrules rather than automatic join enforcement. */
-            if (!wasAdminForced && !isExemptAdmin)
+            if (!wasAdminForced && !isExemptAdmin && g_PluginState.showOnJoin && g_PluginState.showMenuOptions)
             {
                 g_Player[param1].ScheduleKick(0.5, true);
             }
