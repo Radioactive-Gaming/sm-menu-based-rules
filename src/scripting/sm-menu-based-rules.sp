@@ -1095,7 +1095,11 @@ public Action CommandListener_MapTransition(int client, const char[] command, in
     char arg[64];
     GetCmdArg(1, arg, sizeof(arg));
     TrimString(arg);
-    if (arg[0] == '\0' || (StrEqual(command, "mp_restartgame", false) && StringToInt(arg) <= 0))
+    if (arg[0] == '\0')
+    {
+        return Plugin_Continue;
+    }
+    else if (StrEqual(command, "mp_restartgame", false) ? (StringToInt(arg) <= 0) : !IsMapValid(arg))
     {
         return Plugin_Continue;
     }
