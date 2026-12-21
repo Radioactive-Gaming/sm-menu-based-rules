@@ -1916,61 +1916,61 @@ void QueryClientHudTextMsg(int client)
  */
 void HandleMenuDisplayFailure(int client, bool hadOptions, bool checkValidAgreement = false)
 {
-        /**
-         * Defer display-failure retries/kicks while ClientPrefs cookies are
-         * still loading so returning players with a stored agreement are
-         * evaluated cleanly once cached.
-         */
-        if (g_PluginState.cookie != null && !g_Player[client].cookiesCached)
-        {
-            g_Player[client].StartRetryTimer(false);
-            return;
-        }
+    /**
+     * Defer display-failure retries/kicks while ClientPrefs cookies are
+     * still loading so returning players with a stored agreement are
+     * evaluated cleanly once cached.
+     */
+    if (g_PluginState.cookie != null && !g_Player[client].cookiesCached)
+    {
+        g_Player[client].StartRetryTimer(false);
+        return;
+    }
 
-        /**
-         * Abort retries and prevent display-failure kicks if the client holds
-         * admin bypass privileges while sm_showrules_showtoadmins is disabled.
-         */
-        if (IsClientRulesExempt(client))
-        {
-            g_Player[client].ClearRetryTimerRef();
-            g_Player[client].adminForced = false;
-            return;
-        }
+    /**
+     * Abort retries and prevent display-failure kicks if the client holds
+     * admin bypass privileges while sm_showrules_showtoadmins is disabled.
+     */
+    if (IsClientRulesExempt(client))
+    {
+        g_Player[client].ClearRetryTimerRef();
+        g_Player[client].adminForced = false;
+        return;
+    }
 
-        /**
-         * Stop retrying and prevent display-failure kicks if automatic join
-         * enforcement was disabled live and this prompt was not admin-forced.
-         */
-        if (!g_PluginState.showOnJoin && !g_Player[client].adminForced)
-        {
-            g_Player[client].ClearRetryTimerRef();
-            g_Player[client].adminForced = false;
-            return;
-        }
+    /**
+     * Stop retrying and prevent display-failure kicks if automatic join
+     * enforcement was disabled live and this prompt was not admin-forced.
+     */
+    if (!g_PluginState.showOnJoin && !g_Player[client].adminForced)
+    {
+        g_Player[client].ClearRetryTimerRef();
+        g_Player[client].adminForced = false;
+        return;
+    }
 
-        /* Stop retrying or kicking if a non-forced client now holds a valid
-         * agreement (e.g., sm_showrules_expiration increased live). */
-        if (checkValidAgreement &&
-            !g_Player[client].adminForced &&
-            g_Player[client].HasValidAgreement(GetTime(), g_PluginState.expiration))
-        {
-            g_Player[client].ClearRetryTimerRef();
-            return;
-        }
+    /* Stop retrying or kicking if a non-forced client now holds a valid
+     * agreement (e.g., sm_showrules_expiration increased live). */
+    if (checkValidAgreement &&
+        !g_Player[client].adminForced &&
+        g_Player[client].HasValidAgreement(GetTime(), g_PluginState.expiration))
+    {
+        g_Player[client].ClearRetryTimerRef();
+        return;
+    }
 
-        /* Do not penalize displayCount or kick if the client is still in initial
-         * team/class selection, within the VGUI/MOTD settle window, or if another
-         * menu superseded the slot on the exact tick panel.Send() ran. */
-            if (!g_PluginState.intermissionCalled && IsServerProcessing() &&
-                (!ShouldCountDisplayFailure(client) || GetClientMenu(client) != MenuSource_None))
-        {
-            g_Player[client].StartRetryTimer(false);
-            return;
-        }
+    /* Do not penalize displayCount or kick if the client is still in initial
+     * team/class selection, within the VGUI/MOTD settle window, or if another
+     * menu superseded the slot on the exact tick panel.Send() ran. */
+    if (!g_PluginState.intermissionCalled && IsServerProcessing() &&
+        (!ShouldCountDisplayFailure(client) || GetClientMenu(client) != MenuSource_None))
+    {
+        g_Player[client].StartRetryTimer(false);
+        return;
+    }
 
-            if (!g_PluginState.intermissionCalled)
-            {
+    if (!g_PluginState.intermissionCalled)
+    {
         g_Player[client].displayCount++;
 
         int requiredAttempts = (g_Player[client].hudWarningSent && g_PluginState.displayAttempts < 3)
@@ -2027,7 +2027,7 @@ void HandleMenuDisplayFailure(int client, bool hadOptions, bool checkValidAgreem
         {
             g_Player[client].StartRetryTimer(false);
         }
-            }
+    }
     else if (g_Player[client].adminForced)
     {
         /* Preserve admin-forced prompts triggered during intermission so they
@@ -2288,8 +2288,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     {
                         g_Player[param1].panelHadOptions = false;
                         g_Player[param1].displayCount = 0;
-                        g_Player[param1].hudChecked = false;
-                        g_Player[param1].hudWarningSent = false;
+                        g_Player[param1].ClearHudState();
                         return 0;
                     }
 
@@ -2382,8 +2381,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                             !g_Player[param1].awaitingHudQuery)
                         {
                             g_Player[param1].ClearRetryTimerRef();
-                            g_Player[param1].hudChecked = false;
-                            g_Player[param1].hudWarningSent = false;
+                            g_Player[param1].ClearHudState();
                             g_Player[param1].adminForced = false;
 
                             if (g_PluginState.displayFailureKick)
@@ -2416,8 +2414,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                     /* Reset hudChecked and hudWarningSent after a non-suppressed timeout pass
                      * so future prompts still re-verify cl_showtextmsg if changed later. */
-                    g_Player[param1].hudChecked = false;
-                    g_Player[param1].hudWarningSent = false;
+                    g_Player[param1].ClearHudState();
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
                 }
