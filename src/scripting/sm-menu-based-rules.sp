@@ -583,7 +583,7 @@ public void OnClientPostAdminCheck(int client)
         OnClientCookiesCached(client);
     }
 
-    if (g_Player[client].cookiesCached)
+    if (g_Player[client].cookiesCached && !g_Player[client].hasCompletedJoinCheck)
     {
         EvaluateClientJoinRules(client);
     }
@@ -1234,10 +1234,26 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
 
     if (StrEqual(text, "!rules", false) || StrEqual(text, "/rules", false))
     {
-        if (GetClientMenu(client) != MenuSource_None ||
-            g_Player[client].mandatoryActive ||
-            g_Player[client].retryTimer != null ||
-            g_Player[client].kickPending)
+        if (g_Player[client].kickPending)
+        {
+            return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
+        }
+
+        /* If a mandatory rules prompt is active or queued (e.g., player just enabled
+         * cl_showtextmsg 1 after seeing the HUD warning), re-send the mandatory panel
+         * directly so they can agree instead of being trapped until timeout. */
+        if (g_Player[client].mandatoryActive || g_Player[client].retryTimer != null)
+        {
+            if (GetClientMenu(client) == MenuSource_None || g_Player[client].mandatoryActive)
+            {
+                delete g_Player[client].retryTimer;
+                g_Player[client].displayCount = 0;
+                ShowRulesMenu(client, false);
+            }
+            return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
+        }
+
+        if (GetClientMenu(client) != MenuSource_None)
         {
             return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
         }
