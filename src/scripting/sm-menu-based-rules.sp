@@ -2239,16 +2239,45 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         g_Player[param1].adminForced = wasAdminForced;
         if (!g_PluginState.intermissionCalled && hadOptions)
         {
-            /* Throttle rapid synchronous re-displays (< 1.0s since menuShownTime)
-             * via StartRetryTimer() to prevent reliable channel overflow / usermessage
-             * flooding from held keys or automated menuselect binds. */
-            if ((GetEngineTime() - g_Player[param1].menuShownTime) >= 1.0 && GetClientMenu(param1) == MenuSource_None)
+            /* Count unexpected menuselect slots toward exitDismissCount so players
+             * cannot send menuselect 1-8 to dismiss the panel indefinitely without
+             * reaching timeout or triggering slot 0/9 enforcement. */
+            if (wasAdminForced || g_Player[param1].exitDismissCount < 3)
             {
-                ShowRulesMenu(param1, false);
+                g_Player[param1].exitDismissCount++;
+                /* Throttle rapid synchronous re-displays (< 1.0s since menuShownTime)
+                 * via StartRetryTimer() to prevent reliable channel overflow / usermessage
+                 * flooding from held keys or automated menuselect binds. */
+                if ((GetEngineTime() - g_Player[param1].menuShownTime) >= 1.0 && GetClientMenu(param1) == MenuSource_None)
+                {
+                    ShowRulesMenu(param1, false);
+                }
+                else
+                {
+                    g_Player[param1].StartRetryTimer(false);
+                }
             }
             else
             {
-                g_Player[param1].StartRetryTimer(false);
+                g_Player[param1].adminForced = false;
+                bool isExemptAdmin = (!g_PluginState.showToAdmins &&
+                                      CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
+                if (!isExemptAdmin && g_PluginState.showMenuOptions && g_PluginState.showOnJoin)
+                {
+                    char rawClientName[MAX_NAME_LENGTH];
+                    char safeClientName[MAX_NAME_LENGTH];
+                    GetClientName(param1, rawClientName, sizeof(rawClientName));
+                    SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+
+                    for (int i = 1; i <= MaxClients; i++)
+                    {
+                        if (IsClientInGame(i) && !IsFakeClient(i))
+                        {
+                            PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
+                        }
+                    }
+                    g_Player[param1].ScheduleKick(0.5, true);
+                }
             }
         }
     }
