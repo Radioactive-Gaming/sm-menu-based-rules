@@ -9,23 +9,40 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${REPO_ROOT}"
 
-# Parse optional CLI argument for the spcomp64 path or --help.
+# Parse optional named CLI flags (--spcomp64 <path>, --spcomp64=<path>, -h, --help).
 CLI_SPCOMP=""
-if [ $# -gt 1 ]; then
-    echo "Usage: $0 [/path/to/spcomp64]" >&2
-    exit 2
-elif [ $# -eq 1 ]; then
+while [ $# -gt 0 ]; do
     case "$1" in
         -h|--help)
-            echo "Usage: $0 [/path/to/spcomp64]"
+            echo "Usage: $0 [--spcomp64 /path/to/spcomp64]"
             echo "Builds, validates, documents, and packages Menu Based Rules using spcomp64."
             exit 0
             ;;
+        --spcomp64)
+            if [ $# -lt 2 ] || [ -z "$2" ]; then
+                echo "Error: --spcomp64 requires a non-empty file path." >&2
+                echo "Usage: $0 [--spcomp64 /path/to/spcomp64]" >&2
+                exit 2
+            fi
+            CLI_SPCOMP="$2"
+            shift 2
+            ;;
+        --spcomp64=*)
+            CLI_SPCOMP="${1#*=}"
+            if [ -z "${CLI_SPCOMP}" ]; then
+                echo "Error: --spcomp64= requires a non-empty file path." >&2
+                echo "Usage: $0 [--spcomp64 /path/to/spcomp64]" >&2
+                exit 2
+            fi
+            shift
+            ;;
         *)
-            CLI_SPCOMP="$1"
+            echo "Error: Unknown option '$1'." >&2
+            echo "Usage: $0 [--spcomp64 /path/to/spcomp64]" >&2
+            exit 2
             ;;
     esac
-fi
+done
 
 # Resolve spcomp64 path from CLI argument, SPCOMP64 env var, PATH, or /opt/sourcemod default.
 SPCOMP="${CLI_SPCOMP:-${SPCOMP64:-$(command -v spcomp64 || true)}}"
@@ -34,7 +51,7 @@ if [ -z "${SPCOMP}" ] && [ -x "/opt/sourcemod/scripting/spcomp64" ]; then
 fi
 
 if [ -z "${SPCOMP}" ] || [ ! -x "${SPCOMP}" ]; then
-    echo "Error: spcomp64 executable not found. Pass /path/to/spcomp64 as an argument, set SPCOMP64, or add it to PATH." >&2
+    echo "Error: spcomp64 executable not found. Pass --spcomp64 /path/to/spcomp64, set SPCOMP64, or add it to PATH." >&2
     exit 1
 fi
 
