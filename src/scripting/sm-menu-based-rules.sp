@@ -787,8 +787,12 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
         team >= 1 &&
         IsClientReadyForMenu(client))
     {
+        /* Require a 5.0s settle window in Spectator (team == 1) so clicking to
+         * dismiss the initial HTML MOTD VGUI screen does not falsely mark an AFK
+         * spectator as actively present. */
         float nowPresence = GetEngineTime();
-        if ((nowPresence - g_Player[client].readySinceTime) >= 1.0)
+        float requiredSettle = (team == 1) ? 5.0 : 1.0;
+        if ((nowPresence - g_Player[client].readySinceTime) >= requiredSettle)
         {
             g_Player[client].sessionActed = true;
         }
@@ -2527,9 +2531,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     }
                     else
                     {
+                        g_Player[param1].adminForced = false;
                         bool isExemptAdmin = (!g_PluginState.showToAdmins &&
                                               CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
-                        if (!isExemptAdmin)
+                        if (!isExemptAdmin && g_PluginState.showMenuOptions && g_PluginState.showOnJoin)
                         {
                             char rawClientName[MAX_NAME_LENGTH];
                             char safeClientName[MAX_NAME_LENGTH];
