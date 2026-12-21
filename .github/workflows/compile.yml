@@ -26,6 +26,10 @@ on:
       - '.github/workflows/compile.yml'
   workflow_dispatch:
 
+# Restrict GITHUB_TOKEN to read-only repository access (least-privilege security baseline).
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build All SourcePawn Plugins (SourceMod 1.12 64-bit)
