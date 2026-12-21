@@ -11,6 +11,7 @@ on:
       # Trigger CI whenever SourcePawn source files, translations, or this workflow change.
       - 'src/scripting/**'
       - 'src/translations/**'
+      - 'Doxyfile'
       - '.github/workflows/compile.yml'
   pull_request:
     branches:
@@ -19,6 +20,7 @@ on:
       # Validate SourcePawn compilation and translations on pull requests targeting main.
       - 'src/scripting/**'
       - 'src/translations/**'
+      - 'Doxyfile'
       - '.github/workflows/compile.yml'
   workflow_dispatch:
 
@@ -183,4 +185,27 @@ jobs:
         with:
           name: sm-menu-based-rules-sm1.12-x64
           path: build/addons/sourcemod/
+          if-no-files-found: error
+
+      # Install Doxygen from official Ubuntu repositories and generate HTML documentation
+      # using Doxyfile (configured with WARN_AS_ERROR = YES to catch broken docblocks).
+      - name: Generate and verify Doxygen HTML documentation
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends doxygen
+          doxygen Doxyfile
+
+          # Verify Doxygen produced the expected HTML entrypoint.
+          if [ ! -s "build/docs/html/index.html" ]; then
+            echo "Error: Doxygen failed to generate build/docs/html/index.html." >&2
+            exit 1
+          fi
+
+      # Upload generated Doxygen HTML documentation as a build artifact.
+      - name: Upload Doxygen HTML documentation artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sm-menu-based-rules-doxygen-html
+          path: build/docs/html/
           if-no-files-found: error
