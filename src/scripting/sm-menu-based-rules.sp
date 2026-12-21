@@ -693,8 +693,7 @@ public void OnRebuildAdminCache(AdminCachePart part)
     {
         if (IsClientInGame(i) &&
             !IsFakeClient(i) &&
-            !g_Player[i].adminForced &&
-            CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+            !g_Player[i].adminForced && IsClientRulesExempt(i))
         {
             delete g_Player[i].retryTimer;
             /* Clear pending prompt and kick state for newly exempt admins. */
@@ -943,8 +942,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             for (int i = 1; i <= MaxClients; i++)
             {
                 if (IsClientInGame(i) &&
-                    !g_Player[i].adminForced &&
-                    CheckCommandAccess(i, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+                    !g_Player[i].adminForced && IsClientRulesExempt(i))
                 {
                     delete g_Player[i].retryTimer;
                     /* Clear non-forced prompt and kick state for exempt admins. */
@@ -1323,11 +1321,9 @@ public Action Command_AdminShowRules(int client, int args)
          * enforcement is disabled, the target is an exempt admin, or the target
          * already holds a valid agreement—so running sm_showrules on an unverified
          * new player cannot strip mandatory join-enforcement kicks. */
-        bool isExemptAdmin = (!g_PluginState.showToAdmins &&
-                              CheckCommandAccess(target, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
         bool requiresMandatoryJoin = (g_PluginState.enabled &&
                                       g_PluginState.showOnJoin &&
-                                      !isExemptAdmin &&
+                                      !IsClientRulesExempt(target) &&
                                       !g_Player[target].HasValidAgreement(GetTime(), g_PluginState.expiration));
         g_Player[target].adminForced = !requiresMandatoryJoin;
 
@@ -1845,6 +1841,18 @@ void ShowRulesMenu(int client, bool voluntary = false)
 }
 
 /**
+ * Checks whether a client is exempt from mandatory rules enforcement via
+ * admin bypass privileges while sm_showrules_showtoadmins is disabled.
+ *
+ * @param client    Client index to evaluate.
+ * @return          True if the client is exempt from join rules enforcement.
+ */
+bool IsClientRulesExempt(int client)
+{
+    return (!g_PluginState.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
+}
+
+/**
  * Broadcasts a sanitized public chat notice when a player declines the rules.
  *
  * @param client    Client index who declined the rules.
@@ -1913,8 +1921,7 @@ void HandleMenuDisplayFailure(int client, bool hadOptions, bool checkValidAgreem
          * Abort retries and prevent display-failure kicks if the client holds
          * admin bypass privileges while sm_showrules_showtoadmins is disabled.
          */
-        if (!g_PluginState.showToAdmins &&
-            CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+        if (IsClientRulesExempt(client))
         {
             g_Player[client].ClearRetryTimerRef();
             g_Player[client].adminForced = false;
@@ -2000,9 +2007,7 @@ void HandleMenuDisplayFailure(int client, bool hadOptions, bool checkValidAgreem
                 bool wasAdminForcedSend = g_Player[client].adminForced;
                 g_Player[client].adminForced = false;
 
-                bool isExemptAdmin = (!g_PluginState.showToAdmins &&
-                                      CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
-                if (g_PluginState.displayFailureKick && hadOptions && g_PluginState.showMenuOptions && !wasAdminForcedSend && !isExemptAdmin)
+                if (g_PluginState.displayFailureKick && hadOptions && g_PluginState.showMenuOptions && !wasAdminForcedSend && !IsClientRulesExempt(client))
                 {
                     g_Player[client].ScheduleKick(0.5, false, true);
                 }
@@ -2059,9 +2064,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
     /* Abort mandatory enforcement if the client gained admin bypass privileges
      * asynchronously (e.g., SQL Admins) or if showToAdmins was disabled live. */
-    if (!g_PluginState.showToAdmins &&
-        !g_Player[param1].adminForced &&
-        CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+    if (!g_Player[param1].adminForced && IsClientRulesExempt(param1))
     {
         g_Player[param1].mandatoryActive = false;
         return 0;
@@ -2206,8 +2209,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 return 0;
             }
 
-            bool isExemptAdmin = (!g_PluginState.showToAdmins &&
-                                  CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
+            bool isExemptAdmin = IsClientRulesExempt(param1);
 
             /* Only announce disagreement or enforce kicks if Agree/Disagree options
              * and join enforcement (or an admin-forced prompt) are still active. */
@@ -2253,9 +2255,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             else
             {
                 g_Player[param1].adminForced = false;
-                bool isExemptAdmin = (!g_PluginState.showToAdmins &&
-                                      CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
-                if (!isExemptAdmin && g_PluginState.showMenuOptions && g_PluginState.showOnJoin)
+                if (!IsClientRulesExempt(param1) && g_PluginState.showMenuOptions && g_PluginState.showOnJoin)
                 {
                     AnnouncePublicDisagreement(param1);
                     g_Player[param1].ScheduleKick(0.5, true);
@@ -2293,8 +2293,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                      * Abort timeout enforcement immediately if the client holds
                      * admin bypass privileges while sm_showrules_showtoadmins is disabled.
                      */
-                    if (!g_PluginState.showToAdmins &&
-                        CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+                    if (IsClientRulesExempt(param1))
                     {
                         g_Player[param1].panelHadOptions = false;
                         g_Player[param1].displayCount = 0;
@@ -2515,9 +2514,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     else
                     {
                         g_Player[param1].adminForced = false;
-                        bool isExemptAdmin = (!g_PluginState.showToAdmins &&
-                                              CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
-                        if (!isExemptAdmin && g_PluginState.showMenuOptions && g_PluginState.showOnJoin)
+                        if (!IsClientRulesExempt(param1) && g_PluginState.showMenuOptions && g_PluginState.showOnJoin)
                         {
                             AnnouncePublicDisagreement(param1);
                             g_Player[param1].ScheduleKick(0.5, true);
@@ -2661,8 +2658,7 @@ public Action Timer_CheckForMenu(Handle timer, int userid)
 
     /* Stop polling and do not kick if the client is an exempt admin (handles
      * late SQL admin loading or live changes to sm_showrules_showtoadmins). */
-    if (!g_PluginState.showToAdmins &&
-        CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+    if (IsClientRulesExempt(client))
     {
         g_Player[client].ClearRetryTimerRef();
         g_Player[client].adminForced = false;
@@ -2845,9 +2841,7 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
 
         /* Abort kick if the client gained admin bypass privileges or admin
          * enforcement was disabled live during the kick delay window. */
-        if (!g_PluginState.showToAdmins &&
-            IsClientInGame(client) &&
-            CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+        if (IsClientInGame(client) && IsClientRulesExempt(client))
         {
             return Plugin_Stop;
         }
@@ -2891,7 +2885,7 @@ void EvaluateClientJoinRules(int client)
         return;
     }
 
-    if (!g_PluginState.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+    if (IsClientRulesExempt(client))
     {
         return;
     }
