@@ -26,6 +26,12 @@
 - **Repeated Timeout Enforcement & HUD ConVar Resilience:** Enforces `sm_showrules_displayfailurekick` (or stops retries cleanly when disabled) across repeated menu timeouts if `cl_showtextmsg 0` remains confirmed after the warning grace cycle, re-verifies `cl_showtextmsg` on deferred kicks, re-arms the chat warning if `cl_showtextmsg 1` is restored or `sm_showrules` is run, and handles unsupported or failed ConVar queries (`QUERYCOOKIE_FAILED`) without stalling.
 - **Map-Transition Prompt Preservation & Command Validation:** Automatically re-queues pending join or admin-forced prompts interrupted during a map transition, validates non-empty arguments and `IsMapValid()` on map-change/restart commands so typos or bare queries do not stall enforcement, and ignores early `OnPlayerRunCmd` ticks before a client finishes entering the game.
 
+### Security
+- **Bounded Dismissals, Chat Deferrals & `!rules` Timer Integrity:** Prevented players from evading mandatory rules enforcement indefinitely by spamming `!rules` to reset `menuShownTime`, sending periodic chat messages (`chatDeferCount` capped at 3), or repeatedly dismissing the panel via `0` (`MenuCancel_Exit`), out-of-range `menuselect` slots, or guarded `9` presses (`exitDismissCount` capped at 3); preserved cumulative `displayCount` across competing menu interruptions.
+- **Active Spectator, Self-Kill & Movement-Pause Enforcement:** Added map-persistent `sessionActed` presence tracking (with a 5-second MOTD settle window in Spectator) so active players and Spectators with `cl_showtextmsg 0` cannot evade timeout or display-failure enforcement by camping in Spectator, self-killing, or pausing movement right before timeout.
+- **Mandatory Join-Enforcement Preservation on `sm_showrules`:** Preserved mandatory join-enforcement kicks when `sm_showrules` is run on an unverified player who has not yet agreed to the rules.
+- **Radio Panel Footer Option Protection:** Reserved SourceMod `Panel` formatting overhead within a `440`-byte payload budget so long rule lines never clip the `4. Yes` and `9. No` options at the bottom of the menu.
+
 ## v2.3.1 - 2026-12-18
 
 ### Changed
