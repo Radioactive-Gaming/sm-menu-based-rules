@@ -542,6 +542,9 @@ public void OnMapStart()
     {
         if (IsClientConnected(i))
         {
+            bool hadPendingPrompt = (g_Player[i].retryTimer != null || g_Player[i].mandatoryActive);
+            bool wasAdminForced   = g_Player[i].adminForced;
+
             g_Player[i].retryTimer       = null;
             /* Clear transient prompt/kick state via helper to avoid duplicated resets. */
             g_Player[i].ClearPromptState();
@@ -555,6 +558,14 @@ public void OnMapStart()
             g_Player[i].lastWeaponSelectTime = 0.0;
             g_Player[i].lastButtons      = 0;
 
+            /* If a client connected during map transition and their initial join prompt
+             * timer was freed by TIMER_FLAG_NO_MAPCHANGE before they ever answered it,
+             * allow EvaluateClientJoinRules() to re-queue the prompt on the new map. */
+            if (hadPendingPrompt && !wasAdminForced)
+            {
+                g_Player[i].hasCompletedJoinCheck = false;
+            }
+
             /* Only evaluate join rules on map start for clients whose initial
              * connection check has not completed yet, preventing already-connected
              * players from being subjected to new join-kick prompts across map changes. */
@@ -563,6 +574,11 @@ public void OnMapStart()
                 g_Player[i].adminChecked && g_Player[i].cookiesCached)
             {
                 EvaluateClientJoinRules(i);
+            }
+            else if (hadPendingPrompt && wasAdminForced && IsClientInGame(i))
+            {
+                g_Player[i].adminForced = true;
+                g_Player[i].StartRetryTimer(true);
             }
         }
     }
@@ -722,6 +738,13 @@ public void OnClientDisconnect(int client)
  */
 public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3], float angles[3], int &weapon, int &subtype, int &cmdnum, int &tickcount, int &seed, int mouse[2])
 {
+    /* Guard against non-in-game client ticks during connection/loading or bot
+     * entities so GetClientTeam() never throws a native error. */
+    if (client <= 0 || client > MaxClients || !IsClientInGame(client) || IsFakeClient(client))
+    {
+        return Plugin_Continue;
+    }
+
     /* Require IsClientReadyForMenu() plus a 1.0s post-readiness settle window before
      * recording player input so clicks or keypresses used to dismiss initial MOTD
      * or team-select VGUI screens (including in non-class games like CS:S/HL2DM/L4D2)
@@ -1061,6 +1084,26 @@ public Action CommandListener_MapTransition(int client, const char[] command, in
         return Plugin_Continue;
     }
 
+    /* Ignore bare command queries (e.g., typing "changelevel" or "mp_restartgame"
+     * with no arguments to view usage/value) or "mp_restartgame 0", as no map
+     * transition or round restart will fire Event_RoundStart to clear the latch. */
+    if (argc < 1)
+    {
+        return Plugin_Continue;
+    }
+
+    char arg[64];
+    GetCmdArg(1, arg, sizeof(arg));
+    TrimString(arg);
+    if (arg[0] == '\0')
+    {
+        return Plugin_Continue;
+    }
+    else if (StrEqual(command, "mp_restartgame", false) ? (StringToInt(arg) <= 0) : !IsMapValid(arg))
+    {
+        return Plugin_Continue;
+    }
+
     g_PluginState.intermissionCalled = true;
     CancelPendingKicks();
     return Plugin_Continue;
@@ -1263,6 +1306,10 @@ public Action Command_AdminShowRules(int client, int args)
         g_Player[target].displayFailureKickPending = false;
         g_Player[target].kickSerial++;
         g_Player[target].displayCount = 0;
+        g_Player[target].hudWarningSent = false;
+        g_Player[target].hudChecked = false;
+        g_Player[target].hudSuppressed = false;
+        g_Player[target].awaitingHudQuery = false;
 
         if (GetClientMenu(target) == MenuSource_None || g_Player[target].mandatoryActive)
         {
@@ -1867,7 +1914,15 @@ void HandleMenuDisplayFailure(int client, bool hadOptions, bool checkValidAgreem
                 g_Player[client].hudChecked = false;
                 g_Player[client].hudSuppressed = false;
                 g_Player[client].awaitingHudQuery = true;
-                QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
+                if (QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg) == QUERYCOOKIE_FAILED)
+                {
+                    /* SourceMod will not invoke OnQueryShowTextMsg when the query fails
+                     * to dispatch; clear awaitingHudQuery and treat cl_showtextmsg as
+                     * unsupported so the state machine never stalls waiting for a callback. */
+                    g_Player[client].awaitingHudQuery = false;
+                    g_Player[client].hudChecked = true;
+                    g_Player[client].hudSuppressed = false;
+                }
 
                 if (IsClientInGame(client))
                 {
@@ -1890,7 +1945,12 @@ void HandleMenuDisplayFailure(int client, bool hadOptions, bool checkValidAgreem
                 g_Player[client].displayCount = 0;
                 g_Player[client].hudChecked = false;
                 g_Player[client].awaitingHudQuery = true;
-                QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
+                if (QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg) == QUERYCOOKIE_FAILED)
+                {
+                    g_Player[client].awaitingHudQuery = false;
+                    g_Player[client].hudChecked = true;
+                    g_Player[client].hudSuppressed = false;
+                }
                 g_Player[client].StartRetryTimer(false);
             }
             else
@@ -2262,13 +2322,40 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     if (!g_Player[param1].hudChecked || g_Player[param1].hudSuppressed)
                     {
                         g_Player[param1].panelHadOptions = false;
+
+                        /* If the player was already warned in chat and still has confirmed
+                         * HUD text suppression (cl_showtextmsg 0) after the full grace
+                         * cycle, enforce the kick or stop cleanly instead of looping
+                         * indefinitely across repeated menu timeouts. */
+                        if (g_Player[param1].hudWarningSent &&
+                            g_Player[param1].hudChecked &&
+                            g_Player[param1].hudSuppressed &&
+                            !g_Player[param1].awaitingHudQuery)
+                        {
+                            g_Player[param1].ClearRetryTimerRef();
+                            g_Player[param1].hudChecked = false;
+                            g_Player[param1].hudWarningSent = false;
+                            g_Player[param1].adminForced = false;
+
+                            if (g_PluginState.displayFailureKick)
+                            {
+                                g_Player[param1].ScheduleKick(0.5, false, true);
+                            }
+                            return 0;
+                        }
+
                         g_Player[param1].displayCount = 0;
                         bool wasHudChecked = g_Player[param1].hudChecked;
                         /* Clear stale hudChecked state before dispatching a fresh query so
                          * concurrent NoDisplay retries wait for the new ConVar response. */
                         g_Player[param1].hudChecked = false;
                         g_Player[param1].awaitingHudQuery = true;
-                        QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
+                        if (QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg) == QUERYCOOKIE_FAILED)
+                        {
+                            g_Player[param1].awaitingHudQuery = false;
+                            g_Player[param1].hudChecked = true;
+                            g_Player[param1].hudSuppressed = false;
+                        }
 
                         /* On the first check, query cl_showtextmsg and grant one full retry cycle;
                          * if already checked and still suppressed, re-queue only if failure kicks
@@ -2430,6 +2517,12 @@ public void OnQueryShowTextMsg(QueryCookie cookie, int client, ConVarQueryResult
          * cl_showtextmsg is actually 0, so later MenuCancel_NoDisplay retries still
          * receive their full warning grace cycle before any display-failure kick. */
         g_Player[client].hudChecked = true;
+        if (!suppressed)
+        {
+            /* Clear prior warning state once cl_showtextmsg is confirmed enabled so
+             * a future suppression event still grants a chat warning grace cycle. */
+            g_Player[client].hudWarningSent = false;
+        }
         if (suppressed && !g_Player[client].hudWarningSent)
         {
             /* Reset displayCount when issuing the initial HUD suppression warning
@@ -2566,6 +2659,15 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
         g_Player[client].kickPending = false;
         g_Player[client].explicitDisagree = false;
         g_Player[client].displayFailureKickPending = false;
+
+        /* Clear accumulated display failure count and stale HUD suppression status
+         * so if this implicit kick is deferred and re-queued below, cl_showtextmsg
+         * is re-verified before another display-failure kick can be scheduled. */
+        if (wasDisplayFailureKick)
+        {
+            g_Player[client].displayCount = 0;
+            g_Player[client].hudChecked = false;
+        }
 
         /* Do not kick if the plugin was disabled, map intermission began,
          * Agree/Disagree enforcement was turned off, or the prompt was admin-forced
