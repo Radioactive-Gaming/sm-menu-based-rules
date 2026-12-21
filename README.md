@@ -23,14 +23,14 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
 
 ## Requirements
 - **Game:** Team Fortress 2 (or compatible Source engine game)
+- **Server OS:** Debian 13.8 (64-bit) or compatible 64-bit Linux dedicated server host
 - **SourceMod:** 1.12 or newer (64-bit compliant, with the `clientprefs` extension enabled)
 
 ---
 
 ## Installation
-1. Download or compile `sm-menu-based-rules.smx`.
-2. Place `sm-menu-based-rules.smx` into `addons/sourcemod/plugins/`.
-3. Copy `showrules.phrases.txt` and `showrulesdata.phrases.txt` into `addons/sourcemod/translations/`.
+1. Download the latest `sm-menu-based-rules-v*-sm1.12-linux-x64.tar.gz` release archive and `SHA256SUMS` from GitHub Releases (or compile from source on your build host).
+2. Verify the archive checksum (`sha256sum -c SHA256SUMS`) and extract `addons/` into your server's game directory (`addons/sourcemod/plugins/sm-menu-based-rules.smx` and `addons/sourcemod/translations/`).
 4. Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to configure your server's rule lines (`Rule Line 1` through `Rule Line 10`).
 5. Restart the server, change the map, or run `sm plugins load sm-menu-based-rules`.
 6. Edit the auto-generated configuration file at `cfg/sourcemod/plugin.sm-menu-based-rules.cfg` as needed.
@@ -100,9 +100,17 @@ Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 1
 
 ## Compiling from Source
 1. Ensure SourceMod 1.12+ (`spcomp64` and its `include/` directory) is available on your build host.
-2. From the repository root, run the 64-bit SourcePawn compiler:
+2. Validate translation key and format-specifier parity (`Python 3.13+`):
    ```bash
-   /path/to/sourcemod/scripting/spcomp64 src/scripting/sm-menu-based-rules.sp -i/path/to/sourcemod/scripting/include -o sm-menu-based-rules.smx
+   python3 scripts/validate_translations.py src/translations
+   ```
+3. From the repository root, run the 64-bit SourcePawn compiler with warnings treated as errors (`-E`):
+   ```bash
+   /path/to/sourcemod/scripting/spcomp64 src/scripting/sm-menu-based-rules.sp -i/path/to/sourcemod/scripting/include -E -o sm-menu-based-rules.smx
+   ```
+4. (Optional) Generate and verify Doxygen HTML documentation into `build/docs/html/`:
+   ```bash
+   doxygen Doxyfile
    ```
 
 ---
