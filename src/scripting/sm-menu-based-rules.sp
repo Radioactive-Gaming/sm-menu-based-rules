@@ -1847,6 +1847,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         }
         else if (param2 == 9)
         {
+            /* Ignore Disagree presses during round-end/map-end intermission or while
+             * player controls are frozen by the engine/map (e.g., end-of-map overlays). */
+            if (g_PluginState.intermissionCalled || IsClientControlsFrozen(param1))
+            {
+                g_Player[param1].adminForced = wasAdminForced;
+                return 0;
+            }
+
             /* Guard against accidental slot9 keypresses within 1.5s of display
              * or while actively engaged in combat by re-showing the panel once. */
             float nowSlot9 = GetEngineTime();
@@ -1977,26 +1985,31 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     }
 
                     /* Query cl_showtextmsg before enforcing a timeout kick if the client
-                     * has not yet been warned, preventing silent kicks when client HUD settings
-                     * suppress radio panels without firing MenuCancel_NoDisplay. */
-                    if (!g_Player[param1].hudWarningSent)
+                     * has not yet been warned or previously had HUD text suppressed, so
+                     * toggled cl_showtextmsg settings are re-verified accurately. */
+                    if (!g_Player[param1].hudWarningSent || g_Player[param1].hudSuppressed)
                     {
                         g_Player[param1].displayCount = 0;
                         QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg);
-                        g_Player[param1].StartRetryTimer(false);
+
+                        /* On the first check, warn in chat and grant one full retry cycle;
+                         * if already warned and still suppressed, re-queue only if failure kicks
+                         * are enabled so sm_showrules_displayfailurekick 0 stops cleanly. */
+                        if (!g_Player[param1].hudWarningSent || g_PluginState.displayFailureKick)
+                        {
+                            g_Player[param1].StartRetryTimer(false);
+                        }
+                        else
+                        {
+                            g_Player[param1].ClearRetryTimerRef();
+                            g_Player[param1].adminForced = false;
+                        }
                         return 0;
                     }
 
-                    /* If cl_showtextmsg is confirmed 0 on the client, treat timeout on
-                     * the invisible panel as a display failure rather than a refusal so
-                     * sm_showrules_displayfailurekick 0 is respected. */
-                    if (g_Player[param1].hudSuppressed && !g_PluginState.displayFailureKick)
-                    {
-                        g_Player[param1].ClearRetryTimerRef();
-                        g_Player[param1].adminForced = false;
-                        return 0;
-                    }
-
+                    /* Reset hudWarningSent after a non-suppressed timeout enforcement pass
+                     * so future prompts still re-verify cl_showtextmsg if changed later. */
+                    g_Player[param1].hudWarningSent = false;
                     g_Player[param1].displayCount = 0;
                     g_Player[param1].ScheduleKick();
                 }
@@ -2200,6 +2213,16 @@ public void OnQueryShowTextMsg(QueryCookie cookie, int client, ConVarQueryResult
     {
         bool suppressed = (StringToInt(cvarValue) == 0);
         g_Player[client].hudSuppressed = suppressed;
+
+        if (suppressed && g_Player[client].hudWarningSent && !g_PluginState.displayFailureKick)
+        {
+            /* Client was already warned and still has cl_showtextmsg 0 while
+             * sm_showrules_displayfailurekick is disabled; cancel pending retries. */
+            delete g_Player[client].retryTimer;
+            g_Player[client].ClearRetryTimerRef();
+            g_Player[client].adminForced = false;
+            return;
+        }
 
         if (!g_Player[client].hudWarningSent)
         {
