@@ -6,7 +6,7 @@ Thank you for contributing to RG's **Menu Based Rules**. Please follow the guide
 
 - `src/scripting/` — SourcePawn 1.12 source files (`.sp`).
 - `src/translations/` — SourceMod translation phrase files (`.phrases.txt`).
-- `scripts/` — Local validation and build helper scripts (`build.sh`, `validate_translations.py`).
+- `scripts/` — Local validation and build helper scripts (`build.sh`, `lint_sourcepawn.py`, `validate_translations.py`).
 - `Doxyfile` — Doxygen configuration for SourcePawn documentation generation.
 - `.github/` — GitHub Actions CI/release workflows, pull request template, and issue templates.
 

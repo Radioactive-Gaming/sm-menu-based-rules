@@ -64,37 +64,11 @@ jobs:
           fi
 
       # Audit all SourcePawn .sp and .inc files for Doxygen documentation and removed
-      # legacy SourcePawn constructs before compiling.
+      # legacy SourcePawn constructs, enum struct isolation, and per-tick anti-patterns.
       - name: Audit SourcePawn 1.12 compliance and Doxygen comments
         run: |
           set -euo pipefail
-          while IFS= read -r -d '' sp_unit; do
-            # Ensure every SourcePawn unit contains at least one Doxygen comment block or line.
-            if ! grep -Eq '(^[[:space:]]*/\*\*|^[[:space:]]*///)' "${sp_unit}"; then
-              echo "Error: Missing Doxygen documentation comments in ${sp_unit}." >&2
-              exit 1
-            fi
-
-            # Reject keywords removed in SourcePawn 1.10-1.12 (functag, funcenum, decl, using).
-            if grep -En '^[[:space:]]*(functag|funcenum|decl|using)[[:space:]]+' "${sp_unit}"; then
-              echo "Error: Legacy or removed SourcePawn syntax detected in ${sp_unit}." >&2
-              exit 1
-            fi
-
-            # Enforce project rule: never reference top-level global variables inside enum struct methods.
-            mapfile -t GLOBALS < <(grep -E '^(int|float|bool|char|Handle|ConVar|ArrayList|StringMap|Database|Menu|Panel|KeyValues|SMCParser)[[:space:]]+[a-zA-Z_][a-zA-Z0-9_]*' "${sp_unit}" \
-              | sed -E 's/^[a-zA-Z0-9_]+[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*).*/\1/')
-            if [ ${#GLOBALS[@]} -gt 0 ]; then
-              global_regex="$(IFS='|'; echo "${GLOBALS[*]}")"
-              # Strip comment lines before checking enum struct bodies so Doxygen text never false-positives.
-              if sed -n '/^[[:space:]]*enum[[:space:]]\+struct[[:space:]]/,/^}/p' "${sp_unit}" \
-                | grep -Ev '^[[:space:]]*(/\*|\*|//)' \
-                | grep -En "\b(${global_regex})\b"; then
-                echo "Error: Global variable referenced inside enum struct in ${sp_unit}." >&2
-                exit 1
-              fi
-            fi
-          done < <(find src/scripting -type f \( -name '*.sp' -o -name '*.inc' \) -print0)
+          python3 scripts/lint_sourcepawn.py src/scripting
 
       # Download and extract only the 64-bit SourcePawn compiler (spcomp64) and official
       # SourceMod 1.12 include headers from the official alliedmodders/sourcemod GitHub Releases.

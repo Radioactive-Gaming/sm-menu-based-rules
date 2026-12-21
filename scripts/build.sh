@@ -26,7 +26,6 @@
 #                              .-----------..----:
 #                                 .-----------:
 #                                    .-----:
-#
 ##
 # GNU/Linux local build, validation, documentation, and Debian 13.8 packaging script
 # for Menu Based Rules (SourceMod 1.12 / SourcePawn 1.12 64-bit).
@@ -142,31 +141,9 @@ if [ -d "src/translations" ]; then
     done < <(find src/translations -type f -name '*.phrases.txt' -print0)
 fi
 
-# 3. Audit SourcePawn 1.12 syntax, Doxygen docblocks, and enum struct encapsulation rules.
+# 3. Audit SourcePawn 1.12 syntax, Doxygen docblocks, and anti-patterns via Python 3.13+ linter.
 echo "==> Auditing SourcePawn 1.12 compliance and Doxygen comments..."
-while IFS= read -r -d '' sp_unit; do
-    if ! grep -Eq '(^[[:space:]]*/\*\*|^[[:space:]]*///)' "${sp_unit}"; then
-        echo "Error: Missing Doxygen documentation comments in ${sp_unit}." >&2
-        exit 1
-    fi
-
-    if grep -En '^[[:space:]]*(functag|funcenum|decl|using)[[:space:]]+' "${sp_unit}"; then
-        echo "Error: Legacy or removed SourcePawn syntax detected in ${sp_unit}." >&2
-        exit 1
-    fi
-
-    mapfile -t GLOBALS < <(grep -E '^(int|float|bool|char|Handle|ConVar|ArrayList|StringMap|Database|Menu|Panel|KeyValues|SMCParser)[[:space:]]+[a-zA-Z_][a-zA-Z0-9_]*' "${sp_unit}" \
-        | sed -E 's/^[a-zA-Z0-9_]+[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*).*/\1/')
-    if [ ${#GLOBALS[@]} -gt 0 ]; then
-        global_regex="$(IFS='|'; echo "${GLOBALS[*]}")"
-        if sed -n '/^[[:space:]]*enum[[:space:]]\+struct[[:space:]]/,/^}/p' "${sp_unit}" \
-            | grep -Ev '^[[:space:]]*(/\*|\*|//)' \
-            | grep -En "\b(${global_regex})\b"; then
-            echo "Error: Global variable referenced inside enum struct in ${sp_unit}." >&2
-            exit 1
-        fi
-    fi
-done < <(find src/scripting -type f \( -name '*.sp' -o -name '*.inc' \) -print0)
+python3 scripts/lint_sourcepawn.py src/scripting
 
 # 4. Generate and verify Doxygen HTML documentation if doxygen is installed locally.
 if command -v doxygen >/dev/null 2>&1; then
