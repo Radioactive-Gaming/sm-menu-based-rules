@@ -1403,6 +1403,7 @@ public Action Command_AdminShowRules(int client, int args)
          * overrides the prompt with sm_showrules. */
         g_Player[target].CancelKick();
         g_Player[target].displayCount = 0;
+        g_Player[target].currentPage = 0;
         g_Player[target].ClearHudState();
 
         if (GetClientMenu(target) == MenuSource_None || g_Player[target].mandatoryActive)
@@ -1488,6 +1489,7 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
             return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
         }
 
+        g_Player[client].currentPage = 0;
         ShowRulesMenu(client, true);
         return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
     }
@@ -1785,13 +1787,13 @@ void ShowRulesMenu(int client, bool voluntary = false)
      * overhead for slot prefixes/newlines and Back/Next navigation items) so long
      * translation lines never overflow Source's 511-byte radio panel buffer or
      * silently clip rule text and Agree/Disagree options. */
-    int reservedBytes = strlen(title) + strlen(optionNext) + strlen(optionBack) + 20;
+    int reservedBytes = strlen(title) + strlen(optionNext) + strlen(optionBack) + 24;
     if (showOptions)
     {
         FormatEx(question,        sizeof(question),        "%T", "Agree Question", client);
         FormatEx(optionPrimary,   sizeof(optionPrimary),   "%T", "Yes Option",     client);
         FormatEx(optionSecondary, sizeof(optionSecondary), "%T", "No Option",      client);
-        reservedBytes += strlen(question) + strlen(optionPrimary) + strlen(optionSecondary) + 24;
+        reservedBytes += strlen(question) + strlen(optionPrimary) + strlen(optionSecondary) + 28;
     }
     else
     {
@@ -2303,6 +2305,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     if (!g_Player[param1].mandatoryActive && action == MenuAction_Select && (param2 == 6 || param2 == 7))
     {
         g_Player[param1].currentPage += (param2 == 7) ? 1 : -1;
+        if (g_Player[param1].currentPage < 0)
+        {
+            g_Player[param1].currentPage = 0;
+        }
+        else if (g_Player[param1].currentPage >= MAX_PANEL_PAGES)
+        {
+            g_Player[param1].currentPage = MAX_PANEL_PAGES - 1;
+        }
         ShowRulesMenu(param1, true);
         return 0;
     }
@@ -2358,6 +2368,14 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         if (param2 == 6 || param2 == 7)
         {
             g_Player[param1].currentPage += (param2 == 7) ? 1 : -1;
+            if (g_Player[param1].currentPage < 0)
+            {
+                g_Player[param1].currentPage = 0;
+            }
+            else if (g_Player[param1].currentPage >= MAX_PANEL_PAGES)
+            {
+                g_Player[param1].currentPage = MAX_PANEL_PAGES - 1;
+            }
             g_Player[param1].displayCount = 0;
             ShowRulesMenu(param1, false);
             return 0;
@@ -3086,5 +3104,6 @@ void EvaluateClientJoinRules(int client)
     }
 
     g_Player[client].adminForced = false;
+    g_Player[client].currentPage = 0;
     g_Player[client].StartRetryTimer();
 }
