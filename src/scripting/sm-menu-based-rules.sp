@@ -443,6 +443,11 @@ public void OnPluginStart()
             continue;
         }
 
+        if (GetClientTeam(i) >= 1)
+        {
+            g_Player[i].readySinceTime = GetEngineTime();
+        }
+
         if (IsPlayerAlive(i))
         {
             /**
@@ -1484,12 +1489,19 @@ bool ShouldCountDisplayFailure(int client)
         return false;
     }
 
+    float nowEngine = GetEngineTime();
+    bool recentlyChatted = (g_Player[client].lastChatTime > 0.0 &&
+                            (nowEngine - g_Player[client].lastChatTime) <= 5.0);
+    if (g_Player[client].combatUntilTime > nowEngine || recentlyChatted)
+    {
+        return false;
+    }
+
     /**
      * Require recent post-readiness input within the last 15.0 seconds so
      * players who moved earlier in the map and later went AFK in spawn
      * do not accumulate display-failure kicks while away from keyboard.
      */
-    float nowEngine = GetEngineTime();
     bool recentlyActive = g_Player[client].hasActed &&
                           g_Player[client].lastInputTime > 0.0 &&
                           ((nowEngine - g_Player[client].lastInputTime) <= 15.0);
