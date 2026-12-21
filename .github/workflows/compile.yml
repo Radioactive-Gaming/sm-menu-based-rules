@@ -11,6 +11,7 @@ on:
       # Trigger CI whenever SourcePawn source files, translations, or this workflow change.
       - 'src/scripting/**'
       - 'src/translations/**'
+      - 'scripts/**'
       - 'Doxyfile'
       - '.github/workflows/compile.yml'
   pull_request:
@@ -20,6 +21,7 @@ on:
       # Validate SourcePawn compilation and translations on pull requests targeting main.
       - 'src/scripting/**'
       - 'src/translations/**'
+      - 'scripts/**'
       - 'Doxyfile'
       - '.github/workflows/compile.yml'
   workflow_dispatch:
@@ -41,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           # Fail immediately if any tracked source or workflow file contains Windows CRLF (\r\n).
-          if grep -rnI $'\r' src/ .github/; then
+          if grep -rnI $'\r' src/ scripts/ .github/; then
             echo "Error: Windows CRLF line endings detected. Convert all files to Unix LF." >&2
             exit 1
           fi
