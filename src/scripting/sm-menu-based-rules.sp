@@ -2262,6 +2262,28 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     if (!g_Player[param1].hudChecked || g_Player[param1].hudSuppressed)
                     {
                         g_Player[param1].panelHadOptions = false;
+
+                        /* If the player was already warned in chat and still has confirmed
+                         * HUD text suppression (cl_showtextmsg 0) after the full grace
+                         * cycle, enforce the kick or stop cleanly instead of looping
+                         * indefinitely across repeated menu timeouts. */
+                        if (g_Player[param1].hudWarningSent &&
+                            g_Player[param1].hudChecked &&
+                            g_Player[param1].hudSuppressed &&
+                            !g_Player[param1].awaitingHudQuery)
+                        {
+                            g_Player[param1].ClearRetryTimerRef();
+                            g_Player[param1].hudChecked = false;
+                            g_Player[param1].hudWarningSent = false;
+                            g_Player[param1].adminForced = false;
+
+                            if (g_PluginState.displayFailureKick)
+                            {
+                                g_Player[param1].ScheduleKick(0.5, false, true);
+                            }
+                            return 0;
+                        }
+
                         g_Player[param1].displayCount = 0;
                         bool wasHudChecked = g_Player[param1].hudChecked;
                         /* Clear stale hudChecked state before dispatching a fresh query so
