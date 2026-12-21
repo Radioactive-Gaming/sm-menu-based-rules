@@ -1716,6 +1716,33 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 return;
             }
 
+            /* Delegate display-failure retry/warning/kick logic to shared helper. */
+            HandleMenuDisplayFailure(client, showOptions);
+        }
+        else
+        {
+            /* Clear active mandatory flags if send failed during intermission,
+             * while preserving adminForced and resetting stale pre-intermission
+             * retry attempts before re-queuing for the next round. */
+            g_Player[client].mandatoryActive = false;
+            g_Player[client].optionsActive   = false;
+            g_Player[client].StartRetryTimer(true);
+        }
+    }
+}
+
+/**
+ * Handles both synchronous panel.Send() failures and asynchronous
+ * MenuCancel_NoDisplay cancellations using a single unified retry, HUD ConVar
+ * verification, and display-failure kick state machine.
+ *
+ * @param client               Client index whose rules panel failed to display.
+ * @param hadOptions           True if the failed panel required Agree/Disagree options.
+ * @param checkValidAgreement  True to abort retries if a non-forced client already holds
+ *                             a valid agreement (used on asynchronous NoDisplay callbacks).
+ */
+void HandleMenuDisplayFailure(int client, bool hadOptions, bool checkValidAgreement = false)
+{
             /**
              * Defer display-failure retries/kicks while ClientPrefs cookies are
              * still loading so returning players with a stored agreement are
@@ -1744,6 +1771,16 @@ void ShowRulesMenu(int client, bool voluntary = false)
              * enforcement was disabled live and this prompt was not admin-forced.
              */
             if (!g_PluginState.showOnJoin && !g_Player[client].adminForced)
+            {
+                g_Player[client].ClearRetryTimerRef();
+                return;
+            }
+
+            /* Stop retrying or kicking if a non-forced client now holds a valid
+             * agreement (e.g., sm_showrules_expiration increased live). */
+            if (checkValidAgreement &&
+                !g_Player[client].adminForced &&
+                g_Player[client].HasValidAgreement(GetTime(), g_PluginState.expiration))
             {
                 g_Player[client].ClearRetryTimerRef();
                 return;
@@ -1817,7 +1854,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
                     bool isExemptAdmin = (!g_PluginState.showToAdmins &&
                                           CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
-                    if (g_PluginState.displayFailureKick && showOptions && !wasAdminForcedSend && !isExemptAdmin)
+                    if (g_PluginState.displayFailureKick && hadOptions && g_PluginState.showMenuOptions && !wasAdminForcedSend && !isExemptAdmin)
                     {
                         g_Player[client].ScheduleKick(0.5, false, true);
                     }
@@ -1828,16 +1865,16 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 g_Player[client].StartRetryTimer(false);
             }
         }
-        else
+        else if (g_Player[client].adminForced)
         {
-            /* Clear active mandatory flags if send failed during intermission,
-             * while preserving adminForced and resetting stale pre-intermission
-             * retry attempts before re-queuing for the next round. */
-            g_Player[client].mandatoryActive = false;
-            g_Player[client].optionsActive   = false;
+            /* Preserve admin-forced prompts triggered during intermission so they
+             * display once the next round starts rather than being silently dropped. */
             g_Player[client].StartRetryTimer(true);
         }
-    }
+        else
+        {
+            g_Player[client].adminForced = false;
+        }
 }
 
 /**
