@@ -975,8 +975,10 @@ public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
     CancelPendingKicks();
     for (int i = 1; i <= MaxClients; i++)
     {
-        g_Player[i].hudWarningSent = false;
-        g_Player[i].hudChecked     = false;
+        g_Player[i].hudWarningSent   = false;
+        g_Player[i].hudChecked       = false;
+        g_Player[i].hudSuppressed    = false;
+        g_Player[i].awaitingHudQuery = false;
     }
 }
 
@@ -993,8 +995,10 @@ public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
     CancelPendingKicks();
     for (int i = 1; i <= MaxClients; i++)
     {
-        g_Player[i].hudWarningSent = false;
-        g_Player[i].hudChecked     = false;
+        g_Player[i].hudWarningSent   = false;
+        g_Player[i].hudChecked       = false;
+        g_Player[i].hudSuppressed    = false;
+        g_Player[i].awaitingHudQuery = false;
     }
 }
 
@@ -1152,8 +1156,10 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
         g_Player[client].hasActed = false;
         g_Player[client].actedSinceTime = 0.0;
         g_Player[client].lastInputTime = 0.0;
-        g_Player[client].hudWarningSent = false;
-        g_Player[client].hudChecked = false;
+        g_Player[client].hudWarningSent   = false;
+        g_Player[client].hudChecked       = false;
+        g_Player[client].hudSuppressed    = false;
+        g_Player[client].awaitingHudQuery = false;
         g_Player[client].combatUntilTime = 0.0;
         g_Player[client].lastButtons = GetClientButtons(client);
         g_Player[client].readySinceTime = (newTeam >= 1) ? GetEngineTime() : 0.0;
