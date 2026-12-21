@@ -882,12 +882,6 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             }
         }
     }
-    else
-    {
-        /* Mark warning phase complete if the mod/client does not expose cl_showtextmsg
-         * so timeout enforcement still proceeds normally after the initial grace cycle. */
-        g_Player[client].hudWarningSent = true;
-    }
 }
 
 /**
@@ -2201,6 +2195,12 @@ public void OnQueryShowTextMsg(QueryCookie cookie, int client, ConVarQueryResult
                 PrintToChat(client, "[SM] %t", "Rules display failed warning");
             }
         }
+    }
+    else
+    {
+        /* Mark warning phase complete if the mod/client does not expose cl_showtextmsg
+         * so timeout enforcement still proceeds normally after the initial grace cycle. */
+        g_Player[client].hudWarningSent = true;
     }
 }
 
