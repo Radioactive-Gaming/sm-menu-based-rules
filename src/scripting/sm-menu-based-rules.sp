@@ -88,6 +88,7 @@ enum struct Player
     bool awaitingHudQuery; /**< True while an in-flight QueryClientConVar for cl_showtextmsg is pending for this slot. */
     bool hasSpawned;       /**< True once the client has spawned alive at least once this session. */
     bool hasActed;         /**< True once the client has sent any button/impulse input or menu response. */
+    bool sessionActed;     /**< True once the client has confirmed live keyboard/mouse presence this map. */
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
     int chatDeferCount;    /**< Number of times recent chat activity has deferred enforcement this cycle. */
     int exitDismissCount;  /**< Number of times slot 0 (MenuCancel_Exit) has dismissed the prompt this cycle. */
@@ -556,6 +557,7 @@ public void OnMapStart()
             g_Player[i].ClearPromptState();
             g_Player[i].hasSpawned       = false;
             g_Player[i].hasActed         = false;
+            g_Player[i].sessionActed     = false;
             g_Player[i].actedSinceTime   = 0.0;
             g_Player[i].lastInputTime    = 0.0;
             g_Player[i].lastChatTime     = 0.0;
@@ -780,6 +782,18 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
     /* Only record active gameplay input while alive on an active team (team > 1);
      * Spectator camera-cycling buttons (team == 1) must not mark a player active
      * or bypass accidental slot9 protection. */
+    if (hasFreshInput &&
+        !IsFakeClient(client) &&
+        team >= 1 &&
+        IsClientReadyForMenu(client))
+    {
+        float nowPresence = GetEngineTime();
+        if ((nowPresence - g_Player[client].readySinceTime) >= 1.0)
+        {
+            g_Player[client].sessionActed = true;
+        }
+    }
+
     if (hasOngoingInput &&
         !IsFakeClient(client) &&
         isAliveActiveTeam &&
@@ -809,6 +823,7 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
             if (!g_Player[client].hasActed && hasFreshInput)
             {
                 g_Player[client].hasActed = true;
+                g_Player[client].sessionActed = true;
                 g_Player[client].actedSinceTime = nowEngine;
             }
 
@@ -2064,6 +2079,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             /* Player actively selected Agree; mark input as confirmed. */
             float nowEngine = GetEngineTime();
             g_Player[param1].hasActed = true;
+            g_Player[param1].sessionActed = true;
             g_Player[param1].actedSinceTime = nowEngine;
             g_Player[param1].lastInputTime = nowEngine;
 
@@ -2092,6 +2108,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         float priorLastInputTime = g_Player[param1].lastInputTime;
         float nowEngine = GetEngineTime();
         g_Player[param1].hasActed = true;
+        g_Player[param1].sessionActed = true;
         g_Player[param1].lastInputTime = nowEngine;
         if (g_Player[param1].actedSinceTime <= 0.0)
         {
@@ -2323,15 +2340,17 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     float elapsedPromptTime = (g_Player[param1].firstPromptTime > 0.0)
                                               ? (nowEngine - g_Player[param1].firstPromptTime)
                                               : (nowEngine - g_Player[param1].menuShownTime);
+                    /* Once a player has confirmed active presence this map (sessionActed),
+                     * do not allow camping in Spectator, self-killing, or pausing movement
+                     * for 5s right before timeout to defer mandatory rules enforcement forever. */
+                    bool activeGameplayReady = (team > 1 && IsPlayerAlive(param1) &&
+                                                g_Player[param1].hasActed && recentlyActive);
                     if (elapsedPromptTime < minRequiredDisplay ||
                         !IsClientReadyForMenu(param1) ||
                         IsClientControlsFrozen(param1) ||
                         g_Player[param1].combatUntilTime > nowEngine ||
                         recentlyChatted ||
-                        team <= 1 ||
-                        !g_Player[param1].hasActed ||
-                        !recentlyActive ||
-                        !IsPlayerAlive(param1))
+                        (!g_Player[param1].sessionActed && !activeGameplayReady))
                     {
                         if (recentlyChatted)
                         {
@@ -2790,8 +2809,8 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
          */
         if (!wasExplicitDisagree &&
             IsClientInGame(client) &&
-            (!IsClientReadyForMenu(client) || GetClientTeam(client) <= 1 || !IsPlayerAlive(client) ||
-             !g_Player[client].hasActed ||
+            (!IsClientReadyForMenu(client) ||
+             (!g_Player[client].sessionActed && (GetClientTeam(client) <= 1 || !IsPlayerAlive(client) || !g_Player[client].hasActed)) ||
              GetClientMenu(client) != MenuSource_None))
         {
             g_Player[client].StartRetryTimer(false);
@@ -2811,7 +2830,7 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
                                     (nowEngine - g_Player[client].lastInputTime) <= 5.5);
         if (!wasExplicitDisagree &&
             (g_Player[client].combatUntilTime > nowEngine || recentlyChatted ||
-             !stillRecentlyActive))
+             (!g_Player[client].sessionActed && !stillRecentlyActive)))
         {
             if (recentlyChatted)
             {
