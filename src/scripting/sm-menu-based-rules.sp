@@ -1873,12 +1873,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
 
             /* Guard against accidental slot9 keypresses within 1.5s of display,
-             * while actively engaged in combat, before confirmed alive input, or
-             * while dead/spectating (where slot9 camera/HUD binds are common) by
-             * re-showing the panel once instead of kicking immediately. */
+             * while actively engaged in combat or movement/action inputs, before
+             * confirmed alive input, or while dead/spectating (where slot9 camera/HUD
+             * binds are common) by re-showing the panel once instead of kicking. */
             float nowSlot9 = GetEngineTime();
+            int activeActionButtons = (IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT |
+                                       IN_JUMP | IN_DUCK | IN_USE | IN_RELOAD |
+                                       IN_ATTACK | IN_ATTACK2);
             if ((nowSlot9 - g_Player[param1].menuShownTime) < 1.5 ||
                 (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
+                (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
                 (!wasAdminForced && (GetClientTeam(param1) <= 1 || !IsPlayerAlive(param1))) ||
                 (!wasAdminForced && !hadPriorActed))
             {
