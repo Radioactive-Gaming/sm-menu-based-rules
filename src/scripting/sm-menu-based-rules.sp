@@ -47,6 +47,7 @@
 #define MAX_RULE_LINES       10
 #define MAX_RULE_LINE_LENGTH 512
 #define MAX_MENU_TEXT_LENGTH 128
+#define MAX_PANEL_PAGES      5
 #define MAX_PANEL_PAYLOAD    440
 #define PLUGIN_AUTHORS       "XARiUS, X8ETr1x, TheOGCaptainUndies"
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
@@ -92,6 +93,7 @@ enum struct Player
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
     int chatDeferCount;    /**< Number of times recent chat activity has deferred enforcement this cycle. */
     int exitDismissCount;  /**< Number of times slot 0 (MenuCancel_Exit) has dismissed the prompt this cycle. */
+    int currentPage;       /**< Zero-based page index currently displayed in the paginated rules panel. */
     int panelDisplayTime;  /**< Duration in seconds configured when the active rules panel was sent. */
     int lastButtons;       /**< Previous tick's IN_* button bitmask to detect actual state changes vs stuck/Alt-Tab keys. */
     int kickSerial;        /**< Monotonic generation counter invalidating cancelled kick timers. */
@@ -176,6 +178,7 @@ enum struct Player
         this.displayCount              = 0;
         this.chatDeferCount            = 0;
         this.exitDismissCount          = 0;
+        this.currentPage               = 0;
         this.firstPromptTime           = 0.0;
         this.replacingPanel            = false;
         this.ClearActivePanelState();
@@ -1400,6 +1403,7 @@ public Action Command_AdminShowRules(int client, int args)
          * overrides the prompt with sm_showrules. */
         g_Player[target].CancelKick();
         g_Player[target].displayCount = 0;
+        g_Player[target].currentPage = 0;
         g_Player[target].ClearHudState();
 
         if (GetClientMenu(target) == MenuSource_None || g_Player[target].mandatoryActive)
@@ -1485,6 +1489,7 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
             return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
         }
 
+        g_Player[client].currentPage = 0;
         ShowRulesMenu(client, true);
         return (text[0] == '/') ? Plugin_Handled : Plugin_Continue;
     }
@@ -1765,72 +1770,155 @@ void ShowRulesMenu(int client, bool voluntary = false)
 
     char title[MAX_MENU_TEXT_LENGTH];
     char phrase[16];
-    char ruleLine[MAX_RULE_LINE_LENGTH];
+    char ruleLines[MAX_RULE_LINES][MAX_RULE_LINE_LENGTH];
     char question[MAX_MENU_TEXT_LENGTH];
     char optionPrimary[MAX_MENU_TEXT_LENGTH];
     char optionSecondary[MAX_MENU_TEXT_LENGTH];
+    char optionNext[MAX_MENU_TEXT_LENGTH];
+    char optionBack[MAX_MENU_TEXT_LENGTH];
 
     bool showOptions = (g_PluginState.showMenuOptions && !voluntary);
 
-    Panel panel = new Panel();
-
     FormatEx(title, sizeof(title), "%T", "Rules menu title", client);
-    panel.SetTitle(title);
+    FormatEx(optionNext, sizeof(optionNext), "%T", "Next", client);
+    FormatEx(optionBack, sizeof(optionBack), "%T", "Back", client);
 
     /* Pre-format footer options and reserve their exact byte length (+ formatting
-     * overhead for slot prefixes/newlines) so long translation lines can never
-     * overflow Source's 511-byte radio panel buffer and silently clip Agree/Disagree. */
-    int reservedBytes = strlen(title) + 4;
+     * overhead for slot prefixes/newlines) so long
+     * translation lines never overflow Source's 511-byte radio panel buffer or
+     * silently clip rule text and Agree/Disagree options. */
+    int baseReservedBytes = strlen(title) + 8;
     if (showOptions)
     {
         FormatEx(question,        sizeof(question),        "%T", "Agree Question", client);
         FormatEx(optionPrimary,   sizeof(optionPrimary),   "%T", "Yes Option",     client);
         FormatEx(optionSecondary, sizeof(optionSecondary), "%T", "No Option",      client);
-        reservedBytes += strlen(question) + strlen(optionPrimary) + strlen(optionSecondary) + 24;
+        baseReservedBytes += strlen(question) + strlen(optionPrimary) + strlen(optionSecondary) + 28;
     }
     else
     {
         FormatEx(optionPrimary, sizeof(optionPrimary), "%T", "Close Option", client);
-        reservedBytes += strlen(optionPrimary) + 12;
+        baseReservedBytes += strlen(optionPrimary) + 12;
     }
 
-    int remainingBytes = MAX_PANEL_PAYLOAD - reservedBytes;
-    bool truncatedRules = false;
+    int singlePageBudget = MAX_PANEL_PAYLOAD - baseReservedBytes;
+    int navOverhead      = strlen(optionNext) + strlen(optionBack) + 16;
+    int pageBudget       = singlePageBudget - navOverhead;
+    if (pageBudget < 64)
+    {
+        pageBudget = 64;
+    }
+
+    /* Partition non-empty translated rule lines across pages based on each line's
+     * formatted byte footprint so multi-paragraph rules paginate cleanly instead
+     * of truncating mid-sentence at the 511-byte ShowMenu usermessage limit. */
+    int pageStartLine[MAX_PANEL_PAGES];
+    int pageEndLine[MAX_PANEL_PAGES];
+    int totalPages = 0;
+    int currentBytes = 0;
+    int totalRuleBytes = 0;
+    bool hasLineOnPage = false;
 
     for (int i = 1; i <= MAX_RULE_LINES; i++)
     {
         FormatEx(phrase, sizeof(phrase), "Rule Line %d", i);
-        FormatEx(ruleLine, sizeof(ruleLine), "%T", phrase, client);
+        FormatEx(ruleLines[i - 1], MAX_RULE_LINE_LENGTH, "%T", phrase, client);
+        if (ruleLines[i - 1][0] != '\0' && ruleLines[i - 1][1] != '\0')
+        {
+            totalRuleBytes += strlen(ruleLines[i - 1]) + 4;
+        }
+    }
 
-        if (ruleLine[0] != '\0' && ruleLine[1] != '\0')
+    /* If all rule lines fit within singlePageBudget without Back/Next items,
+     * use singlePageBudget so single-page rule sets do not split unnecessarily. */
+    if (totalRuleBytes <= singlePageBudget)
+    {
+        pageBudget = singlePageBudget;
+    }
+
+    for (int i = 1; i <= MAX_RULE_LINES; i++)
+    {
+        if (ruleLines[i - 1][0] != '\0' && ruleLines[i - 1][1] != '\0')
         {
             /* Account for SourceMod Panel.DrawText() formatting prefix and newline overhead. */
-            int lineLen = strlen(ruleLine) + 4;
-            if (remainingBytes <= 4)
+            int lineLen = strlen(ruleLines[i - 1]) + 4;
+            if (lineLen > pageBudget)
             {
-                truncatedRules = true;
-                break;
+                int safeCut = pageBudget - 4;
+                ruleLines[i - 1][safeCut] = '\0';
+                TrimIncompleteUtf8(ruleLines[i - 1], 0, safeCut);
+                lineLen = strlen(ruleLines[i - 1]) + 4;
             }
 
-            if (lineLen > remainingBytes)
+            if (!hasLineOnPage)
             {
-                int safeCut = remainingBytes - 4;
-                ruleLine[safeCut] = '\0';
-                TrimIncompleteUtf8(ruleLine, 0, safeCut);
-                truncatedRules = true;
+                if (totalPages >= MAX_PANEL_PAGES)
+                {
+                    break;
+                }
+                pageStartLine[totalPages] = i - 1;
+                pageEndLine[totalPages]   = i - 1;
+                currentBytes              = lineLen;
+                hasLineOnPage             = true;
             }
-
-            if (ruleLine[0] != '\0')
+            else if ((currentBytes + lineLen) <= pageBudget)
             {
-                panel.DrawText(ruleLine);
-                remainingBytes -= (strlen(ruleLine) + 4);
+                pageEndLine[totalPages] = i - 1;
+                currentBytes           += lineLen;
+            }
+            else
+            {
+                totalPages++;
+                if (totalPages >= MAX_PANEL_PAGES)
+                {
+                    hasLineOnPage = false;
+                    break;
+                }
+                pageStartLine[totalPages] = i - 1;
+                pageEndLine[totalPages]   = i - 1;
+                currentBytes              = lineLen;
+                hasLineOnPage             = true;
             }
         }
     }
 
-    if (truncatedRules)
+    if (hasLineOnPage)
     {
-        LogError("[WARN] Rules panel text exceeded Source radio menu byte limit (%d bytes); truncated rule lines to preserve menu options.", MAX_PANEL_PAYLOAD);
+        totalPages++;
+    }
+
+    if (totalPages <= 0)
+    {
+        totalPages = 1;
+        pageStartLine[0] = 0;
+        pageEndLine[0]   = -1;
+    }
+
+    if (g_Player[client].currentPage < 0 || g_Player[client].currentPage >= totalPages)
+    {
+        g_Player[client].currentPage = 0;
+    }
+
+    int activePage = g_Player[client].currentPage;
+    Panel panel = new Panel();
+
+    if (totalPages > 1)
+    {
+        char pagedTitle[MAX_MENU_TEXT_LENGTH];
+        FormatEx(pagedTitle, sizeof(pagedTitle), "%s (%d/%d)", title, activePage + 1, totalPages);
+        panel.SetTitle(pagedTitle);
+    }
+    else
+    {
+        panel.SetTitle(title);
+    }
+
+    for (int lineIdx = pageStartLine[activePage]; lineIdx <= pageEndLine[activePage]; lineIdx++)
+    {
+        if (ruleLines[lineIdx][0] != '\0' && ruleLines[lineIdx][1] != '\0')
+        {
+            panel.DrawText(ruleLines[lineIdx]);
+        }
     }
 
     if (showOptions)
@@ -1838,6 +1926,18 @@ void ShowRulesMenu(int client, bool voluntary = false)
         panel.DrawText(question);
         panel.CurrentKey = 4;
         panel.DrawItem(optionPrimary);
+
+        if (activePage > 0)
+        {
+            panel.CurrentKey = 6;
+            panel.DrawItem(optionBack);
+        }
+
+        if ((activePage + 1) < totalPages)
+        {
+            panel.CurrentKey = 7;
+            panel.DrawItem(optionNext);
+        }
 
         /* Place Disagree on key 9 instead of 5 to avoid accidental kicks from
          * common gameplay weapon/PDA/disguise/bomb slot 5 keypresses. */
@@ -1848,6 +1948,18 @@ void ShowRulesMenu(int client, bool voluntary = false)
     {
         panel.CurrentKey = 4;
         panel.DrawItem(optionPrimary);
+
+        if (activePage > 0)
+        {
+            panel.CurrentKey = 6;
+            panel.DrawItem(optionBack);
+        }
+
+        if ((activePage + 1) < totalPages)
+        {
+            panel.CurrentKey = 7;
+            panel.DrawItem(optionNext);
+        }
     }
 
     /* Set mandatory tracking state prior to panel.Send() when sending a mandatory
@@ -2205,6 +2317,23 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         return 0;
     }
 
+    /* Handle page navigation (slot 6 = Back, slot 7 = Next) on voluntary panels
+     * when mandatoryActive is false so players reading !rules can browse all pages. */
+    if (!g_Player[param1].mandatoryActive && action == MenuAction_Select && (param2 == 6 || param2 == 7))
+    {
+        g_Player[param1].currentPage += (param2 == 7) ? 1 : -1;
+        if (g_Player[param1].currentPage < 0)
+        {
+            g_Player[param1].currentPage = 0;
+        }
+        else if (g_Player[param1].currentPage >= MAX_PANEL_PAGES)
+        {
+            g_Player[param1].currentPage = MAX_PANEL_PAGES - 1;
+        }
+        ShowRulesMenu(param1, true);
+        return 0;
+    }
+
     /* Allow a late Agree selection (slot 4) to cancel a pending timeout kick or
      * record agreement if the client clicked Agree after a live ConVar toggle
      * cleared mandatoryActive while the panel was still open on their HUD. */
@@ -2240,8 +2369,6 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     if (action == MenuAction_Select)
     {
         /* Any menu slot selection proves the client is actively at their keyboard. */
-        bool hadPriorActed       = g_Player[param1].hasActed;
-        float priorLastInputTime = g_Player[param1].lastInputTime;
         float nowEngine = GetEngineTime();
         g_Player[param1].hasActed = true;
         g_Player[param1].sessionActed = true;
@@ -2249,6 +2376,24 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         if (g_Player[param1].actedSinceTime <= 0.0)
         {
             g_Player[param1].actedSinceTime = nowEngine;
+        }
+
+        /* Handle page navigation (slot 6 = Back, slot 7 = Next) while preserving
+         * mandatory enforcement state and original prompt timestamps. */
+        if (param2 == 6 || param2 == 7)
+        {
+            g_Player[param1].currentPage += (param2 == 7) ? 1 : -1;
+            if (g_Player[param1].currentPage < 0)
+            {
+                g_Player[param1].currentPage = 0;
+            }
+            else if (g_Player[param1].currentPage >= MAX_PANEL_PAGES)
+            {
+                g_Player[param1].currentPage = MAX_PANEL_PAGES - 1;
+            }
+            g_Player[param1].displayCount = 0;
+            ShowRulesMenu(param1, false);
+            return 0;
         }
 
         bool hadOptions     = g_Player[param1].optionsActive;
@@ -2300,21 +2445,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                                        IN_ATTACK3 | IN_ALT1 | IN_ALT2 | IN_ZOOM |
                                        IN_WEAPON1 | IN_WEAPON2 | IN_GRENADE1 |
                                        IN_GRENADE2 | IN_SCORE);
-            /* Require confirmed live input within 1.5s prior to slot 9 so players
-             * returning from Steam Overlay, console, or VGUI screens are re-prompted
-             * rather than unintentionally kicked on a stray keypress. */
-            bool hasRecentPriorInput = (hadPriorActed &&
-                                        priorLastInputTime > 0.0 &&
-                                        (nowEngine - priorLastInputTime) <= 1.5);
+            /* Do not require continuous movement within 1.5s prior to slot 9, as
+             * players naturally stop moving while reading the rules before pressing 9. */
             bool isLikelyAccidentalSlot9 = ((nowEngine - g_Player[param1].menuShownTime) < 2.0 ||
                                             (!wasAdminForced && g_Player[param1].combatUntilTime > nowEngine) ||
                                             (!wasAdminForced && g_Player[param1].lastWeaponSelectTime > 0.0 && (nowEngine - g_Player[param1].lastWeaponSelectTime) <= 1.5) ||
                                             (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
                                             (!wasAdminForced && g_Player[param1].lastChatTime > 0.0 && (nowEngine - g_Player[param1].lastChatTime) <= 2.0) ||
                                             (!wasAdminForced && (GetClientTeam(param1) <= 1 || !IsPlayerAlive(param1))) ||
-                                            (!wasAdminForced && !IsClientReadyForMenu(param1)) ||
-                                            (!wasAdminForced && !hasRecentPriorInput));
-            if (isLikelyAccidentalSlot9 && (wasAdminForced || g_Player[param1].exitDismissCount < 3))
+                                            (!wasAdminForced && !IsClientReadyForMenu(param1)));
+            if (isLikelyAccidentalSlot9 && (wasAdminForced || g_Player[param1].exitDismissCount < 1))
             {
                 g_Player[param1].exitDismissCount++;
                 g_Player[param1].adminForced = wasAdminForced;
@@ -2469,10 +2609,10 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         return 0;
                     }
 
-                    /* Query cl_showtextmsg before enforcing a timeout kick if the client
-                     * has not yet been warned or previously had HUD text suppressed, so
-                     * toggled cl_showtextmsg settings are re-verified accurately. */
-                    if (!g_Player[param1].hudChecked || g_Player[param1].hudSuppressed)
+                    /* Only defer a timeout kick for cl_showtextmsg verification when display
+                     * failures were observed or HUD suppression was already detected; otherwise
+                     * a successfully delivered panel that timed out kicks immediately. */
+                    if (g_Player[param1].hudSuppressed || (g_Player[param1].displayCount > 0 && !g_Player[param1].hudChecked))
                     {
                         g_Player[param1].panelHadOptions = false;
 
@@ -2974,5 +3114,6 @@ void EvaluateClientJoinRules(int client)
     }
 
     g_Player[client].adminForced = false;
+    g_Player[client].currentPage = 0;
     g_Player[client].StartRetryTimer();
 }

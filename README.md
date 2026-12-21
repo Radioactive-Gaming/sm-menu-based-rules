@@ -5,15 +5,16 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
 ## Features
 - **Automatic Rules on Join:** Shows the server rules menu automatically to new or returning players after they finish loading, pass admin checks, and join a team (including Spectator).
 - **Weapon-Safe Menu Keys:** Places **Yes** on key `4` and **No** on key `9` (or **Close** on key `4` in read-only mode) so players switching weapons with keys `1`-`3` never decline the rules by accident.
+- **Automatic Multi-Page Pagination:** Splits longer rule lists across up to 5 pages using **6. Back** and **7. Next** whenever total rule text exceeds Source's 511-byte radio panel limit, keeping **4. Yes** and **9. No** visible on every page without cutting off text.
 - **Remembered Agreements:** Saves when a player accepts the rules so they are not prompted again until `sm_showrules_expiration` hours pass (or never, when set to `0`).
 - **Interactive or Read-Only Modes:** Choose between required **4. Yes** / **9. No** prompts (`sm_showrules_showmenuoptions 1`) or an informational **4. Close** panel (`sm_showrules_showmenuoptions 0`).
 - **Chat & Admin Commands:** Players can view the rules anytime with `!rules` or `/rules`, and admins can send the rules menu to specific players with `sm_showrules`.
 - **Smart Protection Against Unfair Kicks:**
   - **Loading & Team Screens:** Waits until players finish reading the MOTD and pick a team and class (with a 5-second grace period in games without class selection).
   - **Combat, Chat & Competing Menus:** Delays prompts and timeout kicks while players are fighting, typing in chat (up to 3 deferrals per prompt cycle), or using another plugin's menu.
-  - **AFK, Overlays & Presence Verification:** Never kicks frozen players or genuinely AFK joiners who have not confirmed keyboard/mouse presence (`sessionActed`). Once a player confirms active presence on the map (including active Spectators after a 5-second MOTD settle window), timeout kicks trigger after the full prompt duration elapses (at least 10 seconds) even if they later switch to Spectator, self-kill, or pause movement.
+  - **AFK & Presence Verification:** Never kicks frozen players or genuinely AFK joiners who have not yet moved or interacted in-game. Once a player confirms active presence on the map (including active Spectators after a 5-second MOTD grace window), timeout kicks trigger after the full prompt duration elapses (at least 10 seconds) even if they later switch to Spectator, self-kill, or pause movement.
   - **Round, Revival & Map Transitions:** Pauses kicks during valid round ends, intermissions, map changes, restarts, team swaps, deaths/in-place revivals, and plugin reloads, and automatically re-queues pending join or admin-forced prompts interrupted by a map transition.
-  - **Accidental Keypress Protection:** Re-shows the rules menu instead of kicking up to 3 times per prompt cycle if a player presses `0` (Exit), sends an out-of-range `menuselect` command, or presses `9` (No) within 2 seconds of the menu opening, while switching weapons, sprinting/walking, firing or using abilities, during combat, while checking the scoreboard, right after chatting, while dead or spectating, or right after returning from the Steam Overlay or console. Beyond 3 dismissals in the same cycle, repeated dismissals are treated as an explicit refusal.
+  - **Accidental Keypress Protection:** Re-shows the rules menu up to 3 times if a player closes it with `0` (Exit) or sends an invalid menu selection (treating a 4th dismissal as a refusal), and re-shows it once if a player presses `9` (No) within 2 seconds of the menu opening, while switching weapons, moving/firing, during combat, while checking the scoreboard, right after chatting, or while dead or spectating. Pressing `9` deliberately while stationary to read the rules kicks immediately.
   - **Hidden HUD Text Warnings:** Checks if an active player (including active Spectators) has disabled game HUD text (`cl_showtextmsg 0`), warns them once in chat to re-enable it or type `!rules`, and gives them a full retry cycle before enforcing a display-failure kick (resetting the warning if `cl_showtextmsg 1` is restored, and enforcing the configured failure policy across repeated timeouts if `cl_showtextmsg 0` remains disabled).
 - **Admin Exemptions:** Automatically skips join prompts for admins (`ADMFLAG_GENERIC` or the `sm_showrules_bypass` override) unless `sm_showrules_showtoadmins` is enabled.
 - **Audit Logs & Name Safety:** Logs forced prompts and rule kicks to SourceMod logs, prevents duplicate kicks, validates saved timestamps against clock drift, and cleans hidden control characters from player names.
@@ -74,8 +75,8 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
 
 ---
 
-## Configuring Rules (`showrulesdata.phrases.txt`)
-Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 10 rule lines (`Rule Line 1` through `Rule Line 10`). Any line left blank (`""`) is automatically skipped when building the panel:
+## Configuring Rules
+Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 10 rule lines (`Rule Line 1` through `Rule Line 10`). Any line left blank (`""`) is automatically skipped when building the panel, and rule lists that exceed one radio panel page automatically paginate with **6. Back** and **7. Next**:
 
 ```text
 "Phrases"
@@ -127,24 +128,27 @@ Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 1
 2. **Weapon-Switch Key Guard (`1`-`3`)**
    - **Steps:** Press number keys **1**, **2**, or **3** while the mandatory rules menu is displayed.
    - **Expected Result:** Keys `1`-`3` do not trigger agreement, disagreement, or panel dismissal.
-3. **Returning Player Within Window & Map Changes**
+3. **Multi-Page Rules Navigation (`7. Next` / `6. Back`)**
+   - **Steps:** Configure all 10 rule lines with multi-sentence rules exceeding one radio panel page, open the rules menu (both mandatory and via `!rules`), and browse pages using **7** (**Next**) and **6** (**Back**).
+   - **Expected Result:** Title displays `(1/N)`, all 10 rule lines render completely across pages without mid-word truncation, **4. Yes** and **9. No** remain accessible on every page, and turning pages does not reset the prompt timeout or increment dismissal counts.
+4. **Returning Player Within Window & Map Changes**
    - **Steps:** Reconnect within `sm_showrules_expiration` hours after accepting, and transition across map changes.
    - **Expected Result:** Rules menu does not appear on join or across map changes.
-4. **Never-Expires Mode (`0`)**
+5. **Never-Expires Mode (`0`)**
    - **Steps:** Set `sm_showrules_expiration 0` and reconnect after previously accepting.
    - **Expected Result:** Player is exempted and the rules menu does not re-appear.
-5. **Corrupt / Future Timestamp & NTP Drift**
+6. **Corrupt / Future Timestamp & NTP Drift**
    - **Steps:** Set a corrupt (`0` or non-numeric) or far-future timestamp in ClientPrefs and reconnect; separately test a timestamp within 300 seconds of server time.
    - **Expected Result:** Timestamps within 300 seconds of server time are honored; corrupt or far-future cookies are rejected and the player is prompted again.
-6. **Admin Bypass**
+7. **Admin Bypass**
    - **Steps:** Connect as an admin (`b` flag or `sm_showrules_bypass` override) with `sm_showrules_showtoadmins 0`, then test with `1`.
    - **Expected Result:** Exempted when set to `0`; prompted on join when set to `1`.
 
 ### 3. Enforcement, Anti-Evasion & Commands
 
 1. **Disagree (`9. No`)**
-   - **Steps:** Press **9** (**No**) while alive and actively moving outside combat (at least 2.0s after the menu appears). Separately test pressing **9** within 2.0s of the menu opening, while switching weapons, during combat, while holding movement/sprint/walk/attack/ability keys or `Tab`, right after chatting, while dead or spectating, or right after returning from the Steam Overlay.
-   - **Expected Result:** Deliberate presses kick the player once and log a single audit entry. Accidental presses under any guarded condition re-display the rules menu up to 3 times per prompt cycle; a 4th dismissal in the same cycle kicks the player as an explicit refusal.
+   - **Steps:** Press **9** (**No**) while stationary and reading the menu (at least 2.0s after the menu appears). Separately test pressing **9** within 2.0s of the menu opening, while switching weapons, during combat, while holding movement/sprint/walk/attack/ability keys or `Tab`, right after chatting, or while dead or spectating.
+   - **Expected Result:** Deliberate presses kick the player immediately and log a single audit entry. Accidental presses under any guarded condition re-display the rules menu once; a 2nd press kicks the player as an explicit refusal.
 2. **Exit (`0`) & Timeout**
    - **Steps:** Press or hold **0** (**Exit**) while the rules menu is open. Separately let `sm_showrules_menutime` (at least 10s) expire while active outside combat and chat (including after spamming chat or `!rules`).
    - **Expected Result:** Pressing **0** re-displays the rules menu up to 3 times (throttled via the retry timer if pressed within 1 second) and kicks on the 4th dismissal; spamming `!rules` or sending more than 3 chat messages does not reset or indefinitely defer timeout enforcement, kicking the active player once and logs a single audit entry.
