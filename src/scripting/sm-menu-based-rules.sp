@@ -802,29 +802,26 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
     /* Only record active gameplay input while alive on an active team (team > 1);
      * Spectator camera-cycling buttons (team == 1) must not mark a player active
      * or bypass accidental slot9 protection. */
+    /* Cache engine time once per tick; fake clients are already excluded above. */
+    float nowEngine = GetEngineTime();
     if (hasFreshInput &&
-        !IsFakeClient(client) &&
         team >= 1 &&
         IsClientReadyForMenu(client))
     {
         /* Require a 5.0s settle window in Spectator (team == 1) so clicking to
          * dismiss the initial HTML MOTD VGUI screen does not falsely mark an AFK
          * spectator as actively present. */
-        float nowPresence = GetEngineTime();
         float requiredSettle = (team == 1) ? 5.0 : 1.0;
-        if ((nowPresence - g_Player[client].readySinceTime) >= requiredSettle)
+        if ((nowEngine - g_Player[client].readySinceTime) >= requiredSettle)
         {
             g_Player[client].sessionActed = true;
         }
     }
 
     if (hasOngoingInput &&
-        !IsFakeClient(client) &&
         isAliveActiveTeam &&
         IsClientReadyForMenu(client))
     {
-        float nowEngine = GetEngineTime();
-
         /* Track explicit weapon-select commands (number keys or scroll wheel) so
          * players actively switching weapons are not kicked by accidental slot9 hits. */
         if (hasWeaponSelect)
