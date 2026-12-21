@@ -694,10 +694,13 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
     bool isAliveActiveTeam  = (team > 1 && IsPlayerAlive(client));
     int effectiveButtons    = (buttons & ~IN_SCORE);
     int effectivePrevBtns   = (prevButtons & ~IN_SCORE);
-    bool hasMouseMove       = isAliveActiveTeam && (mouse[0] > 2 || mouse[0] < -2 || mouse[1] > 2 || mouse[1] < -2);
-    bool hasFreshInput      = (effectiveButtons != effectivePrevBtns) || (impulse != 0) || hasMouseMove;
+    bool hasDeliberateMouse = isAliveActiveTeam && (mouse[0] > 5 || mouse[0] < -5 || mouse[1] > 5 || mouse[1] < -5);
+    bool hasFineMouse       = isAliveActiveTeam && g_Player[client].hasActed && (mouse[0] != 0 || mouse[1] != 0);
+    bool hasHeldMovement    = isAliveActiveTeam && g_Player[client].hasActed && (effectiveButtons != 0);
+    bool hasFreshInput      = (effectiveButtons != effectivePrevBtns) || (impulse != 0) || hasDeliberateMouse;
+    bool hasOngoingInput    = hasFreshInput || hasFineMouse || hasHeldMovement;
 
-    if (hasFreshInput &&
+    if (hasOngoingInput &&
         !IsFakeClient(client) &&
         (team == 1 || isAliveActiveTeam) &&
         IsClientReadyForMenu(client))
@@ -716,7 +719,7 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
 
         if ((nowEngine - g_Player[client].readySinceTime) >= 1.0)
         {
-            if (!g_Player[client].hasActed)
+            if (!g_Player[client].hasActed && hasFreshInput)
             {
                 g_Player[client].hasActed = true;
                 g_Player[client].actedSinceTime = nowEngine;
@@ -724,7 +727,10 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
 
             /* Continuously refresh lastInputTime so mid-map AFK transitions
              * are distinguished from players actively playing during a prompt. */
-            g_Player[client].lastInputTime = nowEngine;
+            if (g_Player[client].hasActed)
+            {
+                g_Player[client].lastInputTime = nowEngine;
+            }
         }
     }
 
@@ -1036,11 +1042,18 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
 
         if (IsPlayerAlive(client))
         {
-            g_Player[client].hasActed       = false;
-            g_Player[client].actedSinceTime = 0.0;
-            g_Player[client].lastInputTime  = 0.0;
+            int currentButtons = GetClientButtons(client);
+            /* Reset stale pre-death activity flags unless the player is actively
+             * holding non-scoreboard controls right through respawn. */
+            if ((currentButtons & ~IN_SCORE) == 0)
+            {
+                g_Player[client].hasActed       = false;
+                g_Player[client].actedSinceTime = 0.0;
+                g_Player[client].lastInputTime  = 0.0;
+            }
+
             g_Player[client].combatUntilTime = 0.0;
-            g_Player[client].lastButtons    = GetClientButtons(client);
+            g_Player[client].lastButtons    = currentButtons;
         }
     }
 }
