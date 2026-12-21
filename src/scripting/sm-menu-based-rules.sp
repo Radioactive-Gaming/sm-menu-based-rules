@@ -2596,6 +2596,15 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
         g_Player[client].explicitDisagree = false;
         g_Player[client].displayFailureKickPending = false;
 
+        /* Clear accumulated display failure count and stale HUD suppression status
+         * so if this implicit kick is deferred and re-queued below, cl_showtextmsg
+         * is re-verified before another display-failure kick can be scheduled. */
+        if (wasDisplayFailureKick)
+        {
+            g_Player[client].displayCount = 0;
+            g_Player[client].hudChecked = false;
+        }
+
         /* Do not kick if the plugin was disabled, map intermission began,
          * Agree/Disagree enforcement was turned off, or the prompt was admin-forced
          * during the 0.5-second kick delay window. */
