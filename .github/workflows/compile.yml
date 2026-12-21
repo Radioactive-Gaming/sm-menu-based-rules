@@ -70,6 +70,25 @@ jobs:
             done < <(find src/translations -type f -name '*.phrases.txt' -print0)
           fi
 
+      # Audit all SourcePawn .sp and .inc files for Doxygen documentation and removed
+      # legacy SourcePawn constructs before compiling.
+      - name: Audit SourcePawn 1.12 compliance and Doxygen comments
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' sp_unit; do
+            # Ensure every SourcePawn unit contains at least one Doxygen comment block or line.
+            if ! grep -Eq '(^[[:space:]]*/\*\*|^[[:space:]]*///)' "${sp_unit}"; then
+              echo "Error: Missing Doxygen documentation comments in ${sp_unit}." >&2
+              exit 1
+            fi
+
+            # Reject keywords removed in SourcePawn 1.10-1.12 (functag, funcenum, decl, using).
+            if grep -En '^[[:space:]]*(functag|funcenum|decl|using)[[:space:]]+' "${sp_unit}"; then
+              echo "Error: Legacy or removed SourcePawn syntax detected in ${sp_unit}." >&2
+              exit 1
+            fi
+          done < <(find src/scripting -type f \( -name '*.sp' -o -name '*.inc' \) -print0)
+
       # Download and extract only the 64-bit SourcePawn compiler (spcomp64) and official
       # SourceMod 1.12 include headers from the official alliedmodders/sourcemod GitHub Releases.
       - name: Download and extract SourceMod 1.12 compiler
@@ -113,6 +132,12 @@ jobs:
           for sp_file in "${SP_FILES[@]}"; do
             plugin_name="$(basename "${sp_file}" .sp)"
             out_smx="build/addons/sourcemod/plugins/${plugin_name}.smx"
+
+            # Guard against duplicate .sp filenames in subdirectories silently overwriting each other.
+            if [ -e "${out_smx}" ]; then
+              echo "Error: Duplicate plugin output name ${out_smx} generated from ${sp_file}." >&2
+              exit 1
+            fi
             echo "Compiling ${sp_file} -> ${out_smx}"
             "${SPCOMP}" \
               "${sp_file}" \
