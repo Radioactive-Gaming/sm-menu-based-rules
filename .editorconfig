@@ -10,26 +10,7 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 4
 
-# SourcePawn source and header files.
-[*.{sp,inc}]
-indent_style = space
-indent_size = 4
-
-# SourceMod KeyValues translation and configuration files.
-[*.{txt,cfg}]
-indent_style = space
-indent_size = 4
-
-# GitHub Actions YAML workflows and CLion shared XML run configurations.
+# GitHub Actions YAML workflows and CLion shared XML run configurations override indent_size
+# while inheriting indent_style = space from [*] without duplicate property warnings.
 [*.{yml,yaml,xml}]
-indent_style = space
 indent_size = 2
-
-# GNU/Linux shell scripts and Doxygen configuration.
-[*.sh]
-indent_style = space
-indent_size = 4
-
-[Doxyfile]
-indent_style = space
-indent_size = 4
