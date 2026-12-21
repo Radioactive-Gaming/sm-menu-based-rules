@@ -250,6 +250,17 @@ enum struct Player
     }
 
     /**
+     * Clears the active panel options flag, resets the consecutive display
+     * failure counter, and re-queues the repeating retry timer.
+     */
+    void DeferMandatoryPrompt()
+    {
+        this.panelHadOptions = false;
+        this.displayCount    = 0;
+        this.StartRetryTimer(false);
+    }
+
+    /**
      * Starts or restarts the repeating menu display retry timer for this slot.
      *
      * @param resetAttempts  True to reset displayCount to 0 (new prompt), false
@@ -1093,12 +1104,8 @@ public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
  */
 public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
 {
-    g_PluginState.intermissionCalled = true;
-    CancelPendingKicks();
-    for (int i = 1; i <= MaxClients; i++)
-    {
-        g_Player[i].ClearHudState();
-    }
+    /* Latch intermission state, cancel pending kicks, and reset HUD checks via shared helper. */
+    LatchIntermissionState(true);
 }
 
 /**
@@ -1110,12 +1117,8 @@ public void Event_RoundWin(Event event, const char[] name, bool dontBroadcast)
  */
 public void Event_GameOver(Event event, const char[] name, bool dontBroadcast)
 {
-    g_PluginState.intermissionCalled = true;
-    CancelPendingKicks();
-    for (int i = 1; i <= MaxClients; i++)
-    {
-        g_Player[i].ClearHudState();
-    }
+    /* Latch intermission state, cancel pending kicks, and reset HUD checks via shared helper. */
+    LatchIntermissionState(true);
 }
 
 /**
@@ -1158,8 +1161,8 @@ public void Event_PlayerHurt(Event event, const char[] name, bool dontBroadcast)
  */
 public void EntityOutput_GameOver(const char[] output, int caller, int activator, float delay)
 {
-    g_PluginState.intermissionCalled = true;
-    CancelPendingKicks();
+    /* Latch intermission state and cancel pending kicks via shared helper. */
+    LatchIntermissionState(false);
 }
 
 /**
@@ -1216,6 +1219,26 @@ void CancelPendingKicks()
     for (int i = 1; i <= MaxClients; i++)
     {
         g_Player[i].CancelKick();
+    }
+}
+
+/**
+ * Latches intermission state, invalidates any pending delayed kick timers,
+ * and optionally clears per-slot HUD verification state across all clients.
+ *
+ * @param clearHud  True to reset cl_showtextmsg verification state on all slots.
+ */
+void LatchIntermissionState(bool clearHud = true)
+{
+    g_PluginState.intermissionCalled = true;
+    CancelPendingKicks();
+
+    if (clearHud)
+    {
+        for (int i = 1; i <= MaxClients; i++)
+        {
+            g_Player[i].ClearHudState();
+        }
     }
 }
 
@@ -2367,8 +2390,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                      */
                     if (g_PluginState.cookie != null && !g_Player[param1].cookiesCached)
                     {
-                        g_Player[param1].panelHadOptions = false;
-                        g_Player[param1].StartRetryTimer(false);
+                        /* Defer timeout enforcement while ClientPrefs cookies finish loading. */
+                        g_Player[param1].DeferMandatoryPrompt();
                         return 0;
                     }
 
@@ -2420,9 +2443,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         g_Player[param1].ShouldDeferForChat(nowEngine) ||
                         (!g_Player[param1].sessionActed && !activeGameplayReady))
                     {
-                        g_Player[param1].panelHadOptions = false;
-                        g_Player[param1].displayCount = 0;
-                        g_Player[param1].StartRetryTimer(false);
+                        /* Re-queue prompt cleanly via unified deferral helper. */
+                        g_Player[param1].DeferMandatoryPrompt();
                         return 0;
                     }
 
@@ -2484,9 +2506,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 {
                     /* Re-queue the mandatory prompt for the next round if it timed out
                      * during round-end/intermission rather than dropping enforcement. */
-                    g_Player[param1].panelHadOptions = false;
-                    g_Player[param1].displayCount = 0;
-                    g_Player[param1].StartRetryTimer(false);
+                    /* Re-queue prompt cleanly for the next round via unified deferral helper. */
+                    g_Player[param1].DeferMandatoryPrompt();
                     return 0;
                 }
                 g_Player[param1].panelHadOptions = false;
