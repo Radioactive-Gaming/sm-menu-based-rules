@@ -5,6 +5,7 @@ A SourceMod plugin that displays a configurable rules menu panel to players auto
 ## Features
 - **Automatic Rules on Join:** Shows the server rules menu automatically to new or returning players after they finish loading, pass admin checks, and join a team (including Spectator).
 - **Weapon-Safe Menu Keys:** Places **Yes** on key `4` and **No** on key `9` (or **Close** on key `4` in read-only mode) so players switching weapons with keys `1`-`3` never decline the rules by accident.
+- **Automatic Multi-Page Pagination:** Splits longer rule lists across up to 5 pages using **6. Back** and **7. Next** whenever total rule text exceeds Source's 511-byte radio panel limit, keeping **4. Yes** and **9. No** visible on every page without cutting off text.
 - **Remembered Agreements:** Saves when a player accepts the rules so they are not prompted again until `sm_showrules_expiration` hours pass (or never, when set to `0`).
 - **Interactive or Read-Only Modes:** Choose between required **4. Yes** / **9. No** prompts (`sm_showrules_showmenuoptions 1`) or an informational **4. Close** panel (`sm_showrules_showmenuoptions 0`).
 - **Chat & Admin Commands:** Players can view the rules anytime with `!rules` or `/rules`, and admins can send the rules menu to specific players with `sm_showrules`.

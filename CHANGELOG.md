@@ -7,8 +7,8 @@
 - **Smart Activity & Combat Detection:** Waits until players finish loading team/class screens and step out of active combat before showing the rules menu.
 - **Chat Warning Before Hidden-HUD Kicks:** Warns players in chat if their game HUD text is turned off (`cl_showtextmsg 0`), advising them to re-enable it or type `!rules` and giving them one full retry cycle (at least 3 attempts) before `sm_showrules_displayfailurekick` kicks them.
 - **Live Admin Updates & Last-Second Agreement Grace:** Immediately cancels pending prompts and kicks if a player's admin permissions finish loading late, and lets players cancel a timeout kick if they press `4. Yes` right as the menu expires.
+- **Automatic Multi-Page Rules Pagination:** Automatically splits longer rule sets across up to 5 pages with `6. Back` and `7. Next` navigation (showing `(page/total)` in the title) while keeping `4. Yes` and `9. No` accessible on every page without cutting off rule lines mid-sentence.
 - **Long Rule Line Protection:** Safely trims overly long rule lines without splitting special or non-English characters so the `Yes` and `No` buttons are never cut off at the bottom of the menu.
-- **Server Clock-Drift Tolerance:** Honors saved agreements up to 5 minutes ahead of server time so minor server clock adjustments do not force players to re-accept the rules.
 
 ### Changed
 - **Weapon-Safe Disagree Key (`9`):** Moved the `No` option from key `5` to key `9` so pressing `5` during gameplay (such as Spy disguise kits, Engineer PDAs, or bomb slots) never causes an accidental kick.
