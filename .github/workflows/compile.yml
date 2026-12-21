@@ -1,3 +1,5 @@
+# GitHub Actions workflow to compile and test all SourcePawn 1.12 plugins.
+# Runs strictly on GitHub-hosted ubuntu-latest runners without external runners.
 name: Compile Menu Based Rules
 
 on:
@@ -6,25 +8,31 @@ on:
       - main
       - code-fix
     paths:
-      - 'addons/sourcemod/scripting/**'
+      # Trigger CI whenever SourcePawn source files or this workflow change.
+      - 'src/scripting/**'
       - '.github/workflows/compile.yml'
   pull_request:
     branches:
       - main
     paths:
-      - 'addons/sourcemod/scripting/**'
+      # Validate SourcePawn compilation on pull requests targeting main.
+      - 'src/scripting/**'
       - '.github/workflows/compile.yml'
   workflow_dispatch:
 
 jobs:
   build:
-    name: Build sm-menu-based-rules.smx (SourceMod 1.12 64-bit)
+    name: Build All SourcePawn Plugins (SourceMod 1.12 64-bit)
+    # Enforce GitHub-hosted runner; external runners are prohibited by organization policy.
     runs-on: ubuntu-latest
 
     steps:
+      # Check out repository contents using the official GitHub first-party action.
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Download and extract only the 64-bit SourcePawn compiler (spcomp64) and official
+      # SourceMod 1.12 include headers from AlliedModders.
       - name: Download and extract SourceMod 1.12 compiler
         run: |
           set -euo pipefail
@@ -36,20 +44,44 @@ jobs:
           tar -xzf /tmp/sm/sourcemod.tar.gz -C /tmp/sm addons/sourcemod/scripting/spcomp64 addons/sourcemod/scripting/include
           chmod +x /tmp/sm/addons/sourcemod/scripting/spcomp64
 
-      - name: Compile plugin with spcomp64 (treat warnings as errors)
+      # Discover and compile every .sp file under src/scripting using spcomp64 with -E
+      # (treat all warnings as errors) to guarantee strict SourcePawn 1.12 64-bit compliance.
+      - name: Compile all plugins with spcomp64 (treat warnings as errors)
         run: |
           set -euo pipefail
           mkdir -p build/addons/sourcemod/plugins
-          /tmp/sm/addons/sourcemod/scripting/spcomp64 \
-            addons/sourcemod/scripting/sm-menu-based-rules.sp \
-            -i/tmp/sm/addons/sourcemod/scripting/include \
-            -iaddons/sourcemod/scripting/include \
-            -E \
-            -obuild/addons/sourcemod/plugins/sm-menu-based-rules.smx
+          SPCOMP="/tmp/sm/addons/sourcemod/scripting/spcomp64"
+          SM_INC="/tmp/sm/addons/sourcemod/scripting/include"
+          LOCAL_INC="src/scripting/include"
 
+          # Build optional local include flag only if src/scripting/include exists.
+          INC_ARGS=("-i${SM_INC}")
+          if [ -d "${LOCAL_INC}" ]; then
+            INC_ARGS+=("-i${LOCAL_INC}")
+          fi
+
+          # Iterate over all .sp files in src/scripting and fail immediately if none exist.
+          shopt -s nullglob
+          SP_FILES=(src/scripting/*.sp)
+          if [ ${#SP_FILES[@]} -eq 0 ]; then
+            echo "Error: No .sp files found in src/scripting." >&2
+            exit 1
+          fi
+
+          for sp_file in "${SP_FILES[@]}"; do
+            plugin_name="$(basename "${sp_file}" .sp)"
+            echo "Compiling ${sp_file} -> build/addons/sourcemod/plugins/${plugin_name}.smx"
+            "${SPCOMP}" \
+              "${sp_file}" \
+              "${INC_ARGS[@]}" \
+              -E \
+              -o"build/addons/sourcemod/plugins/${plugin_name}.smx"
+          done
+
+      # Upload all compiled .smx binaries as a build artifact using GitHub's official action.
       - name: Upload compiled .smx artifact
         uses: actions/upload-artifact@v4
         with:
           name: sm-menu-based-rules-sm1.12-x64
-          path: build/addons/sourcemod/plugins/sm-menu-based-rules.smx
+          path: build/addons/sourcemod/plugins/*.smx
           if-no-files-found: error
