@@ -144,8 +144,8 @@ Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 1
 ### 3. Enforcement, Anti-Evasion & Commands
 
 1. **Disagree (`9. No`)**
-   - **Steps:** Press **9** (**No**) while alive and actively moving outside combat (at least 2.0s after the menu appears). Separately test pressing **9** within 2.0s of the menu opening, while switching weapons, during combat, while holding movement/sprint/walk/attack/ability keys or `Tab`, right after chatting, while dead or spectating, or right after returning from the Steam Overlay.
-   - **Expected Result:** Deliberate presses kick the player once and log a single audit entry. Accidental presses under any guarded condition re-display the rules menu up to 3 times per prompt cycle; a 4th dismissal in the same cycle kicks the player as an explicit refusal.
+   - **Steps:** Press **9** (**No**) while stationary and reading the menu (at least 2.0s after the menu appears). Separately test pressing **9** within 2.0s of the menu opening, while switching weapons, during combat, while holding movement/sprint/walk/attack/ability keys or `Tab`, right after chatting, or while dead or spectating.
+   - **Expected Result:** Deliberate presses kick the player immediately and log a single audit entry. Accidental presses under any guarded condition re-display the rules menu once; a 2nd press kicks the player as an explicit refusal.
 2. **Exit (`0`) & Timeout**
    - **Steps:** Press or hold **0** (**Exit**) while the rules menu is open. Separately let `sm_showrules_menutime` (at least 10s) expire while active outside combat and chat (including after spamming chat or `!rules`).
    - **Expected Result:** Pressing **0** re-displays the rules menu up to 3 times (throttled via the retry timer if pressed within 1 second) and kicks on the 4th dismissal; spamming `!rules` or sending more than 3 chat messages does not reset or indefinitely defer timeout enforcement, kicking the active player once and logs a single audit entry.
