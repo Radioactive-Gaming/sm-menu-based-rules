@@ -58,10 +58,9 @@ BANNED_NATIVES = {
     "SQL_Connect",
     "SQL_TQuery",
 }
-LEGACY_COLON_TAGS = ("Float:", "String:", "bool:", "Handle:", "Action:")
 EXPENSIVE_TICK_CALLS = {"FindConVar", "RegClientCookie"}
 TICK_HOOKS = {"OnPlayerRunCmd", "OnGameFrame"}
-TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*:|[A-Za-z_][A-Za-z0-9_]*|[{}().;,]")
+TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[{}().;,]")
 
 
 def strip_comments_and_strings(source: str) -> str:
@@ -119,6 +118,7 @@ def collect_globals(clean_source: str) -> set[str]:
                 match = re.match(
                     r"^(?:static\s+|const\s+|stock\s+|public\s+)*[A-Za-z_][A-Za-z0-9_]*\s+([A-Za-z_][A-Za-z0-9_]*)",
                     stripped)
+                # Exclude SourceMod's myinfo struct and method keywords from mutable global tracking.
                 if match and match.group(1) not in {"function", "operator", "myinfo"}:
                     globals_found.add(match.group(1))
         depth += line.count("{") - line.count("}")
@@ -134,7 +134,7 @@ def lint_file(file_path: Path) -> list[str]:
     if not re.search(r"(^\s*/\*\*|^\s*///)", raw_text, re.MULTILINE):
         errors.append(f"{file_path}: Missing Doxygen documentation comments.")
 
-    # Enforce strict modern SourcePawn 1.12 directives on plugin entrypoints.
+    # Enforce strict SourcePawn 1.12 directives on plugin entrypoints.
     if file_path.suffix == ".sp":
         if not re.search(r"^\s*#pragma\s+semicolon\s+1\b", raw_text, re.MULTILINE):
             errors.append(f"{file_path}: Missing required '#pragma semicolon 1' directive.")
@@ -145,22 +145,26 @@ def lint_file(file_path: Path) -> list[str]:
     global_vars = collect_globals(clean_text)
 
     for line_no, line in enumerate(clean_text.splitlines(), start=1):
+        # Reject legacy Pawn colon tags (e.g. Float:, String:, bool:, Handle:, Action:).
+        legacy_tag = re.search(
+            r"(?<![A-Za-z0-9_:])(?:Float|String|bool|Handle|Action|void|any)\s*:(?!:)",
+            line,
+        )
+        if legacy_tag:
+            errors.append(
+                f"{file_path}:{line_no}: Legacy Pawn tag '{legacy_tag.group(0)}' detected; use transitional SourcePawn 1.12 types."
+            )
+
+        # Reject legacy 'new' variable declarations (allow 'new ArrayList(', 'new StringMap(', etc.).
+        if re.search(r"^\s*(?:static\s+|const\s+)?new\s+[A-Za-z_][A-Za-z0-9_]*\s*(?:\[|;|=|,)", line):
+            errors.append(f"{file_path}:{line_no}: Legacy 'new' variable declaration detected.")
+
         tokens = TOKEN_RE.findall(line)
         for tok in tokens:
             if tok in REMOVED_KEYWORDS:
                 errors.append(f"{file_path}:{line_no}: Removed SourcePawn keyword '{tok}'.")
             if tok in BANNED_NATIVES:
                 errors.append(f"{file_path}:{line_no}: Banned/deprecated native '{tok}'.")
-            if tok in LEGACY_COLON_TAGS:
-                errors.append(
-                    f"{file_path}:{line_no}: Legacy Pawn colon tag '{tok}'; use transitional SourcePawn 1.12 types."
-                )
-
-        # Block legacy Pawn 'new <ident>' variable declarations (allow 'new <ClassName>(' constructors).
-        if re.search(r"\bnew\s+[A-Za-z_][A-Za-z0-9_]*\s*(?:\[|;|=|,)", line):
-            errors.append(
-                f"{file_path}:{line_no}: Legacy 'new' variable declaration; use transitional SourcePawn 1.12 types."
-            )
 
         # Block repeating timers that omit TIMER_FLAG_NO_MAPCHANGE (prevents map-change handle leaks).
         if ("CreateTimer" in tokens or "CreateDataTimer" in tokens) and "TIMER_REPEAT" in tokens:
@@ -199,10 +203,10 @@ def lint_file(file_path: Path) -> list[str]:
                     errors.append(
                         f"{file_path}:{line_no}: Global variable '{tok}' referenced inside enum struct."
                     )
-            enum_depth += line.count("{") - line.count("}")
-            if enum_depth > 0:
+            if "{" in line:
                 enum_opened = True
-            elif enum_opened:
+            enum_depth += line.count("{") - line.count("}")
+            if enum_opened and enum_depth <= 0:
                 in_enum_struct = False
                 enum_opened = False
 
@@ -220,10 +224,10 @@ def lint_file(file_path: Path) -> list[str]:
                     errors.append(
                         f"{file_path}:{line_no}: Expensive native '{tok}' called inside {in_tick_hook}."
                     )
-            tick_depth += line.count("{") - line.count("}")
-            if tick_depth > 0:
+            if "{" in line:
                 tick_opened = True
-            elif tick_opened:
+            tick_depth += line.count("{") - line.count("}")
+            if tick_opened and tick_depth <= 0:
                 in_tick_hook = ""
                 tick_opened = False
 

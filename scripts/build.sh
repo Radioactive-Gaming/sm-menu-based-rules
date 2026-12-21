@@ -201,9 +201,17 @@ mkdir -p "${PKG_DIR}/addons/sourcemod/plugins" "${REL_DIR}"
 
 # 1. Enforce strict Unix LF line endings across all repository text files.
 echo "==> Verifying Unix LF line endings..."
-if grep -rnI $'\r' src/ scripts/ .github/ Doxyfile README.md CHANGELOG.md CONTRIBUTING.md CODE_OF_CONDUCT.md SECURITY.md .gitignore LICENSE; then
-    echo "Error: Windows CRLF line endings detected. Convert all files to Unix LF." >&2
-    exit 1
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    mapfile -d '' REPO_FILES < <(git ls-files -z)
+    if [ ${#REPO_FILES[@]} -gt 0 ] && printf '%s\0' "${REPO_FILES[@]}" | xargs -0 grep -nI $'\r'; then
+        echo "Error: Windows CRLF line endings detected. Convert all files to Unix LF." >&2
+        exit 1
+    fi
+else
+    if grep -rnI $'\r' src/ scripts/ .github/ Doxyfile; then
+        echo "Error: Windows CRLF line endings detected. Convert all files to Unix LF." >&2
+        exit 1
+    fi
 fi
 
 # Run shellcheck on scripts/build.sh if installed locally to enforce GNU/Linux shell standards.
@@ -243,10 +251,12 @@ fi
 
 # 5. Compile all .sp files in src/scripting with spcomp64 -E and verify SMX binary headers.
 echo "==> Compiling SourcePawn 1.12 plugins with ${SPCOMP}..."
-INC_ARGS=("-i${SM_INC}")
+# Prioritize repository-local includes ahead of global SourceMod includes.
+INC_ARGS=()
 if [ -d "${LOCAL_INC}" ]; then
     INC_ARGS+=("-i${LOCAL_INC}")
 fi
+INC_ARGS+=("-i${SM_INC}")
 
 mapfile -d '' SP_FILES < <(find src/scripting -type f -name '*.sp' -print0)
 if [ ${#SP_FILES[@]} -eq 0 ]; then
@@ -264,7 +274,8 @@ for sp_file in "${SP_FILES[@]}"; do
     fi
 
     echo "Compiling ${sp_file} -> ${out_smx}"
-    "${SPCOMP}" "${sp_file}" "${INC_ARGS[@]}" -E -o"${out_smx}"
+    # Enforce strict semicolons (--require-semicolons), full optimization (-O2), and warnings-as-errors (-E).
+    "${SPCOMP}" "${sp_file}" "${INC_ARGS[@]}" --require-semicolons -O2 -E -o"${out_smx}"
 
     if [ ! -s "${out_smx}" ]; then
         echo "Error: Compiled binary ${out_smx} is missing or empty." >&2
@@ -274,6 +285,13 @@ for sp_file in "${SP_FILES[@]}"; do
     magic_hex="$(od -An -tx1 -N4 "${out_smx}" | tr -d ' \n')"
     if [ "${magic_hex}" != "46465053" ]; then
         echo "Error: Invalid SMX header (${magic_hex}) in ${out_smx}; expected 46465053 (little-endian SPFF)." >&2
+        exit 1
+    fi
+
+    # Reject legacy SMX v1.1 (0101) binaries; SourcePawn 1.12 emits modern SMX v1.2+ (0201).
+    smx_ver_hex="$(od -An -tx1 -j4 -N2 "${out_smx}" | tr -d ' \n')"
+    if [ "${smx_ver_hex}" = "0101" ] || [ -z "${smx_ver_hex}" ]; then
+        echo "Error: Legacy or invalid SMX container version (${smx_ver_hex}) in ${out_smx}." >&2
         exit 1
     fi
 done
