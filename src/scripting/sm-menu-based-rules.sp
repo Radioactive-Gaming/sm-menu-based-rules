@@ -2157,15 +2157,17 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             bool hasRecentPriorInput = (hadPriorActed &&
                                         priorLastInputTime > 0.0 &&
                                         (nowSlot9 - priorLastInputTime) <= 1.5);
-            if ((nowSlot9 - g_Player[param1].menuShownTime) < 2.0 ||
-                (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
-                (!wasAdminForced && g_Player[param1].lastWeaponSelectTime > 0.0 && (nowSlot9 - g_Player[param1].lastWeaponSelectTime) <= 1.5) ||
-                (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
-                (!wasAdminForced && g_Player[param1].lastChatTime > 0.0 && (nowSlot9 - g_Player[param1].lastChatTime) <= 2.0) ||
-                (!wasAdminForced && (GetClientTeam(param1) <= 1 || !IsPlayerAlive(param1))) ||
-                (!wasAdminForced && !IsClientReadyForMenu(param1)) ||
-                (!wasAdminForced && !hasRecentPriorInput))
+            bool isLikelyAccidentalSlot9 = ((nowSlot9 - g_Player[param1].menuShownTime) < 2.0 ||
+                                            (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
+                                            (!wasAdminForced && g_Player[param1].lastWeaponSelectTime > 0.0 && (nowSlot9 - g_Player[param1].lastWeaponSelectTime) <= 1.5) ||
+                                            (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
+                                            (!wasAdminForced && g_Player[param1].lastChatTime > 0.0 && (nowSlot9 - g_Player[param1].lastChatTime) <= 2.0) ||
+                                            (!wasAdminForced && (GetClientTeam(param1) <= 1 || !IsPlayerAlive(param1))) ||
+                                            (!wasAdminForced && !IsClientReadyForMenu(param1)) ||
+                                            (!wasAdminForced && !hasRecentPriorInput));
+            if (isLikelyAccidentalSlot9 && (wasAdminForced || g_Player[param1].exitDismissCount < 3))
             {
+                g_Player[param1].exitDismissCount++;
                 g_Player[param1].adminForced = wasAdminForced;
                 /* Throttle rapid accidental slot9 re-displays (< 1.0s since menuShownTime)
                  * via StartRetryTimer() so holding key 9 cannot flood usermessages. */
