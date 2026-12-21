@@ -1290,6 +1290,12 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
             }
         }
     }
+    else
+    {
+        /* Mark warning phase complete if the mod/client does not expose cl_showtextmsg
+         * so timeout enforcement still proceeds normally after the initial grace cycle. */
+        g_Player[client].hudWarningSent = true;
+    }
 }
 
 /**
@@ -1687,10 +1693,12 @@ void ShowRulesMenu(int client, bool voluntary = false)
                 else
                 {
                     g_Player[client].ClearRetryTimerRef();
+                    bool wasAdminForcedSend = g_Player[client].adminForced;
+                    g_Player[client].adminForced = false;
 
                     bool isExemptAdmin = (!g_PluginState.showToAdmins &&
                                           CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
-                    if (g_PluginState.displayFailureKick && showOptions && !g_Player[client].adminForced && !isExemptAdmin)
+                    if (g_PluginState.displayFailureKick && showOptions && !wasAdminForcedSend && !isExemptAdmin)
                     {
                         g_Player[client].ScheduleKick();
                     }
@@ -1759,7 +1767,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
      * the client pressed Agree on the exact tick MenuCancel_Timeout fired. */
     if (!g_Player[param1].mandatoryActive)
     {
-        if (action == MenuAction_Select && param2 == 4 && g_Player[param1].kickPending)
+        if (action == MenuAction_Select && param2 == 4 &&
+            (g_Player[param1].kickPending || !g_PluginState.showMenuOptions))
         {
             /* Player actively selected Agree; mark input as confirmed. */
             float nowEngine = GetEngineTime();
