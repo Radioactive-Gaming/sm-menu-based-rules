@@ -2663,6 +2663,20 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
             return Plugin_Stop;
         }
 
+        /**
+         * Abort implicit kicks and re-queue if the client entered active combat
+         * or sent a chat message during the 0.5-second kick delay window.
+         */
+        float nowEngine = GetEngineTime();
+        bool recentlyChatted = (g_Player[client].lastChatTime > 0.0 &&
+                                (nowEngine - g_Player[client].lastChatTime) <= 5.0);
+        if (!wasExplicitDisagree &&
+            (g_Player[client].combatUntilTime > nowEngine || recentlyChatted))
+        {
+            g_Player[client].StartRetryTimer(false);
+            return Plugin_Stop;
+        }
+
         /* Abort kick if the client already holds a valid, unexpired agreement
          * (guards against timeout/selection race conditions during the kick delay). */
         if (g_Player[client].HasValidAgreement(GetTime(), g_PluginState.expiration))
