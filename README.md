@@ -100,20 +100,19 @@ Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 1
 
 ## Compiling from Source
 1. Ensure SourceMod 1.12+ (`spcomp64` and its `include/` directory) is available on your build host.
-2. Run the automated GNU/Linux build and verification script from the repository root (pass `SPCOMP64=/path/to/spcomp64` if `spcomp64` is not in `PATH`):
+2. Run the automated GNU/Linux build and verification script from the repository root (optionally pass the path to `spcomp64` as an argument if it is not in `PATH`):
    ```bash
-   SPCOMP64=/path/to/sourcemod/scripting/spcomp64 ./scripts/build.sh
+   ./scripts/build.sh /path/to/sourcemod/scripting/spcomp64
    ```
-2. Validate translation key and format-specifier parity (`Python 3.13+`):
+3. Or run individual verification steps manually:
    ```bash
+   # Validate translation key and format-specifier parity (Python 3.13+)
    python3 scripts/validate_translations.py src/translations
-   ```
-3. From the repository root, run the 64-bit SourcePawn compiler with warnings treated as errors (`-E`):
-   ```bash
+
+   # Compile with 64-bit SourcePawn compiler (warnings treated as errors)
    /path/to/sourcemod/scripting/spcomp64 src/scripting/sm-menu-based-rules.sp -i/path/to/sourcemod/scripting/include -E -o sm-menu-based-rules.smx
-   ```
-4. (Optional) Generate and verify Doxygen HTML documentation into `build/docs/html/`:
-   ```bash
+
+   # (Optional) Generate and verify Doxygen HTML documentation into build/docs/html/
    doxygen Doxyfile
    ```
 

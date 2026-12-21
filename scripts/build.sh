@@ -9,14 +9,32 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${REPO_ROOT}"
 
-# Allow overriding compiler and include paths via environment variables while providing sensible defaults.
-SPCOMP="${SPCOMP64:-$(command -v spcomp64 || true)}"
+# Parse optional CLI argument for the spcomp64 path or --help.
+CLI_SPCOMP=""
+if [ $# -gt 1 ]; then
+    echo "Usage: $0 [/path/to/spcomp64]" >&2
+    exit 2
+elif [ $# -eq 1 ]; then
+    case "$1" in
+        -h|--help)
+            echo "Usage: $0 [/path/to/spcomp64]"
+            echo "Builds, validates, documents, and packages Menu Based Rules using spcomp64."
+            exit 0
+            ;;
+        *)
+            CLI_SPCOMP="$1"
+            ;;
+    esac
+fi
+
+# Resolve spcomp64 path from CLI argument, SPCOMP64 env var, PATH, or /opt/sourcemod default.
+SPCOMP="${CLI_SPCOMP:-${SPCOMP64:-$(command -v spcomp64 || true)}}"
 if [ -z "${SPCOMP}" ] && [ -x "/opt/sourcemod/scripting/spcomp64" ]; then
     SPCOMP="/opt/sourcemod/scripting/spcomp64"
 fi
 
 if [ -z "${SPCOMP}" ] || [ ! -x "${SPCOMP}" ]; then
-    echo "Error: spcomp64 executable not found. Set SPCOMP64=/path/to/spcomp64 or add it to PATH." >&2
+    echo "Error: spcomp64 executable not found. Pass /path/to/spcomp64 as an argument, set SPCOMP64, or add it to PATH." >&2
     exit 1
 fi
 
