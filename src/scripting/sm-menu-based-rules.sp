@@ -154,6 +154,17 @@ enum struct Player
     }
 
     /**
+     * Clears active panel display tracking flags without altering retry timers,
+     * HUD verification state, or pending kicks.
+     */
+    void ClearActivePanelState()
+    {
+        this.mandatoryActive = false;
+        this.optionsActive   = false;
+        this.panelHadOptions = false;
+    }
+
+    /**
      * Resets all transient rules prompt, HUD check, and pending kick state
      * fields while preserving connection-lifetime fields (such as index,
      * userId, agreedTimestamp, adminChecked, and cookiesCached).
@@ -166,10 +177,8 @@ enum struct Player
         this.chatDeferCount            = 0;
         this.exitDismissCount          = 0;
         this.firstPromptTime           = 0.0;
-        this.mandatoryActive           = false;
         this.replacingPanel            = false;
-        this.optionsActive             = false;
-        this.panelHadOptions           = false;
+        this.ClearActivePanelState();
         if (!keepAdminForced)
         {
             this.adminForced           = false;
@@ -226,6 +235,18 @@ enum struct Player
             return true;
         }
         return false;
+    }
+
+    /**
+     * Stops any active retry timer and resets all transient rules prompt,
+     * HUD check, and pending kick state fields.
+     *
+     * @param keepAdminForced  True to preserve adminForced across state clear.
+     */
+    void CancelPrompt(bool keepAdminForced = false)
+    {
+        delete this.retryTimer;
+        this.ClearPromptState(keepAdminForced);
     }
 
     /**
@@ -749,9 +770,8 @@ public void OnRebuildAdminCache(AdminCachePart part)
             !IsFakeClient(i) &&
             !g_Player[i].adminForced && IsClientRulesExempt(i))
         {
-            delete g_Player[i].retryTimer;
             /* Clear pending prompt and kick state for newly exempt admins. */
-            g_Player[i].ClearPromptState();
+            g_Player[i].CancelPrompt();
         }
     }
 }
@@ -958,9 +978,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
         {
             for (int i = 1; i <= MaxClients; i++)
             {
-                delete g_Player[i].retryTimer;
                 /* Clear all active prompt and pending kick state when disabled live. */
-                g_Player[i].ClearPromptState();
+                g_Player[i].CancelPrompt();
             }
         }
     }
@@ -977,9 +996,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             {
                 if (!g_Player[i].adminForced)
                 {
-                    delete g_Player[i].retryTimer;
                     /* Clear non-forced join prompt and pending kick state. */
-                    g_Player[i].ClearPromptState();
+                    g_Player[i].CancelPrompt();
                 }
             }
         }
@@ -997,9 +1015,8 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 if (IsClientInGame(i) &&
                     !g_Player[i].adminForced && IsClientRulesExempt(i))
                 {
-                    delete g_Player[i].retryTimer;
                     /* Clear non-forced prompt and kick state for exempt admins. */
-                    g_Player[i].ClearPromptState();
+                    g_Player[i].CancelPrompt();
                 }
             }
         }
@@ -1855,9 +1872,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
             /* Clear mandatoryActive on send failure; if a synchronous MenuCancel_NoDisplay
              * already handled retry scheduling, avoid double-incrementing displayCount. */
             bool alreadyHandled = (showOptions && !g_Player[client].mandatoryActive);
-            g_Player[client].mandatoryActive = false;
-            g_Player[client].optionsActive   = false;
-            g_Player[client].panelHadOptions = false;
+            g_Player[client].ClearActivePanelState();
 
             if (alreadyHandled)
             {
@@ -1872,9 +1887,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
             /* Clear active mandatory flags if send failed during intermission,
              * while preserving adminForced and resetting stale pre-intermission
              * retry attempts before re-queuing for the next round. */
-            g_Player[client].mandatoryActive = false;
-            g_Player[client].optionsActive   = false;
-            g_Player[client].panelHadOptions = false;
+            g_Player[client].ClearActivePanelState();
             g_Player[client].StartRetryTimer(true);
         }
     }
