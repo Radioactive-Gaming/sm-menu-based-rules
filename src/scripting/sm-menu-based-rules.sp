@@ -668,7 +668,7 @@ public void OnClientCookiesCached(int client)
         g_PluginState.cookie.SetInt(client, g_Player[client].agreedTimestamp);
     }
 
-    if (g_Player[client].adminChecked)
+    if (g_Player[client].adminChecked && !g_Player[client].hasCompletedJoinCheck)
     {
         EvaluateClientJoinRules(client);
     }
