@@ -1645,47 +1645,25 @@ bool ShouldCountDisplayFailure(int client)
         return false;
     }
 
-    /**
-     * Require recent post-readiness input within the last 15.0 seconds so
-     * players who moved earlier in the map and later went AFK in spawn
-     * do not accumulate display-failure kicks while away from keyboard.
-     */
     bool recentlyActive = g_Player[client].hasActed &&
                           g_Player[client].lastInputTime > 0.0 &&
                           ((nowEngine - g_Player[client].lastInputTime) <= 15.0);
 
-    if (!recentlyActive)
+    /* Require either recent alive gameplay input (within 15.0s) or confirmed
+     * map presence (sessionActed) so truly AFK spawn/MOTD clients are not
+     * penalized, while active players or Spectators with cl_showtextmsg 0
+     * cannot evade display-failure warnings and kicks between 3.0s timer ticks. */
+    if (!recentlyActive && !g_Player[client].sessionActed)
     {
         return false;
     }
 
-    /**
-     * Require fresh input within the last 3.0 seconds (one retry interval).
-     * When a player opens chat (messagemode/messagemode2), the Steam Overlay, an
-     * external VGUI window (e.g., plugin MOTD), or Alt-Tabs with a stuck/toggle-bound
-     * button held, fresh input transitions cease while VGUI suppresses radio panels;
-     * unconditionally requiring fresh input within the current retry window prevents
-     * kicking players in VGUI overlays or with held keys.
-     */
-    if ((nowEngine - g_Player[client].lastInputTime) > 3.0)
-    {
-        return false;
-    }
-
-    /* Active-team players (team > 1) must currently be alive and have sent at least
-     * one recent post-ready control/menu input before display failures count
-     * toward kicks, preventing dead players in single-life rounds from being kicked. */
     if (IsPlayerAlive(client))
     {
         g_Player[client].hasSpawned = true;
-        return true;
     }
 
-    /* Once a client has confirmed active presence this map (sessionActed), allow
-     * display-failure tracking for Spectators and dead players as well so clients
-     * with cl_showtextmsg 0 cannot evade display-failure warnings and kicks
-     * indefinitely by camping in Spectator. */
-    return g_Player[client].sessionActed;
+    return true;
 }
 
 /**
