@@ -2001,7 +2001,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
              * confirmed recent alive input (or after going AFK/opening an overlay),
              * while viewing the scoreboard (IN_SCORE), right after chatting, or while
              * dead/spectating (where slot9 camera/HUD binds are common) by re-showing
-             * the panel once instead of kicking. */
+             * the panel once instead of kicking. Also defer if the client is not yet
+             * fully clear of team/class VGUI readiness checks. */
             float nowSlot9 = GetEngineTime();
             int activeActionButtons = (IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT |
                                        IN_JUMP | IN_DUCK | IN_USE | IN_RELOAD |
@@ -2015,6 +2016,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 (!wasAdminForced && (GetClientButtons(param1) & activeActionButtons) != 0) ||
                 (!wasAdminForced && g_Player[param1].lastChatTime > 0.0 && (nowSlot9 - g_Player[param1].lastChatTime) <= 2.0) ||
                 (!wasAdminForced && (GetClientTeam(param1) <= 1 || !IsPlayerAlive(param1))) ||
+                (!wasAdminForced && !IsClientReadyForMenu(param1)) ||
                 (!wasAdminForced && !hasRecentPriorInput))
             {
                 g_Player[param1].adminForced = wasAdminForced;
@@ -2303,9 +2305,11 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
                 /* Re-queue without incrementing displayCount if the client has not
                  * finished team/class selection yet, is still within the VGUI/MOTD
-                 * settle window, or another menu took the slot on the same tick. */
+                 * settle window, has frozen controls (e.g., round-start freezetime),
+                 * or another menu took the slot on the same tick. */
                 if (!g_PluginState.intermissionCalled && IsServerProcessing() &&
-                    (!ShouldCountDisplayFailure(param1) || GetClientMenu(param1) != MenuSource_None))
+                    (IsClientControlsFrozen(param1) || !ShouldCountDisplayFailure(param1) ||
+                     GetClientMenu(param1) != MenuSource_None))
                 {
                     g_Player[param1].StartRetryTimer(false);
                     return 0;
