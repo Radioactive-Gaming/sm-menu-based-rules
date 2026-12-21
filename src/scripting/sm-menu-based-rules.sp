@@ -882,6 +882,12 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             }
         }
     }
+    else
+    {
+        /* Mark warning phase complete if the mod/client does not expose cl_showtextmsg
+         * so timeout enforcement still proceeds normally after the initial grace cycle. */
+        g_Player[client].hudWarningSent = true;
+    }
 }
 
 /**
@@ -1289,12 +1295,6 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
                 i += 2;
             }
         }
-    }
-    else
-    {
-        /* Mark warning phase complete if the mod/client does not expose cl_showtextmsg
-         * so timeout enforcement still proceeds normally after the initial grace cycle. */
-        g_Player[client].hudWarningSent = true;
     }
 }
 
@@ -1842,7 +1842,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
              * or while actively engaged in combat by re-showing the panel once. */
             float nowSlot9 = GetEngineTime();
             if ((nowSlot9 - g_Player[param1].menuShownTime) < 1.5 ||
-                (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9))
+                (!wasAdminForced && g_Player[param1].combatUntilTime > nowSlot9) ||
+                (!wasAdminForced && !g_Player[param1].hasActed))
             {
                 g_Player[param1].adminForced = wasAdminForced;
                 ShowRulesMenu(param1, false);
@@ -1982,8 +1983,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                      * sm_showrules_displayfailurekick 0 is respected. */
                     if (g_Player[param1].hudSuppressed && !g_PluginState.displayFailureKick)
                     {
-                        g_Player[param1].displayCount = 0;
-                        g_Player[param1].StartRetryTimer(false);
+                        g_Player[param1].ClearRetryTimerRef();
+                        g_Player[param1].adminForced = false;
                         return 0;
                     }
 
