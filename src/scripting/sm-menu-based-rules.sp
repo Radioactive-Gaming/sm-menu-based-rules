@@ -1848,6 +1848,48 @@ void ShowRulesMenu(int client, bool voluntary = false)
 }
 
 /**
+ * Broadcasts a sanitized public chat notice when a player declines the rules.
+ *
+ * @param client    Client index who declined the rules.
+ */
+void AnnouncePublicDisagreement(int client)
+{
+    char rawClientName[MAX_NAME_LENGTH];
+    char safeClientName[MAX_NAME_LENGTH];
+    GetClientName(client, rawClientName, sizeof(rawClientName));
+    SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
+
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) && !IsFakeClient(i))
+        {
+            PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
+        }
+    }
+}
+
+/**
+ * Dispatches an asynchronous QueryClientConVar check for cl_showtextmsg and
+ * falls back safely if the engine rejects the query.
+ *
+ * @param client    Client index to query.
+ */
+void QueryClientHudTextMsg(int client)
+{
+    g_Player[client].hudChecked = false;
+    g_Player[client].awaitingHudQuery = true;
+    if (QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg) == QUERYCOOKIE_FAILED)
+    {
+        /* SourceMod will not invoke OnQueryShowTextMsg when the query fails
+         * to dispatch; clear awaitingHudQuery and treat cl_showtextmsg as
+         * unsupported so the state machine never stalls waiting for a callback. */
+        g_Player[client].awaitingHudQuery = false;
+        g_Player[client].hudChecked = true;
+        g_Player[client].hudSuppressed = false;
+    }
+}
+
+/**
  * Handles both synchronous panel.Send() failures and asynchronous
  * MenuCancel_NoDisplay cancellations using a single unified retry, HUD ConVar
  * verification, and display-failure kick state machine.
@@ -1930,18 +1972,8 @@ void HandleMenuDisplayFailure(int client, bool hadOptions, bool checkValidAgreem
                  * suppressed after the grace cycle. */
                 g_Player[client].displayCount = 0;
                 g_Player[client].hudWarningSent = true;
-                g_Player[client].hudChecked = false;
                 g_Player[client].hudSuppressed = false;
-                g_Player[client].awaitingHudQuery = true;
-                if (QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg) == QUERYCOOKIE_FAILED)
-                {
-                    /* SourceMod will not invoke OnQueryShowTextMsg when the query fails
-                     * to dispatch; clear awaitingHudQuery and treat cl_showtextmsg as
-                     * unsupported so the state machine never stalls waiting for a callback. */
-                    g_Player[client].awaitingHudQuery = false;
-                    g_Player[client].hudChecked = true;
-                    g_Player[client].hudSuppressed = false;
-                }
+                QueryClientHudTextMsg(client);
 
                 if (IsClientInGame(client))
                 {
@@ -1962,14 +1994,7 @@ void HandleMenuDisplayFailure(int client, bool hadOptions, bool checkValidAgreem
                  * a transient VGUI/buy-menu overlay blocked the panel rather than HUD
                  * suppression—keep retrying without kicking. */
                 g_Player[client].displayCount = 0;
-                g_Player[client].hudChecked = false;
-                g_Player[client].awaitingHudQuery = true;
-                if (QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg) == QUERYCOOKIE_FAILED)
-                {
-                    g_Player[client].awaitingHudQuery = false;
-                    g_Player[client].hudChecked = true;
-                    g_Player[client].hudSuppressed = false;
-                }
+                QueryClientHudTextMsg(client);
                 g_Player[client].StartRetryTimer(false);
             }
             else
@@ -2191,18 +2216,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
              * and join enforcement (or an admin-forced prompt) are still active. */
             if (!isExemptAdmin && g_PluginState.showMenuOptions && (g_PluginState.showOnJoin || wasAdminForced))
             {
-                char rawClientName[MAX_NAME_LENGTH];
-                char safeClientName[MAX_NAME_LENGTH];
-                GetClientName(param1, rawClientName, sizeof(rawClientName));
-                SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
-
-                for (int i = 1; i <= MaxClients; i++)
-                {
-                    if (IsClientInGame(i) && !IsFakeClient(i))
-                    {
-                        PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
-                    }
-                }
+                AnnouncePublicDisagreement(param1);
             }
 
             /* Do not kick players when the rules panel was triggered manually
@@ -2246,18 +2260,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                                       CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
                 if (!isExemptAdmin && g_PluginState.showMenuOptions && g_PluginState.showOnJoin)
                 {
-                    char rawClientName[MAX_NAME_LENGTH];
-                    char safeClientName[MAX_NAME_LENGTH];
-                    GetClientName(param1, rawClientName, sizeof(rawClientName));
-                    SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
-
-                    for (int i = 1; i <= MaxClients; i++)
-                    {
-                        if (IsClientInGame(i) && !IsFakeClient(i))
-                        {
-                            PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
-                        }
-                    }
+                    AnnouncePublicDisagreement(param1);
                     g_Player[param1].ScheduleKick(0.5, true);
                 }
             }
@@ -2407,14 +2410,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                         bool wasHudChecked = g_Player[param1].hudChecked;
                         /* Clear stale hudChecked state before dispatching a fresh query so
                          * concurrent NoDisplay retries wait for the new ConVar response. */
-                        g_Player[param1].hudChecked = false;
-                        g_Player[param1].awaitingHudQuery = true;
-                        if (QueryClientConVar(param1, "cl_showtextmsg", OnQueryShowTextMsg) == QUERYCOOKIE_FAILED)
-                        {
-                            g_Player[param1].awaitingHudQuery = false;
-                            g_Player[param1].hudChecked = true;
-                            g_Player[param1].hudSuppressed = false;
-                        }
+                        QueryClientHudTextMsg(param1);
 
                         /* On the first check, query cl_showtextmsg and grant one full retry cycle;
                          * if already checked and still suppressed, re-queue only if failure kicks
@@ -2526,18 +2522,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                                               CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true));
                         if (!isExemptAdmin && g_PluginState.showMenuOptions && g_PluginState.showOnJoin)
                         {
-                            char rawClientName[MAX_NAME_LENGTH];
-                            char safeClientName[MAX_NAME_LENGTH];
-                            GetClientName(param1, rawClientName, sizeof(rawClientName));
-                            SanitizeClientName(rawClientName, safeClientName, sizeof(safeClientName));
-
-                            for (int i = 1; i <= MaxClients; i++)
-                            {
-                                if (IsClientInGame(i) && !IsFakeClient(i))
-                                {
-                                    PrintToChat(i, "[SM] %s %t", safeClientName, "Player disagreed public");
-                                }
-                            }
+                            AnnouncePublicDisagreement(param1);
                             g_Player[param1].ScheduleKick(0.5, true);
                         }
                     }
