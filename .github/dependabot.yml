@@ -15,5 +15,10 @@ updates:
     commit-message:
       prefix: "ci"
       include: "scope"
+    # Combine all GitHub Actions dependency updates into a single weekly pull request.
+    groups:
+      github-actions:
+        patterns:
+          - "*"
     # Limit concurrent Dependabot PRs to avoid noise.
     open-pull-requests-limit: 5
