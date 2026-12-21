@@ -1061,14 +1061,12 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
         if (IsPlayerAlive(client))
         {
             int currentButtons = GetClientButtons(client);
-            /* Reset stale pre-death activity flags unless the player is actively
-             * holding non-scoreboard controls right through respawn. */
-            if ((currentButtons & ~IN_SCORE) == 0)
-            {
-                g_Player[client].hasActed       = false;
-                g_Player[client].actedSinceTime = 0.0;
-                g_Player[client].lastInputTime  = 0.0;
-            }
+            /* Always reset stale pre-death activity flags on respawn so stuck or
+             * Alt-Tabbed held keys across death cannot preserve pre-death timestamps
+             * without fresh post-spawn input. */
+            g_Player[client].hasActed       = false;
+            g_Player[client].actedSinceTime = 0.0;
+            g_Player[client].lastInputTime  = 0.0;
 
             g_Player[client].combatUntilTime = 0.0;
             g_Player[client].lastButtons    = currentButtons;
@@ -1980,6 +1978,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     if ((nowEngine - g_Player[param1].menuShownTime) < minRequiredDisplay ||
                         !IsClientReadyForMenu(param1) ||
                         IsClientControlsFrozen(param1) ||
+                        g_Player[param1].combatUntilTime > nowEngine ||
                         team <= 1 ||
                         !g_Player[param1].hasActed ||
                         !recentlyActive ||
