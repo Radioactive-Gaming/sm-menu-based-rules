@@ -15,10 +15,14 @@ compiled/
 bin/
 dist/
 releases/
+*.tar.gz
+*.sha256
+.sm-cache/
 
 # IDE & Editor Settings
 .vscode/
 .idea/
+cmake-build-*/
 *.sublime-project
 *.sublime-workspace
 *.swp
