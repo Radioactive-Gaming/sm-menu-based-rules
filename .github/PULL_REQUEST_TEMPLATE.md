@@ -7,6 +7,8 @@
 ## Verification
 > Describe how you compiled and tested these changes (SourceMod 1.12, spcomp64, game/mod tested).
 - [ ] Compiled cleanly with `spcomp64` (SourceMod 1.12 / SourcePawn 1.12) with zero warnings or errors.
+- [ ] Validated translation key and format-specifier parity via `python3 scripts/validate_translations.py src/translations`.
+- [ ] Generated documentation cleanly with `doxygen Doxyfile` without warnings.
 - [ ] Verified in-game behavior on a 64-bit Source dedicated server.
 
 ## Compliance Checklist
