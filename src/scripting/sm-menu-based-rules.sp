@@ -70,6 +70,7 @@ enum struct Player
     float combatUntilTime; /**< Engine timestamp until which an alive player is considered in active combat. */
     bool adminChecked;     /**< True once OnClientPostAdminCheck has completed for the slot. */
     bool cookiesCached;    /**< True once ClientPrefs cookies have finished caching for the slot. */
+    bool hasCompletedJoinCheck; /**< True once initial join-rules evaluation has executed for this connection. */
     bool mandatoryActive;  /**< True while a mandatory rules panel is actively displayed to the slot. */
     bool replacingPanel;   /**< True while panel.Send() is replacing an active rules panel on the same tick. */
     bool optionsActive;    /**< True if the active mandatory panel rendered Agree/Disagree options. */
@@ -505,7 +506,12 @@ public void OnMapStart()
             g_Player[i].combatUntilTime  = 0.0;
             g_Player[i].lastButtons      = 0;
 
-            if (IsClientInGame(i) && g_Player[i].adminChecked && g_Player[i].cookiesCached)
+            /* Only evaluate join rules on map start for clients whose initial
+             * connection check has not completed yet, preventing already-connected
+             * players from being subjected to new join-kick prompts across map changes. */
+            if (IsClientInGame(i) &&
+                !g_Player[i].hasCompletedJoinCheck &&
+                g_Player[i].adminChecked && g_Player[i].cookiesCached)
             {
                 EvaluateClientJoinRules(i);
             }
@@ -1683,10 +1689,11 @@ void ShowRulesMenu(int client, bool voluntary = false)
         else
         {
             /* Clear active mandatory flags if send failed during intermission,
-             * while preserving adminForced and re-queuing for the next round. */
+             * while preserving adminForced and resetting stale pre-intermission
+             * retry attempts before re-queuing for the next round. */
             g_Player[client].mandatoryActive = false;
             g_Player[client].optionsActive   = false;
-            g_Player[client].StartRetryTimer(false);
+            g_Player[client].StartRetryTimer(true);
         }
     }
 }
@@ -2317,6 +2324,10 @@ void EvaluateClientJoinRules(int client)
     {
         return;
     }
+
+    /* Mark the initial join evaluation complete for this connection so subsequent
+     * map transitions do not re-trigger mandatory join enforcement on connected players. */
+    g_Player[client].hasCompletedJoinCheck = true;
 
     if (!g_PluginState.showToAdmins && CheckCommandAccess(client, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
     {
