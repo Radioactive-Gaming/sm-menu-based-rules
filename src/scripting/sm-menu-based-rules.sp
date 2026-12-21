@@ -47,6 +47,7 @@
 #define MAX_RULE_LINES       10
 #define MAX_RULE_LINE_LENGTH 512
 #define MAX_MENU_TEXT_LENGTH 128
+#define MAX_PANEL_PAGES      5
 #define MAX_PANEL_PAYLOAD    440
 #define PLUGIN_AUTHORS       "XARiUS, X8ETr1x, TheOGCaptainUndies"
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
@@ -92,6 +93,7 @@ enum struct Player
     int displayCount;      /**< Number of consecutive menu display retry attempts for the slot. */
     int chatDeferCount;    /**< Number of times recent chat activity has deferred enforcement this cycle. */
     int exitDismissCount;  /**< Number of times slot 0 (MenuCancel_Exit) has dismissed the prompt this cycle. */
+    int currentPage;       /**< Zero-based page index currently displayed in the paginated rules panel. */
     int panelDisplayTime;  /**< Duration in seconds configured when the active rules panel was sent. */
     int lastButtons;       /**< Previous tick's IN_* button bitmask to detect actual state changes vs stuck/Alt-Tab keys. */
     int kickSerial;        /**< Monotonic generation counter invalidating cancelled kick timers. */
@@ -176,6 +178,7 @@ enum struct Player
         this.displayCount              = 0;
         this.chatDeferCount            = 0;
         this.exitDismissCount          = 0;
+        this.currentPage               = 0;
         this.firstPromptTime           = 0.0;
         this.replacingPanel            = false;
         this.ClearActivePanelState();
@@ -2205,6 +2208,15 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         return 0;
     }
 
+    /* Handle page navigation (slot 6 = Back, slot 7 = Next) on voluntary panels
+     * when mandatoryActive is false so players reading !rules can browse all pages. */
+    if (!g_Player[param1].mandatoryActive && action == MenuAction_Select && (param2 == 6 || param2 == 7))
+    {
+        g_Player[param1].currentPage += (param2 == 7) ? 1 : -1;
+        ShowRulesMenu(param1, true);
+        return 0;
+    }
+
     /* Allow a late Agree selection (slot 4) to cancel a pending timeout kick or
      * record agreement if the client clicked Agree after a live ConVar toggle
      * cleared mandatoryActive while the panel was still open on their HUD. */
@@ -2249,6 +2261,16 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         if (g_Player[param1].actedSinceTime <= 0.0)
         {
             g_Player[param1].actedSinceTime = nowEngine;
+        }
+
+        /* Handle page navigation (slot 6 = Back, slot 7 = Next) while preserving
+         * mandatory enforcement state and original prompt timestamps. */
+        if (param2 == 6 || param2 == 7)
+        {
+            g_Player[param1].currentPage += (param2 == 7) ? 1 : -1;
+            g_Player[param1].displayCount = 0;
+            ShowRulesMenu(param1, false);
+            return 0;
         }
 
         bool hadOptions     = g_Player[param1].optionsActive;
