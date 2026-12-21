@@ -2083,6 +2083,19 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     !g_Player[param1].adminForced)
                 {
                     /**
+                     * Abort timeout enforcement immediately if the client holds
+                     * admin bypass privileges while sm_showrules_showtoadmins is disabled.
+                     */
+                    if (!g_PluginState.showToAdmins &&
+                        CheckCommandAccess(param1, "sm_showrules_bypass", ADMFLAG_GENERIC, true))
+                    {
+                        g_Player[param1].displayCount = 0;
+                        g_Player[param1].hudChecked = false;
+                        g_Player[param1].hudWarningSent = false;
+                        return 0;
+                    }
+
+                    /**
                      * Defer timeout kicks if ClientPrefs cookies have not finished
                      * caching yet so returning players with a stored agreement are
                      * never kicked due to database latency.
