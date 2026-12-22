@@ -97,6 +97,19 @@ jobs:
           tar -xzf /tmp/sm/sourcemod.tar.gz -C /tmp/sm addons/sourcemod/scripting/spcomp64 addons/sourcemod/scripting/include
           chmod +x /tmp/sm/addons/sourcemod/scripting/spcomp64
 
+      # Download required shared RG include libraries directly from the official
+      # Radioactive-Gaming/rg-sourcemod-libraries repository.
+      - name: Download shared RG SourceMod libraries
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/rg/include
+          RG_HOST="githubusercontent.com"
+          RG_PATH="Radioactive-Gaming/rg-sourcemod-libraries/main/src/scripting/include"
+          for lib in rg_utf8.inc; do
+            echo "Downloading ${lib}..."
+            curl -fsSL "https://${RG_HOST}/${RG_PATH}/${lib}" -o "/tmp/rg/include/${lib}"
+          done
+
       # Discover and compile every .sp file under src/scripting using spcomp64 with -E
       # (treat all warnings as errors) to guarantee strict SourcePawn 1.12 64-bit compliance.
       - name: Compile all plugins with spcomp64 (treat warnings as errors)
@@ -105,13 +118,15 @@ jobs:
           mkdir -p build/addons/sourcemod/plugins
           SPCOMP="/tmp/sm/addons/sourcemod/scripting/spcomp64"
           SM_INC="/tmp/sm/addons/sourcemod/scripting/include"
+          RG_INC="/tmp/rg/include"
           LOCAL_INC="src/scripting/include"
 
-          # Build optional local include flag only if src/scripting/include exists.
-          INC_ARGS=("-i${SM_INC}")
+          # Prioritize repository-local headers ahead of shared RG and extracted SourceMod includes.
+          INC_ARGS=()
           if [ -d "${LOCAL_INC}" ]; then
             INC_ARGS+=("-i${LOCAL_INC}")
           fi
+          INC_ARGS+=("-i${RG_INC}" "-i${SM_INC}")
 
           # Recursively discover all .sp files in src/scripting and fail immediately if none exist.
           mapfile -d '' SP_FILES < <(find src/scripting -type f -name '*.sp' -print0)
@@ -133,6 +148,8 @@ jobs:
             "${SPCOMP}" \
               "${sp_file}" \
               "${INC_ARGS[@]}" \
+              --require-semicolons \
+              -O2 \
               -E \
               -o"${out_smx}"
 
@@ -142,8 +159,8 @@ jobs:
               exit 1
             fi
             magic_hex="$(od -An -tx1 -N4 "${out_smx}" | tr -d ' \n')"
-            if [ "${magic_hex}" != "53504646" ]; then
-              echo "Error: Invalid SMX header (${magic_hex}) in ${out_smx}; expected 53504646 (SPFF)." >&2
+            if [ "${magic_hex}" != "46465053" ]; then
+              echo "Error: Invalid SMX header (${magic_hex}) in ${out_smx}; expected 46465053 (little-endian SPFF)." >&2
               exit 1
             fi
           done
