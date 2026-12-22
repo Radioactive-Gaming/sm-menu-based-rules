@@ -34,7 +34,7 @@
  *
  * @version     2.4.0
  * @copyright   Radioactive Gaming
- * @license     GPL-3.0-or-later
+ * License:     GPL-3.0-or-later
  */
 
 #pragma semicolon 1
@@ -43,17 +43,28 @@
 #include <sourcemod>
 #include <clientprefs>
 #include <sdktools_entoutput>
+#include <rg_utf8>
 
 #define MAX_RULE_LINES       10
+/**< Maximum number of translated rule lines supported per panel. */
 #define MAX_RULE_LINE_LENGTH 512
+/**< Maximum byte buffer size for a single translated rule line. */
 #define MAX_MENU_TEXT_LENGTH 128
+/**< Maximum byte buffer size for panel titles, questions, and option labels. */
 #define MAX_PANEL_PAGES      5
+/**< Maximum number of paginated rules panel pages. */
 #define MAX_PANEL_PAYLOAD    440
+/**< Safe byte payload budget per radio panel page inside Source's 511-byte limit. */
 #define PLUGIN_AUTHORS       "XARiUS, X8ETr1x, TheOGCaptainUndies"
+/**< Plugin author list. */
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
+/**< Plugin description string. */
 #define PLUGIN_NAME          "Menu Based Rules"
-#define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
+/**< Display name of the plugin. */
+#define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules"
+/**< Repository URL for plugin metadata. */
 #define PLUGIN_VERSION       "2.4.0"
+/**< Semantic version of the plugin. */
 
 /* ============================================================================
  * Data Structures
@@ -403,6 +414,9 @@ PluginState g_PluginState;       /**< Global cached ConVar settings and runtime 
  * Plugin Metadata
  * ============================================================================ */
 
+/**
+ * SourceMod plugin metadata registration.
+ */
 public Plugin myinfo =
 {
     name        = PLUGIN_NAME,
@@ -1526,86 +1540,9 @@ void SanitizeClientName(const char[] src, char[] dest, int maxlen)
         return;
     }
 
-    int copiedLen = strcopy(dest, maxlen, src);
-
-    if (copiedLen >= maxlen - 1)
-    {
-        TrimIncompleteUtf8(dest, 0, maxlen - 1);
-    }
-
-    for (int i = 0; dest[i] != '\0'; i++)
-    {
-        int b0 = view_as<int>(dest[i]) & 0xFF;
-
-        if ((b0 > 0x00 && b0 < 0x20) || b0 == 0x7F)
-        {
-            dest[i] = ' ';
-            continue;
-        }
-
-        if (b0 == 0xE2 && dest[i + 1] != '\0' && dest[i + 2] != '\0')
-        {
-            int b1 = view_as<int>(dest[i + 1]) & 0xFF;
-            int b2 = view_as<int>(dest[i + 2]) & 0xFF;
-
-            if ((b1 == 0x80 && b2 >= 0xAA && b2 <= 0xAE) ||
-                (b1 == 0x81 && b2 >= 0xA6 && b2 <= 0xA9))
-            {
-                dest[i]     = ' ';
-                dest[i + 1] = ' ';
-                dest[i + 2] = ' ';
-                i += 2;
-            }
-        }
-    }
-}
-
-/**
- * Trims a trailing incomplete multi-byte UTF-8 sequence if truncation occurred
- * at endIdx, while preserving complete 2-, 3-, and 4-byte characters that
- * happen to end cleanly at the boundary.
- *
- * @param buffer    Null-terminated UTF-8 string buffer.
- * @param startIdx  Minimum index to inspect.
- * @param endIdx    Index of the null terminator.
- */
-void TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
-{
-    if (endIdx <= startIdx)
-    {
-        return;
-    }
-
-    int i = endIdx - 1;
-    while (i > startIdx && (view_as<int>(buffer[i]) & 0xC0) == 0x80)
-    {
-        i--;
-    }
-
-    int lead = view_as<int>(buffer[i]) & 0xFF;
-    if ((lead & 0x80) == 0)
-    {
-        return;
-    }
-
-    int expectedLen = 1;
-    if ((lead & 0xE0) == 0xC0)
-    {
-        expectedLen = 2;
-    }
-    else if ((lead & 0xF0) == 0xE0)
-    {
-        expectedLen = 3;
-    }
-    else if ((lead & 0xF8) == 0xF0)
-    {
-        expectedLen = 4;
-    }
-
-    if ((endIdx - i) < expectedLen)
-    {
-        buffer[i] = '\0';
-    }
+    // Clamp copy on UTF-8 character boundaries and neutralize ASCII/Unicode control and Bidi overrides.
+    int len = RG_Utf8_CopyClamped(src, dest, maxlen);
+    RG_Utf8_NeutralizeControls(dest, 0, len);
 }
 
 /**
@@ -1853,7 +1790,7 @@ void ShowRulesMenu(int client, bool voluntary = false)
             {
                 int safeCut = pageBudget - 4;
                 ruleLines[i - 1][safeCut] = '\0';
-                TrimIncompleteUtf8(ruleLines[i - 1], 0, safeCut);
+                RG_Utf8_TrimIncomplete(ruleLines[i - 1], 0, safeCut);
                 lineLen = strlen(ruleLines[i - 1]) + 4;
             }
 

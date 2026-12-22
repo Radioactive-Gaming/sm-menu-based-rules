@@ -53,19 +53,20 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${REPO_ROOT}"
 
-# Parse optional named CLI flags (--spcomp64 <path>, --spcomp64=<path>, -h, --help).
+# Parse optional named CLI flags (--spcomp64, --rg-inc-dir, -h, --help).
 CLI_SPCOMP=""
+CLI_RG_INC=""
 while [ $# -gt 0 ]; do
     case "$1" in
         -h|--help)
-            echo "Usage: $0 [--spcomp64 /path/to/spcomp64]"
+            echo "Usage: $0 [--spcomp64 /path/to/spcomp64] [--rg-inc-dir /path/to/rg/include]"
             echo "Builds, validates, documents, and packages Menu Based Rules using spcomp64."
             exit 0
             ;;
         --spcomp64)
             if [ $# -lt 2 ] || [ -z "$2" ]; then
                 echo "Error: --spcomp64 requires a non-empty file path." >&2
-                echo "Usage: $0 [--spcomp64 /path/to/spcomp64]" >&2
+                echo "Usage: $0 [--spcomp64 /path/to/spcomp64] [--rg-inc-dir /path/to/rg/include]" >&2
                 exit 2
             fi
             CLI_SPCOMP="$2"
@@ -75,14 +76,32 @@ while [ $# -gt 0 ]; do
             CLI_SPCOMP="${1#*=}"
             if [ -z "${CLI_SPCOMP}" ]; then
                 echo "Error: --spcomp64= requires a non-empty file path." >&2
-                echo "Usage: $0 [--spcomp64 /path/to/spcomp64]" >&2
+                echo "Usage: $0 [--spcomp64 /path/to/spcomp64] [--rg-inc-dir /path/to/rg/include]" >&2
+                exit 2
+            fi
+            shift
+            ;;
+        --rg-inc-dir)
+            if [ $# -lt 2 ] || [ -z "$2" ]; then
+                echo "Error: --rg-inc-dir requires a non-empty directory path." >&2
+                echo "Usage: $0 [--spcomp64 /path/to/spcomp64] [--rg-inc-dir /path/to/rg/include]" >&2
+                exit 2
+            fi
+            CLI_RG_INC="$2"
+            shift 2
+            ;;
+        --rg-inc-dir=*)
+            CLI_RG_INC="${1#*=}"
+            if [ -z "${CLI_RG_INC}" ]; then
+                echo "Error: --rg-inc-dir= requires a non-empty directory path." >&2
+                echo "Usage: $0 [--spcomp64 /path/to/spcomp64] [--rg-inc-dir /path/to/rg/include]" >&2
                 exit 2
             fi
             shift
             ;;
         *)
             echo "Error: Unknown option '$1'." >&2
-            echo "Usage: $0 [--spcomp64 /path/to/spcomp64]" >&2
+            echo "Usage: $0 [--spcomp64 /path/to/spcomp64] [--rg-inc-dir /path/to/rg/include]" >&2
             exit 2
             ;;
     esac
@@ -183,6 +202,27 @@ if [ ! -d "${SM_INC}" ]; then
     exit 1
 fi
 
+# Resolve shared RG include libraries from --rg-inc-dir, RG_INCLUDE_DIR, sibling checkout, or GitHub cache.
+RG_INC="${CLI_RG_INC:-${RG_INCLUDE_DIR:-}}"
+if [ -z "${RG_INC}" ] && [ -d "${REPO_ROOT}/../rg-sourcemod-libraries/src/scripting/include" ]; then
+    RG_INC="${REPO_ROOT}/../rg-sourcemod-libraries/src/scripting/include"
+fi
+if [ -z "${RG_INC}" ]; then
+    RG_INC="${REPO_ROOT}/.sm-cache/rg-sourcemod-libraries/include"
+    mkdir -p "${RG_INC}"
+    RG_HOST="githubusercontent.com"
+    RG_PATH="Radioactive-Gaming/rg-sourcemod-libraries/main/src/scripting/include"
+    for rg_lib in rg_utf8.inc; do
+        echo "==> Fetching ${rg_lib} from Radioactive-Gaming/rg-sourcemod-libraries..."
+        fetch_url "https://${RG_HOST}/${RG_PATH}/${rg_lib}" "${RG_INC}/${rg_lib}"
+    done
+fi
+
+if [ ! -d "${RG_INC}" ]; then
+    echo "Error: RG include directory not found at ${RG_INC}." >&2
+    exit 1
+fi
+
 LOCAL_INC="src/scripting/include"
 BUILD_DIR="build"
 PKG_DIR="${BUILD_DIR}/package"
@@ -256,6 +296,7 @@ INC_ARGS=()
 if [ -d "${LOCAL_INC}" ]; then
     INC_ARGS+=("-i${LOCAL_INC}")
 fi
+INC_ARGS+=("-i${RG_INC}")
 INC_ARGS+=("-i${SM_INC}")
 
 mapfile -d '' SP_FILES < <(find src/scripting -type f -name '*.sp' -print0)

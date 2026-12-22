@@ -90,6 +90,17 @@ jobs:
           tar -xzf /tmp/sm/sourcemod.tar.gz -C /tmp/sm addons/sourcemod/scripting/spcomp64 addons/sourcemod/scripting/include
           chmod +x /tmp/sm/addons/sourcemod/scripting/spcomp64
 
+      # Download required shared RG include libraries directly from Radioactive-Gaming/rg-sourcemod-libraries.
+      - name: Download shared RG SourceMod libraries
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/rg/include
+          RG_HOST="githubusercontent.com"
+          RG_PATH="Radioactive-Gaming/rg-sourcemod-libraries/main/src/scripting/include"
+          for lib in rg_utf8.inc; do
+            curl -fsSL "https://${RG_HOST}/${RG_PATH}/${lib}" -o "/tmp/rg/include/${lib}"
+          done
+
       # Compile all SourcePawn plugins with spcomp64 -E and verify SMX magic headers.
       - name: Compile all plugins with spcomp64 (treat warnings as errors)
         run: |
@@ -97,12 +108,15 @@ jobs:
           mkdir -p build/package/addons/sourcemod/plugins
           SPCOMP="/tmp/sm/addons/sourcemod/scripting/spcomp64"
           SM_INC="/tmp/sm/addons/sourcemod/scripting/include"
+          RG_INC="/tmp/rg/include"
           LOCAL_INC="src/scripting/include"
 
-          INC_ARGS=("-i${SM_INC}")
+          # Prioritize repository-local headers ahead of shared RG and extracted SourceMod includes.
+          INC_ARGS=()
           if [ -d "${LOCAL_INC}" ]; then
             INC_ARGS+=("-i${LOCAL_INC}")
           fi
+          INC_ARGS+=("-i${RG_INC}" "-i${SM_INC}")
 
           mapfile -d '' SP_FILES < <(find src/scripting -type f -name '*.sp' -print0)
           if [ ${#SP_FILES[@]} -eq 0 ]; then
@@ -117,9 +131,9 @@ jobs:
               echo "Error: Duplicate plugin output name ${out_smx} generated from ${sp_file}." >&2
               exit 1
             fi
-            "${SPCOMP}" "${sp_file}" "${INC_ARGS[@]}" -E -o"${out_smx}"
+            "${SPCOMP}" "${sp_file}" "${INC_ARGS[@]}" --require-semicolons -O2 -E -o"${out_smx}"
 
-            if [ ! -s "${out_smx}" ] || [ "$(od -An -tx1 -N4 "${out_smx}" | tr -d ' \n')" != "53504646" ]; then
+            if [ ! -s "${out_smx}" ] || [ "$(od -An -tx1 -N4 "${out_smx}" | tr -d ' \n')" != "46465053" ]; then
               echo "Error: Invalid or empty SMX binary ${out_smx}." >&2
               exit 1
             fi
