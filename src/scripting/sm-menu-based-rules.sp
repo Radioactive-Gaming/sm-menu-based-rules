@@ -46,15 +46,25 @@
 #include <rg_utf8>
 
 #define MAX_RULE_LINES       10
+/**< Maximum number of translated rule lines supported per panel. */
 #define MAX_RULE_LINE_LENGTH 512
+/**< Maximum byte buffer size for a single translated rule line. */
 #define MAX_MENU_TEXT_LENGTH 128
+/**< Maximum byte buffer size for panel titles, questions, and option labels. */
 #define MAX_PANEL_PAGES      5
+/**< Maximum number of paginated rules panel pages. */
 #define MAX_PANEL_PAYLOAD    440
+/**< Safe byte payload budget per radio panel page inside Source's 511-byte limit. */
 #define PLUGIN_AUTHORS       "XARiUS, X8ETr1x, TheOGCaptainUndies"
+/**< Plugin author list. */
 #define PLUGIN_DESCRIPTION   "Display menu of rules to clients when they join a server, or by console command."
+/**< Plugin description string. */
 #define PLUGIN_NAME          "Menu Based Rules"
-#define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules/"
+/**< Display name of the plugin. */
+#define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules"
+/**< Repository URL for plugin metadata. */
 #define PLUGIN_VERSION       "2.4.0"
+/**< Semantic version of the plugin. */
 
 /* ============================================================================
  * Data Structures

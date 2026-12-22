@@ -3,7 +3,7 @@
 
 # Project metadata (kept aligned with plugin version 2.4.0 without altering source version).
 PROJECT_NAME           = "Menu Based Rules"
-PROJECT_NUMBER         = "2.4.0"
+PROJECT_NUMBER         = "2.4.1"
 PROJECT_BRIEF          = "SourceMod 1.12 Rules Menu Plugin"
 
 # Output directory inside build/ so generated artifacts never pollute tracked source trees.

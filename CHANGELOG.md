@@ -1,3 +1,12 @@
+## [2.4.1] - 2026-12-21
+
+### Changed
+- Adopted the shared `rg_utf8.inc` library (`RG_Utf8_CopyClamped`, `RG_Utf8_NeutralizeControls`, and `RG_Utf8_TrimIncomplete`) from `rg-sourcemod-libraries`, removing duplicated local UTF-8 sanitization and boundary trimming code.
+- Added Doxygen docblocks to top-level macro definitions and `myinfo` in `src/scripting/sm-menu-based-rules.sp`.
+
+### Fixed
+- Updated `scripts/validate_translations.py` to support split-language translation subdirectories (`src/translations/<lang>/<name>.phrases.txt`) in addition to root `.phrases.txt` files.
+
 # Change Log
 
 ## v2.4.0 - 2026-12-20
