@@ -180,7 +180,7 @@ def extract_specifiers(text: str) -> list[str]:
 
 
 def validate_file(file_path: Path) -> None:
-    """Verify every phrase has an 'en' entry and matching format specifiers."""
+    """Verify a root translation file has 'en' entries and matching format specifiers."""
     phrases = parse_phrases_file(file_path)
     if not phrases:
         raise ValueError(f"{file_path}: No translation phrases found.")
@@ -192,6 +192,38 @@ def validate_file(file_path: Path) -> None:
             )
 
         en_specs = extract_specifiers(lang_map["en"])
+        for lang_code, translated_text in lang_map.items():
+            if lang_code in ("en", "#format") or translated_text == "":
+                continue
+
+            lang_specs = extract_specifiers(translated_text)
+            if lang_specs != en_specs:
+                raise ValueError(
+                    f"{file_path}: Format specifier mismatch in '{phrase_key}' [{lang_code}]: "
+                    f"expected {en_specs}, got {lang_specs}."
+                )
+
+
+def validate_split_language_file(
+    file_path: Path, lang_dir: str, root_phrases: dict[str, dict[str, str]]
+) -> None:
+    """Verify a translations/<lang>/<name>.phrases.txt file against its root 'en' file."""
+    phrases = parse_phrases_file(file_path)
+    if not phrases:
+        raise ValueError(f"{file_path}: No translation phrases found.")
+
+    for phrase_key, lang_map in phrases.items():
+        if phrase_key not in root_phrases:
+            raise ValueError(
+                f"{file_path}: Unknown phrase key '{phrase_key}' not present in root English file."
+            )
+
+        if lang_dir not in lang_map:
+            raise ValueError(
+                f"{file_path}: Phrase '{phrase_key}' is missing required '{lang_dir}' entry."
+            )
+
+        en_specs = extract_specifiers(root_phrases[phrase_key]["en"])
         for lang_code, translated_text in lang_map.items():
             if lang_code in ("en", "#format") or translated_text == "":
                 continue
@@ -221,8 +253,28 @@ def main() -> int:
         return 1
 
     try:
+        # Validate root English translation files first so split language subdirectories
+        # (e.g., src/translations/ar/ban_player_sprays.phrases.txt) can verify against them.
+        root_by_name: dict[str, dict[str, dict[str, str]]] = {}
         for phrase_file in phrase_files:
-            validate_file(phrase_file)
+            rel_parts = phrase_file.relative_to(root_dir).parts
+            if len(rel_parts) == 1:
+                validate_file(phrase_file)
+                root_by_name[phrase_file.name] = parse_phrases_file(phrase_file)
+
+        for phrase_file in phrase_files:
+            rel_parts = phrase_file.relative_to(root_dir).parts
+            if len(rel_parts) == 2:
+                lang_dir, file_name = rel_parts
+                if file_name not in root_by_name:
+                    raise ValueError(
+                        f"{phrase_file}: Missing matching root English file '{root_dir / file_name}'."
+                    )
+                validate_split_language_file(phrase_file, lang_dir, root_by_name[file_name])
+            elif len(rel_parts) > 2:
+                raise ValueError(
+                    f"{phrase_file}: Unsupported nested translation directory depth."
+                )
     except ValueError as err:
         print(f"Error: {err}", file=sys.stderr)
         return 1
