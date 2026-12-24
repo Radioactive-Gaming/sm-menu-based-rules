@@ -23,7 +23,8 @@ jobs:
       - name: Checkout repository
         run: |
           git config --global --add safe.directory "$PWD"
-          git init --object-format=sha256 .
+          [ "${#GITHUB_SHA}" -eq 64 ] && OBJ_FMT="sha256" || OBJ_FMT="sha1"
+          git init --object-format="${OBJ_FMT}" .
           git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
           git fetch --depth=1 origin "${{ github.sha }}"
           git checkout FETCH_HEAD
