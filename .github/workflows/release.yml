@@ -21,7 +21,11 @@ jobs:
     steps:
       # Check out tagged commit using official first-party action.
       - name: Checkout repository
-        uses: actions/checkout@v7
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "${{ github.sha }}"
+          git checkout FETCH_HEAD
 
       # Verify that the pushed Git tag (e.g., v2.4.0) matches PLUGIN_VERSION in sm-menu-based-rules.sp.
       - name: Verify Git tag matches PLUGIN_VERSION
