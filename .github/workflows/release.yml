@@ -22,6 +22,7 @@ jobs:
       # Check out tagged commit using official first-party action.
       - name: Checkout repository
         run: |
+          git config --global --add safe.directory "$PWD"
           git init --object-format=sha256 .
           git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
           git fetch --depth=1 origin "${{ github.sha }}"
