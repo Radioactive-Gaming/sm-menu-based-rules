@@ -210,7 +210,7 @@ fi
 if [ -z "${RG_INC}" ]; then
     RG_INC="${REPO_ROOT}/.sm-cache/rg-sourcemod-libraries/include"
     mkdir -p "${RG_INC}"
-    RG_HOST="githubusercontent.com"
+    RG_HOST="raw.githubusercontent.com"
     RG_PATH="Radioactive-Gaming/rg-sourcemod-libraries/main/src/scripting/include"
     for rg_lib in rg_utf8.inc; do
         echo "==> Fetching ${rg_lib} from Radioactive-Gaming/rg-sourcemod-libraries..."

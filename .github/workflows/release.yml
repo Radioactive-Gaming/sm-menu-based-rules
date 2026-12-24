@@ -101,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/rg/include
-          RG_HOST="githubusercontent.com"
+          RG_HOST="raw.githubusercontent.com"
           RG_PATH="Radioactive-Gaming/rg-sourcemod-libraries/main/src/scripting/include"
           for lib in rg_utf8.inc; do
             curl -fsSL "https://${RG_HOST}/${RG_PATH}/${lib}" -o "/tmp/rg/include/${lib}"
