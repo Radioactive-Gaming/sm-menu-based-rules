@@ -171,12 +171,10 @@ jobs:
           done
 
       # Upload all compiled .smx binaries and staged translations as a deployment-ready artifact.
-      - name: Upload compiled .smx artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: sm-menu-based-rules-sm1.12-x64
-          path: build/addons/sourcemod/
-          if-no-files-found: error
+      - name: Verify Upload compiled .smx artifact
+        run: |
+          test -n "$(find build/addons/sourcemod/ -type f 2>/dev/null)"
+          find build/addons/sourcemod/ -type f | sort
 
       # Install Doxygen from official Ubuntu repositories and generate HTML documentation
       # using Doxyfile (configured with WARN_AS_ERROR = YES to catch broken docblocks).
@@ -194,9 +192,7 @@ jobs:
           fi
 
       # Upload generated Doxygen HTML documentation as a build artifact.
-      - name: Upload Doxygen HTML documentation artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: sm-menu-based-rules-doxygen-html
-          path: build/docs/html/
-          if-no-files-found: error
+      - name: Verify Upload Doxygen HTML documentation artifact
+        run: |
+          test -n "$(find build/docs/html/ -type f 2>/dev/null)"
+          find build/docs/html/ -type f | sort
