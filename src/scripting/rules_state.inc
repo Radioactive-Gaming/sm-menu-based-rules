@@ -1,4 +1,31 @@
 /**
+ *                                      :---.
+ *                                    :---------
+ *                                 :-----:  .------.
+ *                              :-----:---   --:------.
+ *                           :-----:------   -----:------.
+ *                        :-----:---------   --------:------.
+ *                     :-----:------------   -----------:------.
+ *                  :-----:-------.   ----   ----  .:------:------.
+ *               .-----:  :---:       ----   ----       :---  .------.
+ *            .-----:     :---:       ----   ----                .------.
+ *         .-----:        :---:       ----   ----                   .-----:
+ *      .-----:           :---:       ----   ----                      .-----:
+ *   .------              :---------------   ----   :------:              .-----:
+ *  :-----.               :---------------   ----   --------               .:-----
+ *     :-----.            :---::---::::--:   ----   ... ----             :-----.
+ *        :-----.         :---: :---.        ----       ----          :-----.
+ *           :-----.      :---:  ----        ----       ----       :-----.
+ *             .------.   :---:   ----       ----       ----    :-----.
+ *                .------.:---:    ---:      ----    .:----- :-----:
+ *                   .------:-:    .---.     ----.:-------:-----:
+ *                      .------.    :---     ----------:-----:
+ *                         .------.  ---:    -------..----:
+ *                            .------.---    ----..----:
+ *                               .-----------..----:
+ *                                  .-----------:
+ *                                     .-----:
+ *
  * @file        src/scripting/rules_state.inc
  * @brief       Per-client state machine, activity tracking, and cached ConVar
  *              configuration structures for Menu Based Rules v3.0.0.
@@ -312,6 +339,8 @@ enum struct PluginConfig
     char storageMode[16];      /**< Cached sm_showrules_storage backend ("sqlite" or "sql"). */
     char sqliteDbName[64];     /**< Cached sm_showrules_sqlite_db filename stem. */
     char dbConfigName[64];     /**< Cached sm_showrules_db_config entry in databases.cfg. */
+    char serverId[64];         /**< Cached sm_showrules_server_id or auto-resolved server SteamID64. */
+    char auditLogPath[PLATFORM_MAX_PATH]; /**< Relative path under addons/sourcemod/ for NDJSON audit log. */
 
     StorageDriver dbDriver;    /**< Active SQL dialect (SQLite, MySQL/MariaDB, or PostgreSQL). */
     Database db;               /**< Active Database handle for SteamID64 agreement storage. */

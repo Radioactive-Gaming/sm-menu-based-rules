@@ -1,4 +1,31 @@
 /**
+ *                                      :---.
+ *                                    :---------
+ *                                 :-----:  .------.
+ *                              :-----:---   --:------.
+ *                           :-----:------   -----:------.
+ *                        :-----:---------   --------:------.
+ *                     :-----:------------   -----------:------.
+ *                  :-----:-------.   ----   ----  .:------:------.
+ *               .-----:  :---:       ----   ----       :---  .------.
+ *            .-----:     :---:       ----   ----                .------.
+ *         .-----:        :---:       ----   ----                   .-----:
+ *      .-----:           :---:       ----   ----                      .-----:
+ *   .------              :---------------   ----   :------:              .-----:
+ *  :-----.               :---------------   ----   --------               .:-----
+ *     :-----.            :---::---::::--:   ----   ... ----             :-----.
+ *        :-----.         :---: :---.        ----       ----          :-----.
+ *           :-----.      :---:  ----        ----       ----       :-----.
+ *             .------.   :---:   ----       ----       ----    :-----.
+ *                .------.:---:    ---:      ----    .:----- :-----:
+ *                   .------:-:    .---.     ----.:-------:-----:
+ *                      .------.    :---     ----------:-----:
+ *                         .------.  ---:    -------..----:
+ *                            .------.---    ----..----:
+ *                               .-----------..----:
+ *                                  .-----------:
+ *                                     .-----:
+ *
  * @file        src/scripting/rules_panel.inc
  * @brief       Paginated radio-panel builder, HUD suppression verifier, and
  *              menu interaction handler for Menu Based Rules v3.0.0.
@@ -529,7 +556,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         if (param2 == 4)
         {
             g_Player[param1].adminForced = false;
-            RecordClientAgreement(param1, GetTime());
+            RecordClientAgreement(param1, GetTime(), wasAdminForced);
             return 0;
         }
 
@@ -549,6 +576,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
             }
 
             g_Player[param1].adminForced = false;
+            Audit_LogPlayerAction(param1, "deny", "explicit_no");
             bool isExempt = IsClientRulesExempt(param1);
 
             if (!isExempt && g_Plugin.showMenuOptions && (g_Plugin.showOnJoin || wasAdminForced))
@@ -646,6 +674,7 @@ void HandleMandatoryDismissal(int client, bool wasAdminForced)
     g_Player[client].ResetPrompt();
     if (!IsClientRulesExempt(client) && g_Plugin.showMenuOptions && g_Plugin.showOnJoin)
     {
+        Audit_LogPlayerAction(client, "deny", "dismissal_cap");
         AnnouncePublicDisagreement(client);
         g_Player[client].ScheduleKick(Kick_Disagree, 0.5);
     }

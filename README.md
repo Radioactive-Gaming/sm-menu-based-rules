@@ -80,6 +80,8 @@ demand via chat and admin commands, persisting SteamID64-keyed agreement timesta
 | `sm_showrules_storage`            | `sqlite` | `sqlite` or `sql` | Storage backend — `sqlite` (local SQLite3 with WAL mode for sidecar sync) or `sql` (remote MariaDB/PostgreSQL via `databases.cfg`).                                                                                                     |
 | `sm_showrules_sqlite_db`          | `sm-menu-based-rules` | Filename stem | SQLite3 database name in `addons/sourcemod/data/sqlite/` when `sm_showrules_storage` is `sqlite`.                                                                                                                                          |
 | `sm_showrules_db_config`          | `menu-based-rules` | Config section | Database configuration entry in `addons/sourcemod/configs/databases.cfg` when `sm_showrules_storage` is `sql`.                                                                                                                             |
+| `sm_showrules_server_id`          | `""` (auto) | Server ID / SteamID64 | Server identifier stamped in sidecar audit logs — defaults to the game server's `SteamID64` via `GetServerAuthId` (falling back to `hostip:hostport` until Steam logon completes).                                                         |
+| `sm_showrules_audit_log`          | `logs/sm-menu-based-rules-audit.jsonl` | Relative path | Path relative to `addons/sourcemod/` for the append-only NDJSON player action audit log (`""` = disabled).                                                                                                                            |
 
 ---
 

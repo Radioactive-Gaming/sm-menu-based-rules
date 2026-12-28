@@ -1,4 +1,31 @@
 /**
+ *                                      :---.
+ *                                    :---------
+ *                                 :-----:  .------.
+ *                              :-----:---   --:------.
+ *                           :-----:------   -----:------.
+ *                        :-----:---------   --------:------.
+ *                     :-----:------------   -----------:------.
+ *                  :-----:-------.   ----   ----  .:------:------.
+ *               .-----:  :---:       ----   ----       :---  .------.
+ *            .-----:     :---:       ----   ----                .------.
+ *         .-----:        :---:       ----   ----                   .-----:
+ *      .-----:           :---:       ----   ----                      .-----:
+ *   .------              :---------------   ----   :------:              .-----:
+ *  :-----.               :---------------   ----   --------               .:-----
+ *     :-----.            :---::---::::--:   ----   ... ----             :-----.
+ *        :-----.         :---: :---.        ----       ----          :-----.
+ *           :-----.      :---:  ----        ----       ----       :-----.
+ *             .------.   :---:   ----       ----       ----    :-----.
+ *                .------.:---:    ---:      ----    .:----- :-----:
+ *                   .------:-:    .---.     ----.:-------:-----:
+ *                      .------.    :---     ----------:-----:
+ *                         .------.  ---:    -------..----:
+ *                            .------.---    ----..----:
+ *                               .-----------..----:
+ *                                  .-----------:
+ *                                     .-----:
+ *
  * @file        src/scripting/sm-menu-based-rules.sp
  * @brief       Menu Based Rules v3.0.0 — State-machine SourceMod 1.12 plugin.
  *
@@ -38,12 +65,15 @@ ConVar g_cvExpiration;         /**< Hours before a prior rules agreement expires
 ConVar g_cvStorageMode;        /**< Storage backend mode ("sqlite" or "sql"). */
 ConVar g_cvSqliteDb;           /**< SQLite3 database filename stem in addons/sourcemod/data/sqlite/. */
 ConVar g_cvDbConfig;           /**< Named database entry in addons/sourcemod/configs/databases.cfg. */
+ConVar g_cvServerId;           /**< Optional server identifier override (defaults to server SteamID64). */
+ConVar g_cvAuditLog;           /**< Relative path under addons/sourcemod/ for NDJSON sidecar audit log. */
 
 PlayerRuleState g_Player[MAXPLAYERS + 1]; /**< Per-client state machine and activity tracking. */
 PluginConfig g_Plugin; /**< Global cached ConVar settings and runtime state. */
 Handle g_hEvalTimer;   /**< Active 1.0s repeating state-machine evaluation timer. */
 
 #include "rules_storage.inc"
+#include "rules_audit.inc"
 #include "rules_panel.inc"
 
 /**
@@ -82,6 +112,8 @@ public void OnPluginStart()
     g_cvStorageMode        = CreateConVar("sm_showrules_storage", "sqlite", "Agreement storage backend: sqlite or sql.", FCVAR_NONE);
     g_cvSqliteDb           = CreateConVar("sm_showrules_sqlite_db", "sm-menu-based-rules", "SQLite3 database name when sm_showrules_storage is sqlite.", FCVAR_NONE);
     g_cvDbConfig           = CreateConVar("sm_showrules_db_config", "menu-based-rules", "Database config entry in databases.cfg when sm_showrules_storage is sql.", FCVAR_NONE);
+    g_cvServerId           = CreateConVar("sm_showrules_server_id", "", "Server identifier stamped in sidecar audit logs (blank = auto-detect server SteamID64).", FCVAR_NONE);
+    g_cvAuditLog           = CreateConVar("sm_showrules_audit_log", "logs/sm-menu-based-rules-audit.jsonl", "Path relative to addons/sourcemod/ for NDJSON player action audit log (blank = disabled).", FCVAR_NONE);
 
     SyncConVarCache();
 
@@ -93,11 +125,11 @@ public void OnPluginStart()
     g_cvDisplayFailureKick.AddChangeHook(OnConVarChanged);
     g_cvShowMenuOptions.AddChangeHook(OnConVarChanged);
     g_cvExpiration.AddChangeHook(OnConVarChanged);
+    g_cvServerId.AddChangeHook(OnConVarChanged);
+    g_cvAuditLog.AddChangeHook(OnConVarChanged);
 
     RegAdminCmd("sm_showrules", Command_AdminShowRules, ADMFLAG_KICK, "sm_showrules <#userid|name>");
     RegConsoleCmd("sm_rules", Command_ConsoleShowRules, "View the server rules.");
-    AddCommandListener(CommandListener_ChatActivity, "say");
-    AddCommandListener(CommandListener_ChatActivity, "say_team");
     AddCommandListener(CommandListener_MapTransition, "changelevel");
     AddCommandListener(CommandListener_MapTransition, "map");
     AddCommandListener(CommandListener_MapTransition, "sm_map");
@@ -189,6 +221,12 @@ void SyncConVarCache()
     {
         strcopy(g_Plugin.dbConfigName, sizeof(g_Plugin.dbConfigName), "menu-based-rules");
     }
+
+    g_cvServerId.GetString(g_Plugin.serverId, sizeof(g_Plugin.serverId));
+    TrimString(g_Plugin.serverId);
+
+    g_cvAuditLog.GetString(g_Plugin.auditLogPath, sizeof(g_Plugin.auditLogPath));
+    TrimString(g_Plugin.auditLogPath);
 }
 
 /**
@@ -420,25 +458,24 @@ public void OnClientDisconnect(int client)
  * @param tickcount  Server tick count.
  * @param seed       Random seed.
  * @param mouse      Mouse delta x/y array.
- * @return           Plugin_Continue.
  */
-public Action OnPlayerRunCmd(
+public void OnPlayerRunCmdPost(
     int client,
-    int &buttons,
-    int &impulse,
-    float vel[3],
-    float angles[3],
-    int &weapon,
-    int &subtype,
-    int &cmdnum,
-    int &tickcount,
-    int &seed,
-    int mouse[2]
+    int buttons,
+    int impulse,
+    const float vel[3],
+    const float angles[3],
+    int weapon,
+    int subtype,
+    int cmdnum,
+    int tickcount,
+    int seed,
+    const int mouse[2]
 )
 {
     if (client <= 0 || client > MaxClients || !IsClientInGame(client) || IsFakeClient(client))
     {
-        return Plugin_Continue;
+        return;
     }
 
     int team = GetClientTeam(client);
@@ -490,7 +527,6 @@ public Action OnPlayerRunCmd(
         }
     }
 
-    return Plugin_Continue;
 }
 
 /**
@@ -659,6 +695,16 @@ void EvaluatePendingKick(int client, float nowEngine, int nowUnix)
     char safeName[MAX_NAME_LENGTH];
     GetClientName(client, rawName, sizeof(rawName));
     SanitizeClientName(rawName, safeName, sizeof(safeName));
+
+    if (reason == Kick_Timeout || reason == Kick_DisplayFailure)
+    {
+        LogError(
+            "[Menu Based Rules] Unexpected non-interactive kick for \"%L\" (reason=%s, steamid64=%s).",
+            client,
+            (reason == Kick_Timeout) ? "timeout" : "display_failure",
+            (g_Player[client].steamId64[0] != '\0') ? g_Player[client].steamId64 : "unknown"
+        );
+    }
 
     LogAction(0, client, "Kicked \"%L\" (rules agreement declined or timed out)", client);
     KickClient(client, "%t", "Player disagrees to rules");
@@ -1049,21 +1095,19 @@ public Action Command_AdminShowRules(int client, int args)
 }
 
 /**
- * Passive chat command listener recording lastChatTime so active chatters are
+ * Global post-chat forward recording lastChatTime so active chatters are
  * never interrupted or timed out mid-sentence.
  *
  * @param client   Client index.
- * @param command  Command name ("say" or "say_team").
- * @param argc     Argument count.
- * @return         Plugin_Continue.
+ * @param command  Chat command ("say" or "say_team").
+ * @param sArgs    Chat message text.
  */
-public Action CommandListener_ChatActivity(int client, const char[] command, int argc)
+public void OnClientSayCommand_Post(int client, const char[] command, const char[] sArgs)
 {
     if (g_Plugin.enabled && client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client))
     {
         g_Player[client].lastChatTime = GetEngineTime();
     }
-    return Plugin_Continue;
 }
 
 /**
@@ -1286,15 +1330,18 @@ void AnnouncePublicDisagreement(int client)
 }
 
 /**
- * Persists a rules agreement timestamp in memory and SteamID64 database storage.
+ * Persists a rules agreement timestamp in memory and SteamID64 database storage,
+ * and emits an interactive acceptance event to the sidecar NDJSON audit log.
  *
- * @param client  Client index.
- * @param now     Current Unix timestamp.
+ * @param client       Client index.
+ * @param now          Current Unix timestamp.
+ * @param adminForced  True if triggered manually via sm_showrules.
  */
-void RecordClientAgreement(int client, int now)
+void RecordClientAgreement(int client, int now, bool adminForced = false)
 {
     g_Player[client].agreedTimestamp = now;
     Storage_SaveAgreement(client, now);
+    Audit_LogPlayerAction(client, "accept", adminForced ? "admin_forced" : "join_prompt");
     PrintToChat(client, "[SM] %t", "Player agrees to rules");
 }
 
