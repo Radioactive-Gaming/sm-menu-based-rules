@@ -41,7 +41,7 @@ int BuildPaginatedRules(
     int totalRuleBytes = 0;
     for (int i = 0; i < MAX_RULE_LINES; i++)
     {
-        if (ruleLines[i][0] != '\0' && ruleLines[i][1] != '\0')
+        if (ruleLines[i][0] != '\0')
         {
             totalRuleBytes += strlen(ruleLines[i]) + 4;
         }
@@ -59,7 +59,7 @@ int BuildPaginatedRules(
 
     for (int i = 0; i < MAX_RULE_LINES; i++)
     {
-        if (ruleLines[i][0] == '\0' || ruleLines[i][1] == '\0')
+        if (ruleLines[i][0] == '\0')
         {
             continue;
         }
@@ -164,7 +164,14 @@ void ShowRulesPanel(int client, bool voluntary = false)
     for (int i = 0; i < MAX_RULE_LINES; i++)
     {
         FormatEx(phrase, sizeof(phrase), "Rule Line %d", i + 1);
-        FormatEx(ruleLines[i], MAX_RULE_LINE_LENGTH, "%T", phrase, client);
+        if (TranslationPhraseExists(phrase))
+        {
+            FormatEx(ruleLines[i], MAX_RULE_LINE_LENGTH, "%T", phrase, client);
+        }
+        else
+        {
+            ruleLines[i][0] = '\0';
+        }
     }
 
     int singlePageBudget = MAX_PANEL_PAYLOAD - baseReservedBytes;
@@ -194,7 +201,7 @@ void ShowRulesPanel(int client, bool voluntary = false)
 
     for (int lineIdx = pageStartLine[activePage]; lineIdx <= pageEndLine[activePage]; lineIdx++)
     {
-        if (ruleLines[lineIdx][0] != '\0' && ruleLines[lineIdx][1] != '\0')
+        if (ruleLines[lineIdx][0] != '\0')
         {
             panel.DrawText(ruleLines[lineIdx]);
         }

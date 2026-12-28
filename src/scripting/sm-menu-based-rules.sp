@@ -11,7 +11,6 @@
 #pragma newdecls required
 
 #include <sourcemod>
-#include <dbi>
 #include <sdktools_entoutput>
 #include <rg_utf8>
 #include <rg_command_utils>
@@ -198,14 +197,22 @@ void SyncConVarCache()
  */
 public void OnConfigsExecuted()
 {
-    static bool hooksAttached = false;
-    if (!hooksAttached)
+    char prevMode[16];
+    char prevSqlite[64];
+    char prevDbCfg[64];
+    strcopy(prevMode, sizeof(prevMode), g_Plugin.storageMode);
+    strcopy(prevSqlite, sizeof(prevSqlite), g_Plugin.sqliteDbName);
+    strcopy(prevDbCfg, sizeof(prevDbCfg), g_Plugin.dbConfigName);
+
+    SyncConVarCache();
+
+    bool configChanged = (!StrEqual(prevMode, g_Plugin.storageMode, false) ||
+                          !StrEqual(prevSqlite, g_Plugin.sqliteDbName, false) ||
+                          !StrEqual(prevDbCfg, g_Plugin.dbConfigName, false));
+
+    if ((g_Plugin.db == null && !g_Plugin.storageDegraded) || configChanged)
     {
-        hooksAttached = true;
         Storage_Initialize();
-        g_cvStorageMode.AddChangeHook(OnConVarChanged);
-        g_cvSqliteDb.AddChangeHook(OnConVarChanged);
-        g_cvDbConfig.AddChangeHook(OnConVarChanged);
     }
 }
 
@@ -241,7 +248,6 @@ void InitializeLateLoadedClient(int client)
 
     if (IsClientAuthorized(client))
     {
-        Storage_LoadClient(client);
         OnClientPostAdminCheck(client);
     }
 }
@@ -285,7 +291,7 @@ public void OnMapStart()
         {
             EvaluateClientJoinRules(i);
         }
-        else if (hadPrompt && wasAdminForced && IsClientInGame(i))
+        else if (hadPrompt && wasAdminForced)
         {
             g_Player[i].adminForced = true;
             g_Player[i].QueuePrompt(0.0, true);
@@ -551,7 +557,7 @@ void EvaluateQueuedClient(int client, float nowEngine, int nowUnix)
         return;
     }
 
-    if (!g_Player[client].adminForced && g_Player[client].HasValidAgreement(nowUnix, g_Plugin.expiration))
+    if (!g_Player[client].adminForced && (g_Plugin.storageDegraded || g_Player[client].HasValidAgreement(nowUnix, g_Plugin.expiration)))
     {
         g_Player[client].ResetPrompt();
         return;
@@ -620,7 +626,7 @@ void EvaluatePendingKick(int client, float nowEngine, int nowUnix)
         return;
     }
 
-    if (g_Player[client].HasValidAgreement(nowUnix, g_Plugin.expiration) || IsClientRulesExempt(client))
+    if (g_Plugin.storageDegraded || g_Player[client].HasValidAgreement(nowUnix, g_Plugin.expiration) || IsClientRulesExempt(client))
     {
         return;
     }
@@ -725,10 +731,7 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             }
         }
     }
-    else if (convar == g_cvStorageMode || convar == g_cvSqliteDb || convar == g_cvDbConfig)
-    {
-        Storage_Initialize();
-    }
+
 }
 
 /**
@@ -1171,10 +1174,6 @@ bool IsClientReadyForMenu(int client)
         return false;
     }
 
-    if (IsPlayerAlive(client))
-    {
-    }
-
     return true;
 }
 
@@ -1214,10 +1213,6 @@ bool ShouldCountDisplayFailure(int client)
     if (!recentlyActive && !g_Player[client].sessionActed)
     {
         return false;
-    }
-
-    if (IsPlayerAlive(client))
-    {
     }
 
     return true;
