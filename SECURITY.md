@@ -6,8 +6,8 @@ Only the latest major release of **Menu Based Rules** receives active security u
 
 | Version | Supported |
 | :--- | :--- |
-| 2.4.x | Yes |
-| < 2.4.0 | No |
+| 3.0.x | Yes |
+| < 3.0.0 | No |
 
 ---
 
@@ -20,7 +20,7 @@ Please do not report security vulnerabilities through public GitHub issues, disc
 
 ### Helpful Details to Include
 
-* **Plugin & SourceMod Versions:** Include your exact setup, such as `sm-menu-based-rules v2.4.2` on SourceMod `1.12.X`.
+* **Plugin & SourceMod Versions:** Include your exact setup, such as `sm-menu-based-rules v3.0.0` on SourceMod `1.12.X`.
 * **Server Environment:** Note your game and operating system, such as Team Fortress 2 on Debian 13.8.
 * **Summary & Impact:** Explain what goes wrong and how an attacker could abuse it.
 * **Reproduction Steps:** Share the exact commands, player actions, or configurations needed to trigger the bug.

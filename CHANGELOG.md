@@ -1,5 +1,12 @@
 # Change Log
 
+## v3.0.0 - 2026-12-27
+
+### Changed
+
+- **Ground-Up State-Machine Architecture:** Rewrote the plugin from scratch around an explicit per-client lifecycle state machine (`Phase_Idle`, `Phase_Queued`, `Phase_PanelOpen`, `Phase_HudVerify`, and `Phase_KickPending`) driven by a single unified 1.0-second evaluator, replacing overlapping per-client timers and boolean flag combinations while preserving 100% compatibility with existing ConVars, ClientPrefs cookies, and translation files.
+- **Modular Source Layout:** Split the codebase into focused modules (`src/scripting/sm-menu-based-rules.sp`, `src/scripting/rules_state.inc`, and `src/scripting/rules_panel.inc`) and integrated shared client cache and admin command utilities (`rg_client_cache.inc` and `rg_command_utils.inc`).
+
 ## v2.4.2 - 2026-12-27
 
 ### Changed
