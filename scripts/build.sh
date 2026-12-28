@@ -212,8 +212,8 @@ if [ -z "${RG_INC}" ]; then
     mkdir -p "${RG_INC}"
     RG_HOST="raw.githubusercontent.com"
     RG_PATH="Radioactive-Gaming/rg-sourcemod-libraries/main/src/scripting/include"
-    local -a rg_libs=("rg_utf8.inc")
-    for rg_lib in "${rg_libs[@]}"; do
+    RG_LIBS=("rg_utf8.inc")
+    for rg_lib in "${RG_LIBS[@]}"; do
         echo "==> Fetching ${rg_lib} from Radioactive-Gaming/rg-sourcemod-libraries..."
         fetch_url "https://${RG_HOST}/${RG_PATH}/${rg_lib}" "${RG_INC}/${rg_lib}"
     done
