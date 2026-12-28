@@ -1,0 +1,6 @@
+# Canonical Radioactive Gaming repository profile manifest.
+[repository]
+name = "sm-menu-based-rules"
+visibility = "public"
+artifact_type = "game-plugin"
+profiles = ["bash", "python", "sourcepawn"]
