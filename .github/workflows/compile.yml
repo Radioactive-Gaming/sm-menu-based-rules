@@ -10,6 +10,7 @@ on:
     paths:
       # Trigger CI whenever SourcePawn source files, translations, or this workflow change.
       - 'src/scripting/**'
+      - 'sql/**'
       - 'src/translations/**'
       - 'scripts/**'
       - 'Doxyfile'
@@ -20,6 +21,7 @@ on:
     paths:
       # Validate SourcePawn compilation and translations on pull requests targeting main.
       - 'src/scripting/**'
+      - 'sql/**'
       - 'src/translations/**'
       - 'scripts/**'
       - 'Doxyfile'
@@ -114,7 +116,7 @@ jobs:
           mkdir -p /tmp/rg/include
           RG_HOST="raw.githubusercontent.com"
           RG_PATH="Radioactive-Gaming/rg-sourcemod-libraries/main/src/scripting/include"
-          for lib in rg_utf8.inc; do
+          for lib in rg_utf8.inc rg_command_utils.inc; do
             echo "Downloading ${lib}..."
             curl -fsSL "https://${RG_HOST}/${RG_PATH}/${lib}" -o "/tmp/rg/include/${lib}"
           done
