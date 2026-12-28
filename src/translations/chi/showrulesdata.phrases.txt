@@ -1,0 +1,43 @@
+"Phrases"
+{
+    "Rule Line 1"
+    {
+        "chi"    "* 恶意喧哗捣乱者将被永久封禁"
+    }
+    "Rule Line 2"
+    {
+        "chi"    "* 种族主义者将被永久封禁"
+    }
+    "Rule Line 3"
+    {
+        "chi"    "* 传播色情内容者将被永久封禁"
+    }
+    "Rule Line 4"
+    {
+        "chi"    "* 禁止说脏话和辱骂他人"
+    }
+    "Rule Line 5"
+    {
+        "chi"    "* 禁止在文字或语音聊天中刷屏"
+    }
+    "Rule Line 6"
+    {
+        "chi"    "* 禁止发表侮辱性或挑衅性言论"
+    }
+    "Rule Line 7"
+    {
+        "chi"    "* 禁止使用外挂、漏洞或游戏缺陷"
+    }
+    "Rule Line 8"
+    {
+        "chi"    "* 祝您游戏愉快！"
+    }
+    "Rule Line 9"
+    {
+        "chi"    ""
+    }
+    "Rule Line 10"
+    {
+        "chi"    ""
+    }
+}

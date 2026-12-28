@@ -1,0 +1,55 @@
+"Phrases"
+{
+    "Client Command Success"
+    {
+        "pt"    "As regras foram exibidas para:"
+    }
+    "Player agrees to rules"
+    {
+        "pt"    "Obrigado. Divirta-se e bem-vindo à nossa comunidade!"
+    }
+    "Player disagrees to rules"
+    {
+        "pt"    "Desculpe, você precisa concordar com nossas regras e condições"
+    }
+    "Player disagreed public"
+    {
+        "pt"    "não concordou com nossas regras e condições."
+    }
+    "Rules menu title"
+    {
+        "pt"    "Regras e Condições do Servidor"
+    }
+    "Agree Question"
+    {
+        "pt"    "Você concorda em cumprir nossas regras e condições?"
+    }
+    "Yes Option"
+    {
+        "pt"    "Sim, eu concordo"
+    }
+    "No Option"
+    {
+        "pt"    "Não, eu não concordo"
+    }
+    "Close Option"
+    {
+        "pt"    "Fechar janela"
+    }
+    "Log kick message"
+    {
+        "pt"    "O jogador recusou as regras (expulso):"
+    }
+    "Rules display failed warning"
+    {
+        "pt"    "Não foi possível exibir o painel de regras no seu HUD. Certifique-se de que cl_showtextmsg esteja definido como 1 ou digite !rules."
+    }
+    "Next"
+    {
+        "pt"    "Próximo"
+    }
+    "Back"
+    {
+        "pt"    "Voltar"
+    }
+}

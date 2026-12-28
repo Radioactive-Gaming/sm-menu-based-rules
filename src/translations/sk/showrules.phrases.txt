@@ -1,0 +1,55 @@
+"Phrases"
+{
+    "Client Command Success"
+    {
+        "sk"    "Pravidlá boli zobrazené hráčovi:"
+    }
+    "Player agrees to rules"
+    {
+        "sk"    "Ďakujeme. Bavte sa a vitajte v našej komunite!"
+    }
+    "Player disagrees to rules"
+    {
+        "sk"    "Ospravedlňujeme sa, musíte súhlasiť s našimi pravidlami a podmienkami"
+    }
+    "Player disagreed public"
+    {
+        "sk"    "nesúhlasil s našimi pravidlami a podmienkami."
+    }
+    "Rules menu title"
+    {
+        "sk"    "Pravidlá a podmienky servera"
+    }
+    "Agree Question"
+    {
+        "sk"    "Súhlasíte s dodržiavaním našich pravidiel a podmienok?"
+    }
+    "Yes Option"
+    {
+        "sk"    "Áno, súhlasím"
+    }
+    "No Option"
+    {
+        "sk"    "Nie, nesúhlasím"
+    }
+    "Close Option"
+    {
+        "sk"    "Zavrieť okno"
+    }
+    "Log kick message"
+    {
+        "sk"    "Hráč odmietol pravidlá (vyhodený):"
+    }
+    "Rules display failed warning"
+    {
+        "sk"    "Panel pravidiel sa nepodarilo zobraziť na vašom HUD. Uistite sa, že cl_showtextmsg je nastavené na 1, alebo napíšte !rules."
+    }
+    "Next"
+    {
+        "sk"    "Ďalej"
+    }
+    "Back"
+    {
+        "sk"    "Späť"
+    }
+}

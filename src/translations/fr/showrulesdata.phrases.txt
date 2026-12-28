@@ -1,0 +1,43 @@
+"Phrases"
+{
+    "Rule Line 1"
+    {
+        "fr"    "* Les fauteurs de troubles bruyants seront bannis définitivement"
+    }
+    "Rule Line 2"
+    {
+        "fr"    "* Les racistes seront bannis définitivement"
+    }
+    "Rule Line 3"
+    {
+        "fr"    "* Les diffuseurs de pornographie seront bannis définitivement"
+    }
+    "Rule Line 4"
+    {
+        "fr"    "* Pas d'insultes ni de grossièretés"
+    }
+    "Rule Line 5"
+    {
+        "fr"    "* Pas de spam dans le chat écrit ou vocal"
+    }
+    "Rule Line 6"
+    {
+        "fr"    "* Pas de commentaires désobligeants ou provocateurs"
+    }
+    "Rule Line 7"
+    {
+        "fr"    "* N'utilisez pas de triches, d'exploits ni de bugs"
+    }
+    "Rule Line 8"
+    {
+        "fr"    "* Amusez-vous bien !"
+    }
+    "Rule Line 9"
+    {
+        "fr"    ""
+    }
+    "Rule Line 10"
+    {
+        "fr"    ""
+    }
+}

@@ -1,0 +1,43 @@
+"Phrases"
+{
+    "Rule Line 1"
+    {
+        "es"    "* Los alborotadores groseros serán baneados permanentemente"
+    }
+    "Rule Line 2"
+    {
+        "es"    "* Los racistas serán baneados permanentemente"
+    }
+    "Rule Line 3"
+    {
+        "es"    "* Quienes difundan pornografía serán baneados permanentemente"
+    }
+    "Rule Line 4"
+    {
+        "es"    "* Prohibido insultar o decir groserías"
+    }
+    "Rule Line 5"
+    {
+        "es"    "* Prohibido hacer spam en el chat de texto o de voz"
+    }
+    "Rule Line 6"
+    {
+        "es"    "* Prohibidos los comentarios despectivos o provocadores"
+    }
+    "Rule Line 7"
+    {
+        "es"    "* No uses trampas, exploits ni fallos del juego"
+    }
+    "Rule Line 8"
+    {
+        "es"    "* ¡Diviértete!"
+    }
+    "Rule Line 9"
+    {
+        "es"    ""
+    }
+    "Rule Line 10"
+    {
+        "es"    ""
+    }
+}

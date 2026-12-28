@@ -1,0 +1,43 @@
+"Phrases"
+{
+    "Rule Line 1"
+    {
+        "hu"    "* A hangoskodó rendbontók végleges kitiltást kapnak"
+    }
+    "Rule Line 2"
+    {
+        "hu"    "* A rasszisták végleges kitiltást kapnak"
+    }
+    "Rule Line 3"
+    {
+        "hu"    "* A pornográfia terjesztői végleges kitiltást kapnak"
+    }
+    "Rule Line 4"
+    {
+        "hu"    "* Tilos a káromkodás"
+    }
+    "Rule Line 5"
+    {
+        "hu"    "* Tilos a spammelés szöveges vagy hangos chaten"
+    }
+    "Rule Line 6"
+    {
+        "hu"    "* Tilosak a becsmérlő vagy provokatív megjegyzések"
+    }
+    "Rule Line 7"
+    {
+        "hu"    "* Ne használj csalásokat, exploitokat vagy hibákat"
+    }
+    "Rule Line 8"
+    {
+        "hu"    "* Jó szórakozást!"
+    }
+    "Rule Line 9"
+    {
+        "hu"    ""
+    }
+    "Rule Line 10"
+    {
+        "hu"    ""
+    }
+}

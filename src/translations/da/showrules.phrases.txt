@@ -1,0 +1,55 @@
+"Phrases"
+{
+    "Client Command Success"
+    {
+        "da"    "Reglerne er blevet vist til:"
+    }
+    "Player agrees to rules"
+    {
+        "da"    "Tak. God fornøjelse og velkommen til vores fællesskab!"
+    }
+    "Player disagrees to rules"
+    {
+        "da"    "Beklager, du skal acceptere vores regler og betingelser"
+    }
+    "Player disagreed public"
+    {
+        "da"    "kunne ikke lide vores regler og betingelser."
+    }
+    "Rules menu title"
+    {
+        "da"    "Serverregler og betingelser"
+    }
+    "Agree Question"
+    {
+        "da"    "Accepterer du at overholde vores regler og betingelser?"
+    }
+    "Yes Option"
+    {
+        "da"    "Ja, jeg accepterer"
+    }
+    "No Option"
+    {
+        "da"    "Nej, jeg accepterer ikke"
+    }
+    "Close Option"
+    {
+        "da"    "Luk vindue"
+    }
+    "Log kick message"
+    {
+        "da"    "Spiller afviste reglerne (smidt ud):"
+    }
+    "Rules display failed warning"
+    {
+        "da"    "Kunne ikke vise regelpanelet på din HUD. Sørg for, at cl_showtextmsg er sat til 1, eller skriv !rules."
+    }
+    "Next"
+    {
+        "da"    "Næste"
+    }
+    "Back"
+    {
+        "da"    "Tilbage"
+    }
+}

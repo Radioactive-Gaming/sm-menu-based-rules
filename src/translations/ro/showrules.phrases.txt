@@ -1,0 +1,55 @@
+"Phrases"
+{
+    "Client Command Success"
+    {
+        "ro"    "Regulile au fost afișate pentru:"
+    }
+    "Player agrees to rules"
+    {
+        "ro"    "Mulțumim. Distracție plăcută și bun venit în comunitatea noastră!"
+    }
+    "Player disagrees to rules"
+    {
+        "ro"    "Ne pare rău, trebuie să fii de acord cu regulile și condițiile noastre"
+    }
+    "Player disagreed public"
+    {
+        "ro"    "nu a fost de acord cu regulile și condițiile noastre."
+    }
+    "Rules menu title"
+    {
+        "ro"    "Regulile și condițiile serverului"
+    }
+    "Agree Question"
+    {
+        "ro"    "Ești de acord să respecți regulile și condițiile noastre?"
+    }
+    "Yes Option"
+    {
+        "ro"    "Da, sunt de acord"
+    }
+    "No Option"
+    {
+        "ro"    "Nu, nu sunt de acord"
+    }
+    "Close Option"
+    {
+        "ro"    "Închide fereastra"
+    }
+    "Log kick message"
+    {
+        "ro"    "Jucătorul a refuzat regulile (dat afară):"
+    }
+    "Rules display failed warning"
+    {
+        "ro"    "Nu s-a putut afișa panoul de reguli pe HUD-ul tău. Asigură-te că cl_showtextmsg este setat la 1 sau tastează !rules."
+    }
+    "Next"
+    {
+        "ro"    "Următorul"
+    }
+    "Back"
+    {
+        "ro"    "Înapoi"
+    }
+}

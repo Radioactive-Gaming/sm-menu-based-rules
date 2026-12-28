@@ -1,0 +1,43 @@
+"Phrases"
+{
+    "Rule Line 1"
+    {
+        "fi"    "* Meluavat häiriköt estetään pysyvästi"
+    }
+    "Rule Line 2"
+    {
+        "fi"    "* Rasistit estetään pysyvästi"
+    }
+    "Rule Line 3"
+    {
+        "fi"    "* Pornografian levittäjät estetään pysyvästi"
+    }
+    "Rule Line 4"
+    {
+        "fi"    "* Ei kiroilua tai alatyylistä kielenkäyttöä"
+    }
+    "Rule Line 5"
+    {
+        "fi"    "* Ei roskapostia teksti- tai äänichatissa"
+    }
+    "Rule Line 6"
+    {
+        "fi"    "* Ei halventavia tai provosoivia kommentteja"
+    }
+    "Rule Line 7"
+    {
+        "fi"    "* Älä käytä huijauksia, haavoittuvuuksia tai bugeja"
+    }
+    "Rule Line 8"
+    {
+        "fi"    "* Pidä hauskaa!"
+    }
+    "Rule Line 9"
+    {
+        "fi"    ""
+    }
+    "Rule Line 10"
+    {
+        "fi"    ""
+    }
+}

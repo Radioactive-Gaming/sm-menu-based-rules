@@ -1,0 +1,43 @@
+"Phrases"
+{
+    "Rule Line 1"
+    {
+        "zho"    "* 惡意喧嘩搗亂者將被永久封禁"
+    }
+    "Rule Line 2"
+    {
+        "zho"    "* 種族主義者將被永久封禁"
+    }
+    "Rule Line 3"
+    {
+        "zho"    "* 傳播色情內容者將被永久封禁"
+    }
+    "Rule Line 4"
+    {
+        "zho"    "* 禁止說髒話與辱罵他人"
+    }
+    "Rule Line 5"
+    {
+        "zho"    "* 禁止在文字或語音聊天中洗版"
+    }
+    "Rule Line 6"
+    {
+        "zho"    "* 禁止發表侮辱性或挑釁性言論"
+    }
+    "Rule Line 7"
+    {
+        "zho"    "* 禁止使用外掛、漏洞或遊戲缺陷"
+    }
+    "Rule Line 8"
+    {
+        "zho"    "* 祝您遊戲愉快！"
+    }
+    "Rule Line 9"
+    {
+        "zho"    ""
+    }
+    "Rule Line 10"
+    {
+        "zho"    ""
+    }
+}

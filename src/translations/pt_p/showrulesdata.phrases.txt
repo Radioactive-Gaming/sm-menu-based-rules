@@ -1,0 +1,43 @@
+"Phrases"
+{
+    "Rule Line 1"
+    {
+        "pt_p"    "* Jogadores barulhentos e problemáticos serão banidos permanentemente"
+    }
+    "Rule Line 2"
+    {
+        "pt_p"    "* Racistas serão banidos permanentemente"
+    }
+    "Rule Line 3"
+    {
+        "pt_p"    "* Quem divulgar pornografia será banido permanentemente"
+    }
+    "Rule Line 4"
+    {
+        "pt_p"    "* Proibido praguejar ou usar linguagem obscena"
+    }
+    "Rule Line 5"
+    {
+        "pt_p"    "* Proibido fazer spam no chat de texto ou voz"
+    }
+    "Rule Line 6"
+    {
+        "pt_p"    "* Proibidos comentários depreciativos ou provocadores"
+    }
+    "Rule Line 7"
+    {
+        "pt_p"    "* Não utilizes cheats, exploits ou falhas do jogo"
+    }
+    "Rule Line 8"
+    {
+        "pt_p"    "* Diverte-te!"
+    }
+    "Rule Line 9"
+    {
+        "pt_p"    ""
+    }
+    "Rule Line 10"
+    {
+        "pt_p"    ""
+    }
+}

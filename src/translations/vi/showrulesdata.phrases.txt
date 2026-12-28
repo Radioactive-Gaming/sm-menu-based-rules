@@ -1,0 +1,43 @@
+"Phrases"
+{
+    "Rule Line 1"
+    {
+        "vi"    "* Những kẻ gây rối ồn ào sẽ bị cấm vĩnh viễn"
+    }
+    "Rule Line 2"
+    {
+        "vi"    "* Những kẻ phân biệt chủng tộc sẽ bị cấm vĩnh viễn"
+    }
+    "Rule Line 3"
+    {
+        "vi"    "* Những kẻ phát tán nội dung khiêu dâm sẽ bị cấm vĩnh viễn"
+    }
+    "Rule Line 4"
+    {
+        "vi"    "* Không chửi thề hoặc dùng từ ngữ thô tục"
+    }
+    "Rule Line 5"
+    {
+        "vi"    "* Không spam trong khung chat chữ hoặc chat thoại"
+    }
+    "Rule Line 6"
+    {
+        "vi"    "* Không bình luận xúc phạm hoặc khiêu khích"
+    }
+    "Rule Line 7"
+    {
+        "vi"    "* Không sử dụng hack, khai thác lỗi hoặc glitch"
+    }
+    "Rule Line 8"
+    {
+        "vi"    "* Chúc chơi vui vẻ!"
+    }
+    "Rule Line 9"
+    {
+        "vi"    ""
+    }
+    "Rule Line 10"
+    {
+        "vi"    ""
+    }
+}

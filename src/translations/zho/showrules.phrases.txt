@@ -1,0 +1,55 @@
+"Phrases"
+{
+    "Client Command Success"
+    {
+        "zho"    "已向以下玩家顯示規則："
+    }
+    "Player agrees to rules"
+    {
+        "zho"    "謝謝。祝您遊戲愉快，歡迎加入我們的社群！"
+    }
+    "Player disagrees to rules"
+    {
+        "zho"    "抱歉，您必須同意我們的規則與條款"
+    }
+    "Player disagreed public"
+    {
+        "zho"    "不同意我們的規則與條款。"
+    }
+    "Rules menu title"
+    {
+        "zho"    "伺服器規則與條款"
+    }
+    "Agree Question"
+    {
+        "zho"    "您是否同意遵守我們的規則與條款？"
+    }
+    "Yes Option"
+    {
+        "zho"    "是的，我同意"
+    }
+    "No Option"
+    {
+        "zho"    "不，我不同意"
+    }
+    "Close Option"
+    {
+        "zho"    "關閉視窗"
+    }
+    "Log kick message"
+    {
+        "zho"    "玩家拒絕接受規則（已踢出）："
+    }
+    "Rules display failed warning"
+    {
+        "zho"    "無法在您的 HUD 上顯示規則面板。請確保 cl_showtextmsg 設為 1 或輸入 !rules。"
+    }
+    "Next"
+    {
+        "zho"    "下一頁"
+    }
+    "Back"
+    {
+        "zho"    "上一頁"
+    }
+}

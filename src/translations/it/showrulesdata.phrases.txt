@@ -1,0 +1,43 @@
+"Phrases"
+{
+    "Rule Line 1"
+    {
+        "it"    "* I piantagrane rumorosi verranno bannati permanentemente"
+    }
+    "Rule Line 2"
+    {
+        "it"    "* I razzisti verranno bannati permanentemente"
+    }
+    "Rule Line 3"
+    {
+        "it"    "* Chi diffonde materiale pornografico verrà bannato permanentemente"
+    }
+    "Rule Line 4"
+    {
+        "it"    "* Vietato imprecare o usare linguaggio volgare"
+    }
+    "Rule Line 5"
+    {
+        "it"    "* Vietato fare spam nella chat testuale o vocale"
+    }
+    "Rule Line 6"
+    {
+        "it"    "* Vietati i commenti offensivi o provocatori"
+    }
+    "Rule Line 7"
+    {
+        "it"    "* Non usare cheat, exploit o bug del gioco"
+    }
+    "Rule Line 8"
+    {
+        "it"    "* Buon divertimento!"
+    }
+    "Rule Line 9"
+    {
+        "it"    ""
+    }
+    "Rule Line 10"
+    {
+        "it"    ""
+    }
+}

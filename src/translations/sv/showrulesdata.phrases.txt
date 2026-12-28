@@ -1,0 +1,43 @@
+"Phrases"
+{
+    "Rule Line 1"
+    {
+        "sv"    "* Högljudda bråkmakare blir permanent bannlysta"
+    }
+    "Rule Line 2"
+    {
+        "sv"    "* Rasister blir permanent bannlysta"
+    }
+    "Rule Line 3"
+    {
+        "sv"    "* Spridare av pornografi blir permanent bannlysta"
+    }
+    "Rule Line 4"
+    {
+        "sv"    "* Inga svordomar eller grovt språk"
+    }
+    "Rule Line 5"
+    {
+        "sv"    "* Ingen spam i text- eller röstchatt"
+    }
+    "Rule Line 6"
+    {
+        "sv"    "* Inga nedsättande eller provocerande kommentarer"
+    }
+    "Rule Line 7"
+    {
+        "sv"    "* Använd inte fusk, exploits eller buggar"
+    }
+    "Rule Line 8"
+    {
+        "sv"    "* Ha så kul!"
+    }
+    "Rule Line 9"
+    {
+        "sv"    ""
+    }
+    "Rule Line 10"
+    {
+        "sv"    ""
+    }
+}

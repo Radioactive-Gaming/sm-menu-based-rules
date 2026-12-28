@@ -1,0 +1,55 @@
+"Phrases"
+{
+    "Client Command Success"
+    {
+        "th"    "แสดงกฎกติกาให้แก่:"
+    }
+    "Player agrees to rules"
+    {
+        "th"    "ขอบคุณ ขอให้สนุกและยินดีต้อนรับสู่ชุมชนของเรา!"
+    }
+    "Player disagrees to rules"
+    {
+        "th"    "ขออภัย คุณต้องยอมรับกฎและเงื่อนไขของเรา"
+    }
+    "Player disagreed public"
+    {
+        "th"    "ไม่ยอมรับกฎและเงื่อนไขของเรา"
+    }
+    "Rules menu title"
+    {
+        "th"    "กฎและเงื่อนไขของเซิร์ฟเวอร์"
+    }
+    "Agree Question"
+    {
+        "th"    "คุณตกลงที่จะปฏิบัติตามกฎและเงื่อนไขของเราหรือไม่?"
+    }
+    "Yes Option"
+    {
+        "th"    "ใช่ ฉันยอมรับ"
+    }
+    "No Option"
+    {
+        "th"    "ไม่ ฉันไม่ยอมรับ"
+    }
+    "Close Option"
+    {
+        "th"    "ปิดหน้าต่าง"
+    }
+    "Log kick message"
+    {
+        "th"    "ผู้เล่นปฏิเสธกฎ (ถูกเตะออก):"
+    }
+    "Rules display failed warning"
+    {
+        "th"    "ไม่สามารถแสดงแผงกฎบน HUD ของคุณได้ ตรวจสอบให้แน่ใจว่าตั้งค่า cl_showtextmsg เป็น 1 หรือพิมพ์ !rules"
+    }
+    "Next"
+    {
+        "th"    "ถัดไป"
+    }
+    "Back"
+    {
+        "th"    "ย้อนกลับ"
+    }
+}

@@ -1,0 +1,55 @@
+"Phrases"
+{
+    "Client Command Success"
+    {
+        "fi"    "Säännöt on näytetty pelaajalle:"
+    }
+    "Player agrees to rules"
+    {
+        "fi"    "Kiitos. Pidä hauskaa ja tervetuloa yhteisöömme!"
+    }
+    "Player disagrees to rules"
+    {
+        "fi"    "Valitettavasti sinun on hyväksyttävä sääntömme ja ehtomme"
+    }
+    "Player disagreed public"
+    {
+        "fi"    "ei hyväksynyt sääntöjämme ja ehtojamme."
+    }
+    "Rules menu title"
+    {
+        "fi"    "Palvelimen säännöt ja ehdot"
+    }
+    "Agree Question"
+    {
+        "fi"    "Suostutko noudattamaan sääntöjämme ja ehtojamme?"
+    }
+    "Yes Option"
+    {
+        "fi"    "Kyllä, hyväksyn"
+    }
+    "No Option"
+    {
+        "fi"    "Ei, en hyväksy"
+    }
+    "Close Option"
+    {
+        "fi"    "Sulje ikkuna"
+    }
+    "Log kick message"
+    {
+        "fi"    "Pelaaja kieltäytyi säännöistä (potkittu):"
+    }
+    "Rules display failed warning"
+    {
+        "fi"    "Sääntövalikkoa ei voitu näyttää HUD-näytölläsi. Varmista, että cl_showtextmsg on 1, tai kirjoita !rules."
+    }
+    "Next"
+    {
+        "fi"    "Seuraava"
+    }
+    "Back"
+    {
+        "fi"    "Takaisin"
+    }
+}

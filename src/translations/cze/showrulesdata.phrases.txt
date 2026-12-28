@@ -1,0 +1,43 @@
+"Phrases"
+{
+    "Rule Line 1"
+    {
+        "cze"    "* Hluční a drzí výtržníci budou trvale zabanováni"
+    }
+    "Rule Line 2"
+    {
+        "cze"    "* Rasisté budou trvale zabanováni"
+    }
+    "Rule Line 3"
+    {
+        "cze"    "* Šiřitelé pornografie budou trvale zabanováni"
+    }
+    "Rule Line 4"
+    {
+        "cze"    "* Žádné nadávání a sprosté vyjadřování"
+    }
+    "Rule Line 5"
+    {
+        "cze"    "* Žádné spamování v textovém nebo hlasovém chatu"
+    }
+    "Rule Line 6"
+    {
+        "cze"    "* Žádné urážlivé nebo provokativní komentáře"
+    }
+    "Rule Line 7"
+    {
+        "cze"    "* Nepoužívejte cheaty, exploity ani chyby hry"
+    }
+    "Rule Line 8"
+    {
+        "cze"    "* Bavte se!"
+    }
+    "Rule Line 9"
+    {
+        "cze"    ""
+    }
+    "Rule Line 10"
+    {
+        "cze"    ""
+    }
+}

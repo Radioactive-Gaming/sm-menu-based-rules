@@ -1,0 +1,43 @@
+"Phrases"
+{
+    "Rule Line 1"
+    {
+        "tr"    "* Gürültücü ve saygısız taşkınlık yapanlar kalıcı olarak yasaklanır"
+    }
+    "Rule Line 2"
+    {
+        "tr"    "* Irkçılık yapanlar kalıcı olarak yasaklanır"
+    }
+    "Rule Line 3"
+    {
+        "tr"    "* Pornografik içerik paylaşanlar kalıcı olarak yasaklanır"
+    }
+    "Rule Line 4"
+    {
+        "tr"    "* Küfür ve argo yasaktır"
+    }
+    "Rule Line 5"
+    {
+        "tr"    "* Yazılı veya sesli sohbette spam yapmak yasaktır"
+    }
+    "Rule Line 6"
+    {
+        "tr"    "* Aşağılayıcı veya kışkırtıcı yorumlar yasaktır"
+    }
+    "Rule Line 7"
+    {
+        "tr"    "* Hile, açık veya oyun hatası kullanmayın"
+    }
+    "Rule Line 8"
+    {
+        "tr"    "* İyi eğlenceler!"
+    }
+    "Rule Line 9"
+    {
+        "tr"    ""
+    }
+    "Rule Line 10"
+    {
+        "tr"    ""
+    }
+}

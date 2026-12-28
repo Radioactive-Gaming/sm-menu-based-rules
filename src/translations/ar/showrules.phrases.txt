@@ -1,0 +1,55 @@
+"Phrases"
+{
+    "Client Command Success"
+    {
+        "ar"    "تم عرض القواعد على:"
+    }
+    "Player agrees to rules"
+    {
+        "ar"    "شكرًا لك. استمتع بوقتك ومرحبًا بك في مجتمعنا!"
+    }
+    "Player disagrees to rules"
+    {
+        "ar"    "عذرًا، يجب عليك الموافقة على قواعدنا وشروطنا"
+    }
+    "Player disagreed public"
+    {
+        "ar"    "لم يوافق على قواعدنا وشروطنا."
+    }
+    "Rules menu title"
+    {
+        "ar"    "قواعد وشروط الخادم"
+    }
+    "Agree Question"
+    {
+        "ar"    "هل توافق على الالتزام بقواعدنا وشروطنا؟"
+    }
+    "Yes Option"
+    {
+        "ar"    "نعم، أوافق"
+    }
+    "No Option"
+    {
+        "ar"    "لا، لا أوافق"
+    }
+    "Close Option"
+    {
+        "ar"    "إغلاق النافذة"
+    }
+    "Log kick message"
+    {
+        "ar"    "رفض اللاعب القواعد (تم طرده):"
+    }
+    "Rules display failed warning"
+    {
+        "ar"    "تعذر عرض قائمة القواعد على شاشتك. تأكد من ضبط cl_showtextmsg على 1 أو اكتب !rules."
+    }
+    "Next"
+    {
+        "ar"    "التالي"
+    }
+    "Back"
+    {
+        "ar"    "السابق"
+    }
+}

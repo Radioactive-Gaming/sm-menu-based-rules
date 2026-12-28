@@ -1,0 +1,55 @@
+"Phrases"
+{
+    "Client Command Success"
+    {
+        "vi"    "Đã hiển thị luật lệ cho:"
+    }
+    "Player agrees to rules"
+    {
+        "vi"    "Cảm ơn bạn. Chúc chơi vui vẻ và chào mừng đến với cộng đồng của chúng tôi!"
+    }
+    "Player disagrees to rules"
+    {
+        "vi"    "Xin lỗi, bạn phải đồng ý với các luật lệ và điều khoản của chúng tôi"
+    }
+    "Player disagreed public"
+    {
+        "vi"    "đã không đồng ý với luật lệ và điều khoản của chúng tôi."
+    }
+    "Rules menu title"
+    {
+        "vi"    "Luật lệ & Điều khoản Máy chủ"
+    }
+    "Agree Question"
+    {
+        "vi"    "Bạn có đồng ý tuân thủ luật lệ và điều khoản của chúng tôi không?"
+    }
+    "Yes Option"
+    {
+        "vi"    "Có, tôi đồng ý"
+    }
+    "No Option"
+    {
+        "vi"    "Không, tôi không đồng ý"
+    }
+    "Close Option"
+    {
+        "vi"    "Đóng cửa sổ"
+    }
+    "Log kick message"
+    {
+        "vi"    "Người chơi từ chối luật lệ (đã bị đuổi):"
+    }
+    "Rules display failed warning"
+    {
+        "vi"    "Không thể hiển thị bảng luật lệ trên HUD của bạn. Hãy đảm bảo cl_showtextmsg được đặt thành 1 hoặc gõ !rules."
+    }
+    "Next"
+    {
+        "vi"    "Tiếp theo"
+    }
+    "Back"
+    {
+        "vi"    "Quay lại"
+    }
+}

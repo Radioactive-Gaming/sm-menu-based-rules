@@ -1,0 +1,55 @@
+"Phrases"
+{
+    "Client Command Success"
+    {
+        "chi"    "已向以下玩家显示规则："
+    }
+    "Player agrees to rules"
+    {
+        "chi"    "谢谢。祝您游戏愉快，欢迎加入我们的社区！"
+    }
+    "Player disagrees to rules"
+    {
+        "chi"    "抱歉，您必须同意我们的规则和条款"
+    }
+    "Player disagreed public"
+    {
+        "chi"    "不同意我们的规则和条款。"
+    }
+    "Rules menu title"
+    {
+        "chi"    "服务器规则与条款"
+    }
+    "Agree Question"
+    {
+        "chi"    "您是否同意遵守我们的规则和条款？"
+    }
+    "Yes Option"
+    {
+        "chi"    "是的，我同意"
+    }
+    "No Option"
+    {
+        "chi"    "不，我不同意"
+    }
+    "Close Option"
+    {
+        "chi"    "关闭窗口"
+    }
+    "Log kick message"
+    {
+        "chi"    "玩家拒绝接受规则（已踢出）："
+    }
+    "Rules display failed warning"
+    {
+        "chi"    "无法在您的 HUD 上显示规则面板。请确保 cl_showtextmsg 设为 1 或输入 !rules。"
+    }
+    "Next"
+    {
+        "chi"    "下一页"
+    }
+    "Back"
+    {
+        "chi"    "上一页"
+    }
+}

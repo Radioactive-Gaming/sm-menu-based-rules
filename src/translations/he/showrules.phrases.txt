@@ -1,0 +1,55 @@
+"Phrases"
+{
+    "Client Command Success"
+    {
+        "he"    "החוקים הוצגו בפני:"
+    }
+    "Player agrees to rules"
+    {
+        "he"    "תודה. תהנה וברוך הבא לקהילה שלנו!"
+    }
+    "Player disagrees to rules"
+    {
+        "he"    "מצטערים, עליך להסכים לחוקים ולתנאים שלנו"
+    }
+    "Player disagreed public"
+    {
+        "he"    "לא הסכים לחוקים ולתנאים שלנו."
+    }
+    "Rules menu title"
+    {
+        "he"    "חוקי ותנאי השרת"
+    }
+    "Agree Question"
+    {
+        "he"    "האם אתה מסכים לציית לחוקים ולתנאים שלנו?"
+    }
+    "Yes Option"
+    {
+        "he"    "כן, אני מסכים"
+    }
+    "No Option"
+    {
+        "he"    "לא, אני לא מסכים"
+    }
+    "Close Option"
+    {
+        "he"    "סגור חלון"
+    }
+    "Log kick message"
+    {
+        "he"    "השחקן סירב לחוקים (הורחק):"
+    }
+    "Rules display failed warning"
+    {
+        "he"    "לא ניתן להציג את תפריט החוקים על ה-HUD שלך. ודא ש-cl_showtextmsg מוגדר ל-1 או הקלד !rules."
+    }
+    "Next"
+    {
+        "he"    "הבא"
+    }
+    "Back"
+    {
+        "he"    "הקודם"
+    }
+}

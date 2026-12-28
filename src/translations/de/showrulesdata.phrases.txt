@@ -1,0 +1,43 @@
+"Phrases"
+{
+    "Rule Line 1"
+    {
+        "de"    "* Dumm-schreiende Kleingeister werden permanent gebannt"
+    }
+    "Rule Line 2"
+    {
+        "de"    "* Rassisten werden permanent gebannt"
+    }
+    "Rule Line 3"
+    {
+        "de"    "* Porno-Händler werden permanent gebannt"
+    }
+    "Rule Line 4"
+    {
+        "de"    "* Kein Fluchen - gelegentliches Mist oder Verdammt ist ok"
+    }
+    "Rule Line 5"
+    {
+        "de"    "* Kein Spammen von Chat oder Voice"
+    }
+    "Rule Line 6"
+    {
+        "de"    "* Keine abfälligen Kommentare (pwnt, raped, newb, etc)"
+    }
+    "Rule Line 7"
+    {
+        "de"    "* Keine Cheats, Bugs oder Mapfehler ausnutzen"
+    }
+    "Rule Line 8"
+    {
+        "de"    "* Habt Spaß!"
+    }
+    "Rule Line 9"
+    {
+        "de"    ""
+    }
+    "Rule Line 10"
+    {
+        "de"    ""
+    }
+}

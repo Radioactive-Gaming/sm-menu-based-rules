@@ -1,0 +1,55 @@
+"Phrases"
+{
+    "Client Command Success"
+    {
+        "tr"    "Kurallar şu oyuncuya gösterildi:"
+    }
+    "Player agrees to rules"
+    {
+        "tr"    "Teşekkürler. İyi eğlenceler ve topluluğumuza hoş geldin!"
+    }
+    "Player disagrees to rules"
+    {
+        "tr"    "Üzgünüz, kurallarımızı ve şartlarımızı kabul etmelisin"
+    }
+    "Player disagreed public"
+    {
+        "tr"    "kurallarımızı ve şartlarımızı kabul etmedi."
+    }
+    "Rules menu title"
+    {
+        "tr"    "Sunucu Kuralları ve Şartları"
+    }
+    "Agree Question"
+    {
+        "tr"    "Kurallarımıza ve şartlarımıza uymayı kabul ediyor musun?"
+    }
+    "Yes Option"
+    {
+        "tr"    "Evet, kabul ediyorum"
+    }
+    "No Option"
+    {
+        "tr"    "Hayır, kabul etmiyorum"
+    }
+    "Close Option"
+    {
+        "tr"    "Pencereyi Kapat"
+    }
+    "Log kick message"
+    {
+        "tr"    "Oyuncu kuralları reddetti (atıldı):"
+    }
+    "Rules display failed warning"
+    {
+        "tr"    "Kurallar paneli HUD ekranında görüntülenemedi. cl_showtextmsg değerinin 1 olduğundan emin ol veya !rules yaz."
+    }
+    "Next"
+    {
+        "tr"    "İleri"
+    }
+    "Back"
+    {
+        "tr"    "Geri"
+    }
+}

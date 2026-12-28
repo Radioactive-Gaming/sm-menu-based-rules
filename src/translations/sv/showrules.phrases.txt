@@ -1,0 +1,55 @@
+"Phrases"
+{
+    "Client Command Success"
+    {
+        "sv"    "Reglerna har visats för:"
+    }
+    "Player agrees to rules"
+    {
+        "sv"    "Tack. Ha så kul och välkommen till vår gemenskap!"
+    }
+    "Player disagrees to rules"
+    {
+        "sv"    "Tyvärr måste du godkänna våra regler och villkor"
+    }
+    "Player disagreed public"
+    {
+        "sv"    "gillade inte våra regler och villkor."
+    }
+    "Rules menu title"
+    {
+        "sv"    "Serverregler och villkor"
+    }
+    "Agree Question"
+    {
+        "sv"    "Godkänner du att följa våra regler och villkor?"
+    }
+    "Yes Option"
+    {
+        "sv"    "Ja, jag godkänner"
+    }
+    "No Option"
+    {
+        "sv"    "Nej, jag godkänner inte"
+    }
+    "Close Option"
+    {
+        "sv"    "Stäng fönster"
+    }
+    "Log kick message"
+    {
+        "sv"    "Spelaren nekade reglerna (utkastad):"
+    }
+    "Rules display failed warning"
+    {
+        "sv"    "Kunde inte visa regelpanelen på din HUD. Se till att cl_showtextmsg är satt till 1 eller skriv !rules."
+    }
+    "Next"
+    {
+        "sv"    "Nästa"
+    }
+    "Back"
+    {
+        "sv"    "Tillbaka"
+    }
+}

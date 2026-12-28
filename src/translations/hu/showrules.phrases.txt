@@ -1,0 +1,55 @@
+"Phrases"
+{
+    "Client Command Success"
+    {
+        "hu"    "A szabályzat megjelenítve a következő játékosnak:"
+    }
+    "Player agrees to rules"
+    {
+        "hu"    "Köszönjük. Jó szórakozást és üdvözlünk a közösségünkben!"
+    }
+    "Player disagrees to rules"
+    {
+        "hu"    "Sajnáljuk, el kell fogadnod a szabályzatunkat és feltételeinket"
+    }
+    "Player disagreed public"
+    {
+        "hu"    "nem fogadta el a szabályzatunkat és feltételeinket."
+    }
+    "Rules menu title"
+    {
+        "hu"    "Szerverszabályzat és feltételek"
+    }
+    "Agree Question"
+    {
+        "hu"    "Elfogadod, hogy betartod a szabályzatunkat és feltételeinket?"
+    }
+    "Yes Option"
+    {
+        "hu"    "Igen, elfogadom"
+    }
+    "No Option"
+    {
+        "hu"    "Nem, nem fogadom el"
+    }
+    "Close Option"
+    {
+        "hu"    "Ablak bezárása"
+    }
+    "Log kick message"
+    {
+        "hu"    "A játékos elutasította a szabályzatot (kirúgva):"
+    }
+    "Rules display failed warning"
+    {
+        "hu"    "Nem sikerült megjeleníteni a szabályzatot a HUD-odon. Ellenőrizd, hogy a cl_showtextmsg értéke 1, vagy írd be: !rules."
+    }
+    "Next"
+    {
+        "hu"    "Következő"
+    }
+    "Back"
+    {
+        "hu"    "Vissza"
+    }
+}

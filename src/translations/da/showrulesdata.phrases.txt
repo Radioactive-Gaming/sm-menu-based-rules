@@ -1,0 +1,43 @@
+"Phrases"
+{
+    "Rule Line 1"
+    {
+        "da"    "* Højtråbende ballademagere bliver permanent udelukket"
+    }
+    "Rule Line 2"
+    {
+        "da"    "* Racister bliver permanent udelukket"
+    }
+    "Rule Line 3"
+    {
+        "da"    "* Spredere af pornografi bliver permanent udelukket"
+    }
+    "Rule Line 4"
+    {
+        "da"    "* Ingen bandeord eller groft sprog"
+    }
+    "Rule Line 5"
+    {
+        "da"    "* Ingen spam i tekst- eller stemmechat"
+    }
+    "Rule Line 6"
+    {
+        "da"    "* Ingen nedsættende eller provokerende kommentarer"
+    }
+    "Rule Line 7"
+    {
+        "da"    "* Brug ikke snyd, exploits eller fejl i spillet"
+    }
+    "Rule Line 8"
+    {
+        "da"    "* God fornøjelse!"
+    }
+    "Rule Line 9"
+    {
+        "da"    ""
+    }
+    "Rule Line 10"
+    {
+        "da"    ""
+    }
+}

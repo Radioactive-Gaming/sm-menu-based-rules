@@ -1,0 +1,43 @@
+"Phrases"
+{
+    "Rule Line 1"
+    {
+        "ro"    "* Jucătorii gălăgioși și obraznici vor fi banați permanent"
+    }
+    "Rule Line 2"
+    {
+        "ro"    "* Rasiștii vor fi banați permanent"
+    }
+    "Rule Line 3"
+    {
+        "ro"    "* Cei care distribuie pornografie vor fi banați permanent"
+    }
+    "Rule Line 4"
+    {
+        "ro"    "* Fără înjurături sau limbaj vulgar"
+    }
+    "Rule Line 5"
+    {
+        "ro"    "* Fără spam în chatul text sau vocal"
+    }
+    "Rule Line 6"
+    {
+        "ro"    "* Fără comentarii jignitoare sau provocatoare"
+    }
+    "Rule Line 7"
+    {
+        "ro"    "* Nu folosiți coduri, exploit-uri sau bug-uri"
+    }
+    "Rule Line 8"
+    {
+        "ro"    "* Distracție plăcută!"
+    }
+    "Rule Line 9"
+    {
+        "ro"    ""
+    }
+    "Rule Line 10"
+    {
+        "ro"    ""
+    }
+}
