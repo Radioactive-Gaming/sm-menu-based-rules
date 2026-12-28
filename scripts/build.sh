@@ -280,7 +280,8 @@ python3 scripts/lint_sourcepawn.py src/scripting
 # 4. Generate and verify Doxygen HTML documentation if doxygen is installed locally.
 if command -v doxygen >/dev/null 2>&1; then
     echo "==> Generating Doxygen HTML documentation..."
-    doxygen Doxyfile
+    mkdir -p build/docs
+          doxygen Doxyfile
     if [ ! -s "${BUILD_DIR}/docs/html/index.html" ]; then
         echo "Error: Doxygen failed to generate ${BUILD_DIR}/docs/html/index.html." >&2
         exit 1

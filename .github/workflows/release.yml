@@ -34,7 +34,10 @@ jobs:
         run: |
           set -euo pipefail
           TAG_VERSION="${GITHUB_REF_NAME#v}"
-          CODE_VERSION="$(grep -E '^#define[[:space:]]+PLUGIN_VERSION[[:space:]]+"' src/scripting/sm-menu-based-rules.sp | sed -E 's/^#define[[:space:]]+PLUGIN_VERSION[[:space:]]+"([^"]+)".*/\1/')"
+          CODE_VERSION="$(
+            grep -E '^#define[[:space:]]+PLUGIN_VERSION[[:space:]]+"' src/scripting/sm-menu-based-rules.sp \
+              | sed -E 's/^#define[[:space:]]+PLUGIN_VERSION[[:space:]]+"([^"]+)".*/\1/'
+          )"
           if [ -z "${CODE_VERSION}" ] || [ "${TAG_VERSION}" != "${CODE_VERSION}" ]; then
             echo "Error: Git tag version (${TAG_VERSION}) does not match PLUGIN_VERSION (${CODE_VERSION})." >&2
             exit 1
@@ -75,6 +78,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends doxygen
+          mkdir -p build/docs
           doxygen Doxyfile
 
       # Download latest SourceMod 1.12.0 Linux release from official alliedmodders/sourcemod GitHub Releases.
@@ -84,7 +88,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/sm
-          SM_112_TAG="$(gh release list --repo alliedmodders/sourcemod --limit 50 --json tagName --jq '[.[] | select(.tagName | startswith("1.12.0."))][0].tagName')"
+          SM_112_TAG="$(
+            gh release list --repo alliedmodders/sourcemod --limit 50 --json tagName \
+              --jq '[.[] | select(.tagName | startswith("1.12.0."))][0].tagName'
+          )"
           if [ -z "${SM_112_TAG}" ] || [ "${SM_112_TAG}" = "null" ]; then
             echo "Error: Unable to resolve a SourceMod 1.12.0 release tag from alliedmodders/sourcemod." >&2
             exit 1
