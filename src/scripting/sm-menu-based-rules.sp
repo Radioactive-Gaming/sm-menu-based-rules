@@ -731,7 +731,6 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             }
         }
     }
-
 }
 
 /**
@@ -1258,7 +1257,7 @@ void AnnouncePublicDisagreement(int client)
 }
 
 /**
- * Persists a rules agreement timestamp in memory and ClientPrefs storage.
+ * Persists a rules agreement timestamp in memory and SteamID64 database storage.
  *
  * @param client  Client index.
  * @param now     Current Unix timestamp.

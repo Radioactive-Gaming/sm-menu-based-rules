@@ -175,7 +175,7 @@ void ShowRulesPanel(int client, bool voluntary = false)
     }
 
     int singlePageBudget = MAX_PANEL_PAYLOAD - baseReservedBytes;
-    int pagedBudget      = singlePageBudget - (strlen(optionNext) + strlen(optionBack) + 16);
+    int pagedBudget      = singlePageBudget - (strlen(optionNext) + strlen(optionBack) + 24);
     int pageStartLine[MAX_PANEL_PAGES];
     int pageEndLine[MAX_PANEL_PAGES];
     int totalPages = BuildPaginatedRules(ruleLines, singlePageBudget, pagedBudget, pageStartLine, pageEndLine);
@@ -486,8 +486,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         g_Player[param1].adminForced     = false;
 
         if (action == MenuAction_Select && param2 == 4 && panelOfferedAgree &&
-            (g_Player[param1].phase == Phase_KickPending || !g_Plugin.showMenuOptions ||
-             !g_Player[param1].HasValidAgreement(now, g_Plugin.expiration)))
+            g_Player[param1].phase == Phase_KickPending)
         {
             float nowEngine = GetEngineTime();
             g_Player[param1].hasActed      = true;
@@ -593,8 +592,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 {
                     g_Player[param1].displayCount = 0;
                 }
-                if ((!g_Plugin.intermissionCalled && hadOptions) ||
-                    (g_Plugin.intermissionCalled && wasAdminForced))
+                if (hadOptions || (g_Plugin.intermissionCalled && wasAdminForced))
                 {
                     g_Player[param1].QueuePrompt(3.0, false);
                 }
@@ -720,7 +718,7 @@ void HandlePanelTimeoutCancel(int client, bool hadOptions, bool wasAdminForced)
         return;
     }
 
-    if (g_Player[client].hudSuppressed || (g_Player[client].displayCount > 0 && !g_Player[client].hudChecked))
+    if (!g_Player[client].hudChecked || g_Player[client].hudSuppressed)
     {
         if (g_Player[client].hudWarningSent &&
             g_Player[client].hudChecked &&

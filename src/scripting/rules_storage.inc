@@ -316,6 +316,11 @@ void Storage_LoadClient(int client)
         if (!GetClientAuthId(client, AuthId_SteamID64, auth64, sizeof(auth64), true) ||
             !Storage_IsValidSteamId64(auth64))
         {
+            g_Player[client].storageLoaded = true;
+            if (g_Player[client].adminChecked && !g_Player[client].hasCompletedJoinCheck)
+            {
+                EvaluateClientJoinRules(client);
+            }
             return;
         }
         strcopy(g_Player[client].steamId64, sizeof(g_Player[client].steamId64), auth64);

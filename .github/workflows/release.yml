@@ -110,7 +110,7 @@ jobs:
           mkdir -p /tmp/rg/include
           RG_HOST="raw.githubusercontent.com"
           RG_PATH="Radioactive-Gaming/rg-sourcemod-libraries/main/src/scripting/include"
-          for lib in rg_utf8.inc; do
+          for lib in rg_utf8.inc rg_command_utils.inc; do
             curl -fsSL "https://${RG_HOST}/${RG_PATH}/${lib}" -o "/tmp/rg/include/${lib}"
           done
 
