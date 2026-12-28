@@ -708,7 +708,7 @@ void EvaluatePendingKick(int client, float nowEngine, int nowUnix)
 
     LogAction(0, client, "Kicked \"%L\" (rules agreement declined or timed out)", client);
     KickClient(client, "%t", "Player disagrees to rules");
-    LogMessage("%t %s", "Log kick message", safeName);
+    LogMessage("%T %s", "Log kick message", LANG_SERVER, safeName);
 }
 
 /**
