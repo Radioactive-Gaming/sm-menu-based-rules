@@ -678,58 +678,87 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     int prevAttempts = g_Plugin.displayAttempts;
     SyncConVarCache();
 
-    if (convar == g_cvDisplayAttempts && g_Plugin.displayAttempts < prevAttempts)
+    if (convar == g_cvDisplayAttempts)
     {
-        for (int i = 1; i <= MaxClients; i++)
+        if (g_Plugin.displayAttempts < prevAttempts)
         {
-            g_Player[i].displayCount = 0;
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                g_Player[i].displayCount = 0;
+            }
         }
+        return;
     }
-    else if (convar == g_cvEnabled && !g_Plugin.enabled)
+
+    if (convar == g_cvEnabled)
     {
-        for (int i = 1; i <= MaxClients; i++)
+        if (!g_Plugin.enabled)
         {
-            g_Player[i].ResetPrompt();
-        }
-    }
-    else if (convar == g_cvShowOnJoin && !g_Plugin.showOnJoin)
-    {
-        for (int i = 1; i <= MaxClients; i++)
-        {
-            if (!g_Player[i].adminForced)
+            for (int i = 1; i <= MaxClients; i++)
             {
                 g_Player[i].ResetPrompt();
             }
         }
+        return;
     }
-    else if (convar == g_cvShowToAdmins && !g_Plugin.showToAdmins)
+
+    if (convar == g_cvShowOnJoin)
     {
-        for (int i = 1; i <= MaxClients; i++)
+        if (!g_Plugin.showOnJoin)
         {
-            if (IsClientInGame(i) && !g_Player[i].adminForced && IsClientRulesExempt(i))
+            for (int i = 1; i <= MaxClients; i++)
             {
-                g_Player[i].ResetPrompt();
+                if (!g_Player[i].adminForced)
+                {
+                    g_Player[i].ResetPrompt();
+                }
             }
         }
+        return;
     }
-    else if (convar == g_cvDisplayFailureKick && !g_Plugin.displayFailureKick)
+
+    if (convar == g_cvShowToAdmins)
     {
-        for (int i = 1; i <= MaxClients; i++)
+        if (!g_Plugin.showToAdmins)
         {
-            g_Player[i].displayCount = 0;
-        }
-    }
-    else if (convar == g_cvShowMenuOptions && !g_Plugin.showMenuOptions)
-    {
-        for (int i = 1; i <= MaxClients; i++)
-        {
-            bool keepAdmin = g_Player[i].adminForced;
-            g_Player[i].ResetPrompt(keepAdmin);
-            if (keepAdmin)
+            for (int i = 1; i <= MaxClients; i++)
             {
-                g_Player[i].QueuePrompt(0.0, true);
+                if (IsClientInGame(i) && !g_Player[i].adminForced && IsClientRulesExempt(i))
+                {
+                    g_Player[i].ResetPrompt();
+                }
             }
         }
+        return;
+    }
+
+    if (convar == g_cvDisplayFailureKick)
+    {
+        if (!g_Plugin.displayFailureKick)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                g_Player[i].displayCount = 0;
+            }
+        }
+        return;
+    }
+
+    if (convar == g_cvShowMenuOptions)
+    {
+        if (!g_Plugin.showMenuOptions)
+        {
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                bool keepAdmin = g_Player[i].adminForced;
+                g_Player[i].ResetPrompt(keepAdmin);
+                if (keepAdmin)
+                {
+                    g_Player[i].QueuePrompt(0.0, true);
+                }
+            }
+        }
+        return;
     }
 }
 
