@@ -90,7 +90,10 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/sm
           # Resolve the newest SourceMod 1.12.0 release tag so future 1.13+ latest tags are never pulled.
-          SM_112_TAG="$(gh release list --repo alliedmodders/sourcemod --limit 50 --json tagName --jq '[.[] | select(.tagName | startswith("1.12.0."))][0].tagName')"
+          SM_112_TAG="$(
+            gh release list --repo alliedmodders/sourcemod --limit 50 --json tagName \
+              --jq '[.[] | select(.tagName | startswith("1.12.0."))][0].tagName'
+          )"
           if [ -z "${SM_112_TAG}" ] || [ "${SM_112_TAG}" = "null" ]; then
             echo "Error: Unable to resolve a SourceMod 1.12.0 release tag from alliedmodders/sourcemod." >&2
             exit 1
@@ -184,6 +187,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends doxygen
+          mkdir -p build/docs
           doxygen Doxyfile
 
           # Verify Doxygen produced the expected HTML entrypoint.

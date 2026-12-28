@@ -212,7 +212,8 @@ if [ -z "${RG_INC}" ]; then
     mkdir -p "${RG_INC}"
     RG_HOST="raw.githubusercontent.com"
     RG_PATH="Radioactive-Gaming/rg-sourcemod-libraries/main/src/scripting/include"
-    for rg_lib in rg_utf8.inc; do
+    RG_LIBS=("rg_utf8.inc")
+    for rg_lib in "${RG_LIBS[@]}"; do
         echo "==> Fetching ${rg_lib} from Radioactive-Gaming/rg-sourcemod-libraries..."
         fetch_url "https://${RG_HOST}/${RG_PATH}/${rg_lib}" "${RG_INC}/${rg_lib}"
     done
@@ -280,7 +281,8 @@ python3 scripts/lint_sourcepawn.py src/scripting
 # 4. Generate and verify Doxygen HTML documentation if doxygen is installed locally.
 if command -v doxygen >/dev/null 2>&1; then
     echo "==> Generating Doxygen HTML documentation..."
-    doxygen Doxyfile
+    mkdir -p build/docs
+          doxygen Doxyfile
     if [ ! -s "${BUILD_DIR}/docs/html/index.html" ]; then
         echo "Error: Doxygen failed to generate ${BUILD_DIR}/docs/html/index.html." >&2
         exit 1

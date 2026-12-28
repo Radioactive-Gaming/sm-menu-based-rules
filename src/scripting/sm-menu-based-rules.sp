@@ -63,7 +63,7 @@
 /**< Display name of the plugin. */
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules"
 /**< Repository URL for plugin metadata. */
-#define PLUGIN_VERSION       "2.4.0"
+#define PLUGIN_VERSION       "2.4.2"
 /**< Semantic version of the plugin. */
 
 /* ============================================================================
