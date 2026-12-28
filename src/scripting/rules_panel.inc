@@ -297,13 +297,13 @@ void QueryClientHudTextMsg(int client)
  */
 void HandlePanelDisplayFailure(int client, bool hadOptions, bool checkValidAgreement = false)
 {
-    if (g_Plugin.cookie != null && !g_Player[client].cookiesCached)
+    if (!g_Player[client].storageLoaded)
     {
         g_Player[client].QueuePrompt(3.0, false);
         return;
     }
 
-    if (IsClientRulesExempt(client) || (!g_Plugin.showOnJoin && !g_Player[client].adminForced))
+    if (g_Plugin.storageDegraded || IsClientRulesExempt(client) || (!g_Plugin.showOnJoin && !g_Player[client].adminForced))
     {
         g_Player[client].ResetPrompt();
         return;
@@ -475,6 +475,8 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         int now = GetTime();
         bool panelOfferedAgree = g_Player[param1].panelHadOptions;
         g_Player[param1].panelHadOptions = false;
+        g_Player[param1].currentPage     = 0;
+        g_Player[param1].adminForced     = false;
 
         if (action == MenuAction_Select && param2 == 4 && panelOfferedAgree &&
             (g_Player[param1].phase == Phase_KickPending || !g_Plugin.showMenuOptions ||
@@ -557,20 +559,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
 
         if (!g_Plugin.intermissionCalled)
         {
-            if (wasAdminForced || g_Player[param1].exitDismissCount < 3)
-            {
-                g_Player[param1].exitDismissCount++;
-                RequeueMandatoryPrompt(param1);
-            }
-            else
-            {
-                g_Player[param1].adminForced = false;
-                if (!IsClientRulesExempt(param1) && g_Plugin.showMenuOptions && g_Plugin.showOnJoin)
-                {
-                    AnnouncePublicDisagreement(param1);
-                    g_Player[param1].ScheduleKick(Kick_Disagree, 0.5);
-                }
-            }
+            HandleMandatoryDismissal(param1, wasAdminForced);
         }
         return 0;
     }
@@ -616,20 +605,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                     (g_Plugin.showOnJoin || wasAdminForced) &&
                     (wasAdminForced || !g_Player[param1].HasValidAgreement(GetTime(), g_Plugin.expiration)))
                 {
-                    if (wasAdminForced || g_Player[param1].exitDismissCount < 3)
-                    {
-                        g_Player[param1].exitDismissCount++;
-                        RequeueMandatoryPrompt(param1);
-                    }
-                    else
-                    {
-                        g_Player[param1].ResetPrompt();
-                        if (!IsClientRulesExempt(param1) && g_Plugin.showMenuOptions && g_Plugin.showOnJoin)
-                        {
-                            AnnouncePublicDisagreement(param1);
-                            g_Player[param1].ScheduleKick(Kick_Disagree, 0.5);
-                        }
-                    }
+                    HandleMandatoryDismissal(param1, wasAdminForced);
                 }
                 else
                 {
@@ -644,6 +620,30 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
     }
 
     return 0;
+}
+
+/**
+ * Enforces the 3-dismissal cap on mandatory rules prompts (re-queuing up to 3
+ * times and treating the 4th dismissal as an explicit refusal).
+ *
+ * @param client          Client index.
+ * @param wasAdminForced  True if triggered manually via sm_showrules.
+ */
+void HandleMandatoryDismissal(int client, bool wasAdminForced)
+{
+    if (wasAdminForced || g_Player[client].exitDismissCount < 3)
+    {
+        g_Player[client].exitDismissCount++;
+        RequeueMandatoryPrompt(client);
+        return;
+    }
+
+    g_Player[client].ResetPrompt();
+    if (!IsClientRulesExempt(client) && g_Plugin.showMenuOptions && g_Plugin.showOnJoin)
+    {
+        AnnouncePublicDisagreement(client);
+        g_Player[client].ScheduleKick(Kick_Disagree, 0.5);
+    }
 }
 
 /**
@@ -680,7 +680,7 @@ void HandlePanelTimeoutCancel(int client, bool hadOptions, bool wasAdminForced)
         return;
     }
 
-    if (g_Plugin.cookie != null && !g_Player[client].cookiesCached)
+    if (!g_Player[client].storageLoaded)
     {
         g_Player[client].QueuePrompt(3.0, false);
         return;

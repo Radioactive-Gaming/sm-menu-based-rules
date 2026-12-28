@@ -48,7 +48,7 @@ jobs:
       - name: Validate Unix LF line endings and translation files
         run: |
           set -euo pipefail
-          if grep -rnI $'\r' src/ .github/ Doxyfile; then
+          if grep -rnI $'\r' src/ sql/ .github/ Doxyfile; then
             echo "Error: Windows CRLF line endings detected. Convert all files to Unix LF." >&2
             exit 1
           fi
@@ -119,6 +119,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/package/addons/sourcemod/plugins
+          if [ -d "sql" ]; then
+            mkdir -p build/package/addons/sourcemod/configs/sm-menu-based-rules
+            cp sql/*.sql build/package/addons/sourcemod/configs/sm-menu-based-rules/
+          fi
           SPCOMP="/tmp/sm/addons/sourcemod/scripting/spcomp64"
           SM_INC="/tmp/sm/addons/sourcemod/scripting/include"
           RG_INC="/tmp/rg/include"

@@ -2,10 +2,16 @@
 
 ## v3.0.0 - 2026-12-27
 
+### Added
+
+- **SteamID64 Pluggable Database Storage (`sqlite` & `sql`):** Replaced legacy `clientprefs` (`AuthId_Steam2`) cookies with a dedicated `SteamID64`-keyed persistence layer (`src/scripting/rules_storage.inc`) supporting local SQLite3 databases (with WAL mode and `busy_timeout=5000` for multi-instance sharing or sidecar replication) and direct remote MariaDB/MySQL or PostgreSQL servers via `databases.cfg`.
+- **Least-Privilege Remote SQL & Fail-Open Outage Protection:** Remote `sql` mode requires only `SELECT`, `INSERT`, and `UPDATE` privileges at runtime (never executing DDL statements) using standalone DBA schemas (`sql/schema_mysql.sql` and `sql/schema_pgsql.sql`), and automatically fails open with rate-limited administrator alerts if the database becomes unreachable.
+- **Console & Keybind Command (`sm_rules`):** Registered `RegConsoleCmd("sm_rules", ...)` alongside automatic `!rules` / `/rules` chat triggers while retaining passive `say` / `say_team` activity tracking.
+
 ### Changed
 
-- **Ground-Up State-Machine Architecture:** Rewrote the plugin from scratch around an explicit per-client lifecycle state machine (`Phase_Idle`, `Phase_Queued`, `Phase_PanelOpen`, `Phase_HudVerify`, and `Phase_KickPending`) driven by a single unified 1.0-second evaluator, replacing overlapping per-client timers and boolean flag combinations while preserving 100% compatibility with existing ConVars, ClientPrefs cookies, and translation files.
-- **Modular Source Layout:** Split the codebase into focused modules (`src/scripting/sm-menu-based-rules.sp`, `src/scripting/rules_state.inc`, and `src/scripting/rules_panel.inc`) and integrated shared client cache and admin command utilities (`rg_client_cache.inc` and `rg_command_utils.inc`).
+- **Ground-Up State-Machine Architecture:** Rewrote the plugin from scratch around an explicit per-client lifecycle state machine (`Phase_Idle`, `Phase_Queued`, `Phase_PanelOpen`, `Phase_HudVerify`, and `Phase_KickPending`) driven by a single unified 1.0-second evaluator, replacing overlapping per-client timers and boolean flag combinations while preserving compatibility with existing ConVars and translation files.
+- **Modular Source Layout:** Split the codebase into focused modules (`src/scripting/sm-menu-based-rules.sp`, `src/scripting/rules_state.inc`, `src/scripting/rules_storage.inc`, and `src/scripting/rules_panel.inc`) and upgraded `mp_restartgame` detection to a `ConVar` change hook.
 
 ## v2.4.2 - 2026-12-27
 

@@ -11,10 +11,9 @@
 #pragma newdecls required
 
 #include <sourcemod>
-#include <clientprefs>
+#include <dbi>
 #include <sdktools_entoutput>
 #include <rg_utf8>
-#include <rg_client_cache>
 #include <rg_command_utils>
 #include "rules_state.inc"
 
@@ -37,12 +36,15 @@ ConVar g_cvDisplayAttempts;    /**< Maximum 3-second retry attempts to display t
 ConVar g_cvDisplayFailureKick; /**< Whether to kick clients after exhausting display attempts. */
 ConVar g_cvShowMenuOptions;    /**< Whether to show Agree/Disagree options vs. Close only. */
 ConVar g_cvExpiration;         /**< Hours before a prior rules agreement expires. */
+ConVar g_cvStorageMode;        /**< Storage backend mode ("sqlite" or "sql"). */
+ConVar g_cvSqliteDb;           /**< SQLite3 database filename stem in addons/sourcemod/data/sqlite/. */
+ConVar g_cvDbConfig;           /**< Named database entry in addons/sourcemod/configs/databases.cfg. */
 
 PlayerRuleState g_Player[MAXPLAYERS + 1]; /**< Per-client state machine and activity tracking. */
-RG_ClientCache g_ClientCache[MAXPLAYERS + 1]; /**< Per-client SteamID64, bot, and name cache. */
 PluginConfig g_Plugin; /**< Global cached ConVar settings and runtime state. */
 Handle g_hEvalTimer;   /**< Active 1.0s repeating state-machine evaluation timer. */
 
+#include "rules_storage.inc"
 #include "rules_panel.inc"
 
 /**
@@ -78,6 +80,9 @@ public void OnPluginStart()
     g_cvDisplayFailureKick = CreateConVar("sm_showrules_displayfailurekick", "1", "Kick client if rules cannot be displayed. (1 = Yes, 0 = No)", FCVAR_NONE, true, 0.0, true, 1.0);
     g_cvShowMenuOptions    = CreateConVar("sm_showrules_showmenuoptions", "1", "Show agree/disagree options vs Close only. (1 = Agree/Disagree, 0 = Close)", FCVAR_NONE, true, 0.0, true, 1.0);
     g_cvExpiration         = CreateConVar("sm_showrules_expiration", "24", "Hours before previous rules agreement expires. (0 = Never)", FCVAR_NONE, true, 0.0, true, 87600.0);
+    g_cvStorageMode        = CreateConVar("sm_showrules_storage", "sqlite", "Agreement storage backend: sqlite or sql.", FCVAR_NONE);
+    g_cvSqliteDb           = CreateConVar("sm_showrules_sqlite_db", "sm-menu-based-rules", "SQLite3 database name when sm_showrules_storage is sqlite.", FCVAR_NONE);
+    g_cvDbConfig           = CreateConVar("sm_showrules_db_config", "menu-based-rules", "Database config entry in databases.cfg when sm_showrules_storage is sql.", FCVAR_NONE);
 
     SyncConVarCache();
 
@@ -91,12 +96,18 @@ public void OnPluginStart()
     g_cvExpiration.AddChangeHook(OnConVarChanged);
 
     RegAdminCmd("sm_showrules", Command_AdminShowRules, ADMFLAG_KICK, "sm_showrules <#userid|name>");
-    AddCommandListener(Command_PlayerShowRules, "say");
-    AddCommandListener(Command_PlayerShowRules, "say_team");
+    RegConsoleCmd("sm_rules", Command_ConsoleShowRules, "View the server rules.");
+    AddCommandListener(CommandListener_ChatActivity, "say");
+    AddCommandListener(CommandListener_ChatActivity, "say_team");
     AddCommandListener(CommandListener_MapTransition, "changelevel");
     AddCommandListener(CommandListener_MapTransition, "map");
     AddCommandListener(CommandListener_MapTransition, "sm_map");
-    AddCommandListener(CommandListener_MapTransition, "mp_restartgame");
+
+    ConVar cvRestartGame = FindConVar("mp_restartgame");
+    if (cvRestartGame != null)
+    {
+        cvRestartGame.AddChangeHook(OnRestartGameConVarChanged);
+    }
 
     HookEventEx("teamplay_round_start",     Event_RoundStart,  EventHookMode_PostNoCopy);
     HookEventEx("teamplay_restart_round",   Event_RoundStart,  EventHookMode_PostNoCopy);
@@ -131,12 +142,9 @@ public void OnPluginStart()
     LoadTranslations("showrules.phrases");
     LoadTranslations("showrulesdata.phrases");
 
-    g_Plugin.cookie = RegClientCookie("showrules", "Rules Agreement Timestamp", CookieAccess_Protected);
-
     for (int i = 1; i <= MaxClients; i++)
     {
         g_Player[i].index      = i;
-        g_ClientCache[i].index = i;
         if (IsClientConnected(i))
         {
             InitializeLateLoadedClient(i);
@@ -161,6 +169,44 @@ void SyncConVarCache()
     g_Plugin.displayFailureKick = g_cvDisplayFailureKick.BoolValue;
     g_Plugin.showMenuOptions    = g_cvShowMenuOptions.BoolValue;
     g_Plugin.expiration         = g_cvExpiration.IntValue * 3600;
+
+    g_cvStorageMode.GetString(g_Plugin.storageMode, sizeof(g_Plugin.storageMode));
+    TrimString(g_Plugin.storageMode);
+    if (!StrEqual(g_Plugin.storageMode, "sql", false))
+    {
+        strcopy(g_Plugin.storageMode, sizeof(g_Plugin.storageMode), "sqlite");
+    }
+
+    g_cvSqliteDb.GetString(g_Plugin.sqliteDbName, sizeof(g_Plugin.sqliteDbName));
+    TrimString(g_Plugin.sqliteDbName);
+    if (g_Plugin.sqliteDbName[0] == '\0')
+    {
+        strcopy(g_Plugin.sqliteDbName, sizeof(g_Plugin.sqliteDbName), "sm-menu-based-rules");
+    }
+
+    g_cvDbConfig.GetString(g_Plugin.dbConfigName, sizeof(g_Plugin.dbConfigName));
+    TrimString(g_Plugin.dbConfigName);
+    if (g_Plugin.dbConfigName[0] == '\0')
+    {
+        strcopy(g_Plugin.dbConfigName, sizeof(g_Plugin.dbConfigName), "menu-based-rules");
+    }
+}
+
+/**
+ * Initializes the configured SteamID64 storage backend once AutoExecConfig
+ * has applied server ConVar overrides.
+ */
+public void OnConfigsExecuted()
+{
+    static bool hooksAttached = false;
+    if (!hooksAttached)
+    {
+        hooksAttached = true;
+        Storage_Initialize();
+        g_cvStorageMode.AddChangeHook(OnConVarChanged);
+        g_cvSqliteDb.AddChangeHook(OnConVarChanged);
+        g_cvDbConfig.AddChangeHook(OnConVarChanged);
+    }
 }
 
 /**
@@ -171,14 +217,12 @@ void SyncConVarCache()
 void InitializeLateLoadedClient(int client)
 {
     g_Player[client].userId = GetClientUserId(client);
-    g_ClientCache[client].isBot = IsFakeClient(client);
 
     if (!IsClientInGame(client) || !IsValidHumanClient(client))
     {
         return;
     }
 
-    g_ClientCache[client].CacheAuth();
     g_Player[client].hasCompletedJoinCheck = true;
 
     if (GetClientTeam(client) >= 1)
@@ -188,7 +232,6 @@ void InitializeLateLoadedClient(int client)
 
     if (IsPlayerAlive(client))
     {
-        g_Player[client].hasSpawned  = true;
         g_Player[client].lastButtons = GetClientButtons(client);
     }
     else if (IsClientReadyForMenu(client))
@@ -196,13 +239,9 @@ void InitializeLateLoadedClient(int client)
         g_Player[client].lastButtons = GetClientButtons(client);
     }
 
-    if (AreClientCookiesCached(client))
-    {
-        OnClientCookiesCached(client);
-    }
-
     if (IsClientAuthorized(client))
     {
+        Storage_LoadClient(client);
         OnClientPostAdminCheck(client);
     }
 }
@@ -230,7 +269,6 @@ public void OnMapStart()
 
         g_Player[i].ResetPrompt();
         g_Player[i].ResetActivityState(0);
-        g_Player[i].hasSpawned     = false;
         g_Player[i].sessionActed   = false;
         g_Player[i].lastChatTime   = 0.0;
         g_Player[i].readySinceTime = 0.0;
@@ -243,7 +281,7 @@ public void OnMapStart()
         if (IsClientInGame(i) &&
             !g_Player[i].hasCompletedJoinCheck &&
             g_Player[i].adminChecked &&
-            g_Player[i].cookiesCached)
+            g_Player[i].storageLoaded)
         {
             EvaluateClientJoinRules(i);
         }
@@ -273,7 +311,6 @@ public void OnPluginEnd()
     for (int i = 1; i <= MaxClients; i++)
     {
         g_Player[i].Reset();
-        g_ClientCache[i].Reset();
     }
     delete g_hEvalTimer;
     g_Plugin.Reset();
@@ -287,9 +324,7 @@ public void OnPluginEnd()
 public void OnClientConnected(int client)
 {
     g_Player[client].Reset();
-    g_ClientCache[client].Reset();
     g_Player[client].userId     = GetClientUserId(client);
-    g_ClientCache[client].isBot = IsFakeClient(client);
 }
 
 /**
@@ -300,14 +335,14 @@ public void OnClientConnected(int client)
  */
 public void OnClientAuthorized(int client, const char[] auth)
 {
-    if (IsValidHumanClient(client))
+    if (IsValidHumanClient(client) && !g_Player[client].storageLoaded)
     {
-        g_ClientCache[client].CacheAuth();
+        Storage_LoadClient(client);
     }
 }
 
 /**
- * Evaluates join rules eligibility once admin checks and ClientPrefs cookies are ready.
+ * Evaluates join rules eligibility once admin checks and SteamID64 storage lookup complete.
  *
  * @param client  Client index.
  */
@@ -318,15 +353,14 @@ public void OnClientPostAdminCheck(int client)
         return;
     }
 
-    g_ClientCache[client].CacheAuth();
     g_Player[client].adminChecked = true;
 
-    if (!g_Player[client].cookiesCached && AreClientCookiesCached(client))
+    if (!g_Player[client].storageLoaded && IsClientAuthorized(client))
     {
-        OnClientCookiesCached(client);
+        Storage_LoadClient(client);
     }
 
-    if (g_Player[client].cookiesCached && !g_Player[client].hasCompletedJoinCheck)
+    if (g_Player[client].storageLoaded && !g_Player[client].hasCompletedJoinCheck)
     {
         EvaluateClientJoinRules(client);
     }
@@ -357,37 +391,6 @@ public void OnRebuildAdminCache(AdminCachePart part)
 }
 
 /**
- * Loads stored rules agreement timestamp once ClientPrefs cookies finish caching.
- *
- * @param client  Client index.
- */
-public void OnClientCookiesCached(int client)
-{
-    if (g_Plugin.cookie == null || !IsValidHumanClient(client))
-    {
-        return;
-    }
-
-    g_Player[client].cookiesCached = true;
-
-    int cookieTimestamp = g_Plugin.cookie.GetInt(client);
-    int now = GetTime();
-    if (cookieTimestamp > g_Player[client].agreedTimestamp && (cookieTimestamp - now) <= 300)
-    {
-        g_Player[client].agreedTimestamp = cookieTimestamp;
-    }
-    else if (g_Player[client].agreedTimestamp > cookieTimestamp)
-    {
-        g_Plugin.cookie.SetInt(client, g_Player[client].agreedTimestamp);
-    }
-
-    if (g_Player[client].adminChecked && !g_Player[client].hasCompletedJoinCheck)
-    {
-        EvaluateClientJoinRules(client);
-    }
-}
-
-/**
  * Resets per-slot state when a client disconnects.
  *
  * @param client  Client index.
@@ -395,7 +398,6 @@ public void OnClientCookiesCached(int client)
 public void OnClientDisconnect(int client)
 {
     g_Player[client].Reset();
-    g_ClientCache[client].Reset();
 }
 
 /**
@@ -625,7 +627,7 @@ void EvaluatePendingKick(int client, float nowEngine, int nowUnix)
 
     if (!wasExplicit)
     {
-        if ((g_Plugin.cookie != null && !g_Player[client].cookiesCached) ||
+        if ((!g_Player[client].storageLoaded) ||
             IsClientControlsFrozen(client) ||
             g_Player[client].awaitingHudQuery ||
             (wasDispFail && !g_Player[client].hudSuppressed))
@@ -723,6 +725,10 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
             }
         }
     }
+    else if (convar == g_cvStorageMode || convar == g_cvSqliteDb || convar == g_cvDbConfig)
+    {
+        Storage_Initialize();
+    }
 }
 
 /**
@@ -800,17 +806,28 @@ public Action CommandListener_MapTransition(int client, const char[] command, in
     char arg[64];
     GetCmdArg(1, arg, sizeof(arg));
     TrimString(arg);
-    if (arg[0] == '\0')
-    {
-        return Plugin_Continue;
-    }
-    if (StrEqual(command, "mp_restartgame", false) ? (StringToInt(arg) <= 0) : !IsMapValid(arg))
+    if (arg[0] == '\0' || !IsMapValid(arg))
     {
         return Plugin_Continue;
     }
 
     LatchIntermissionState(false);
     return Plugin_Continue;
+}
+
+/**
+ * ConVar change hook latching intermission when mp_restartgame is set > 0.
+ *
+ * @param convar    mp_restartgame ConVar handle.
+ * @param oldValue  Previous string value.
+ * @param newValue  New string value.
+ */
+public void OnRestartGameConVarChanged(ConVar convar, const char[] oldValue, const char[] newValue)
+{
+    if (StringToInt(newValue) > 0)
+    {
+        LatchIntermissionState(false);
+    }
 }
 
 /**
@@ -868,7 +885,6 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
     {
         if (GetClientTeam(client) > 1 && IsPlayerAlive(client))
         {
-            g_Player[client].hasSpawned = true;
             g_Player[client].ResetActivityState(GetClientButtons(client));
         }
     }
@@ -1002,36 +1018,41 @@ public Action Command_AdminShowRules(int client, int args)
 }
 
 /**
- * Chat command listener for !rules and /rules.
+ * Passive chat command listener recording lastChatTime so active chatters are
+ * never interrupted or timed out mid-sentence.
  *
  * @param client   Client index.
  * @param command  Command name ("say" or "say_team").
  * @param argc     Argument count.
- * @return         Plugin_Handled for slash triggers, Plugin_Continue otherwise.
+ * @return         Plugin_Continue.
  */
-public Action Command_PlayerShowRules(int client, const char[] command, int argc)
+public Action CommandListener_ChatActivity(int client, const char[] command, int argc)
 {
-    if (!g_Plugin.enabled || client <= 0 || !IsClientInGame(client) || IsFakeClient(client) || argc < 1)
+    if (g_Plugin.enabled && client > 0 && client <= MaxClients && IsClientInGame(client) && !IsFakeClient(client))
     {
-        return Plugin_Continue;
+        g_Player[client].lastChatTime = GetEngineTime();
+    }
+    return Plugin_Continue;
+}
+
+/**
+ * Console and chat-trigger (!rules / /rules) command callback displaying the
+ * rules panel voluntarily or re-displaying a pending mandatory prompt.
+ *
+ * @param client  Client index.
+ * @param args    Argument count.
+ * @return        Plugin_Handled.
+ */
+public Action Command_ConsoleShowRules(int client, int args)
+{
+    if (!g_Plugin.enabled || client <= 0 || client > MaxClients || !IsClientInGame(client) || IsFakeClient(client))
+    {
+        return Plugin_Handled;
     }
 
-    g_Player[client].lastChatTime = GetEngineTime();
-
-    char text[32];
-    GetCmdArgString(text, sizeof(text));
-    StripQuotes(text);
-    TrimString(text);
-
-    if (!StrEqual(text, "!rules", false) && !StrEqual(text, "/rules", false))
-    {
-        return Plugin_Continue;
-    }
-
-    bool isSlash = (text[0] == '/');
     if (g_Player[client].phase == Phase_KickPending)
     {
-        return isSlash ? Plugin_Handled : Plugin_Continue;
+        return Plugin_Handled;
     }
 
     MenuSource activeMenu = GetClientMenu(client);
@@ -1039,13 +1060,12 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         g_Player[client].phase == Phase_Queued ||
         g_Player[client].phase == Phase_HudVerify)
     {
-        if (activeMenu == MenuSource_None &&
-            (g_Player[client].phase == Phase_PanelOpen || IsClientReadyForMenu(client)))
+        if (activeMenu == MenuSource_None && IsClientReadyForMenu(client))
         {
             g_Player[client].displayCount = 0;
             ShowRulesPanel(client, false);
         }
-        return isSlash ? Plugin_Handled : Plugin_Continue;
+        return Plugin_Handled;
     }
 
     if (activeMenu == MenuSource_None)
@@ -1054,7 +1074,7 @@ public Action Command_PlayerShowRules(int client, const char[] command, int argc
         ShowRulesPanel(client, true);
     }
 
-    return isSlash ? Plugin_Handled : Plugin_Continue;
+    return Plugin_Handled;
 }
 
 /**
@@ -1153,7 +1173,6 @@ bool IsClientReadyForMenu(int client)
 
     if (IsPlayerAlive(client))
     {
-        g_Player[client].hasSpawned = true;
     }
 
     return true;
@@ -1199,7 +1218,6 @@ bool ShouldCountDisplayFailure(int client)
 
     if (IsPlayerAlive(client))
     {
-        g_Player[client].hasSpawned = true;
     }
 
     return true;
@@ -1253,15 +1271,13 @@ void AnnouncePublicDisagreement(int client)
 void RecordClientAgreement(int client, int now)
 {
     g_Player[client].agreedTimestamp = now;
-    if (g_Plugin.cookie != null && AreClientCookiesCached(client))
-    {
-        g_Plugin.cookie.SetInt(client, now);
-    }
+    Storage_SaveAgreement(client, now);
     PrintToChat(client, "[SM] %t", "Player agrees to rules");
 }
 
 /**
  * Evaluates whether a newly connected client requires a mandatory rules prompt.
+ * Fails open when storage is degraded so DB outages never cause unfair kicks.
  *
  * @param client  Client index.
  */
@@ -1279,7 +1295,7 @@ void EvaluateClientJoinRules(int client)
         return;
     }
 
-    if (g_Player[client].HasValidAgreement(GetTime(), g_Plugin.expiration))
+    if (g_Plugin.storageDegraded || g_Player[client].HasValidAgreement(GetTime(), g_Plugin.expiration))
     {
         return;
     }

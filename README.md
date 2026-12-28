@@ -1,7 +1,7 @@
 # Menu Based Rules
 
 A SourceMod plugin that displays a configurable rules menu panel to players automatically upon joining a server or on
-demand via chat and admin commands, persisting agreement timestamps via ClientPrefs cookies.
+demand via chat and admin commands, persisting SteamID64-keyed agreement timestamps in SQLite3 or remote MariaDB/PostgreSQL.
 
 ## Features
 
@@ -47,7 +47,7 @@ demand via chat and admin commands, persisting agreement timestamps via ClientPr
 
 - **Game:** Team Fortress 2 — or compatible Source engine game
 - **Server OS:** Debian 13.8, 64-bit, or compatible 64-bit Linux dedicated server host
-- **SourceMod:** 1.12 or newer — 64-bit compliant, with the `clientprefs` extension enabled
+- **SourceMod:** 1.12 or newer — 64-bit compliant, with `dbi.sqlite` or `dbi.mysql` / `dbi.pgsql` enabled
 
 ---
 
@@ -76,6 +76,9 @@ demand via chat and admin commands, persisting agreement timestamps via ClientPr
 | `sm_showrules_displayfailurekick` | `1`     | `0` or `1`     | Kicks active clients — including active Spectators if the rules menu cannot be displayed and `cl_showtextmsg` is confirmed suppressed `0` after a chat warning and a follow-up retry cycle of at least 3 attempts — `1` = Yes, `0` = No. |
 | `sm_showrules_showmenuoptions`    | `1`     | `0` or `1`     | Shows `4. Yes` / `9. No` agreement options instead of a single `4. Close` option — `1` = Agree/Disagree, `0` = Close only.                                                                                                                 |
 | `sm_showrules_expiration`         | `24`    | `0` to `87600` | Hours before a previous rules agreement expires — `0` = Never expires, max `87600` hours / 10 years.                                                                                                                                       |
+| `sm_showrules_storage`            | `sqlite` | `sqlite` or `sql` | Storage backend — `sqlite` (local SQLite3 with WAL mode for sidecar sync) or `sql` (remote MariaDB/PostgreSQL via `databases.cfg`).                                                                                                     |
+| `sm_showrules_sqlite_db`          | `sm-menu-based-rules` | Filename stem | SQLite3 database name in `addons/sourcemod/data/sqlite/` when `sm_showrules_storage` is `sqlite`.                                                                                                                                          |
+| `sm_showrules_db_config`          | `menu-based-rules` | Config section | Database configuration entry in `addons/sourcemod/configs/databases.cfg` when `sm_showrules_storage` is `sql`.                                                                                                                             |
 
 ---
 
@@ -91,7 +94,7 @@ demand via chat and admin commands, persisting agreement timestamps via ClientPr
 
 | Trigger             | Access      | Description                                                                                                                                       |
 |:--------------------|:------------|:--------------------------------------------------------------------------------------------------------------------------------------------------|
-| `!rules` / `/rules` | All players | Opens the server rules panel in voluntary read-only mode `4. Close` or re-displays an active or queued mandatory prompt if no kick is pending. |
+| `sm_rules` (`!rules` / `/rules`) | All players | Opens the server rules panel in voluntary read-only mode `4. Close` or re-displays an active or queued mandatory prompt if no kick is pending. |
 
 ### Admin Overrides
 
@@ -100,6 +103,11 @@ demand via chat and admin commands, persisting agreement timestamps via ClientPr
 | `sm_showrules_bypass` | `ADMFLAG_GENERIC` `b` | Exempts matching players from automatic join prompts when `sm_showrules_showtoadmins` is `0`. |
 
 ---
+
+## Database Storage & Least-Privilege SQL Setup
+
+- **Local SQLite3 (`sm_showrules_storage "sqlite"`, default):** Automatically initializes `addons/sourcemod/data/sqlite/sm-menu-based-rules.sq3` in WAL mode (`PRAGMA busy_timeout = 5000`) for standalone servers, local multi-instance sharing, or sidecar replication.
+- **Remote MariaDB / PostgreSQL (`sm_showrules_storage "sql"`):** Connects to the `menu-based-rules` entry in `addons/sourcemod/configs/databases.cfg`. Provision the table once as a privileged DBA using `addons/sourcemod/configs/sm-menu-based-rules/schema_mysql.sql` or `schema_pgsql.sql`, and grant only `SELECT`, `INSERT`, and `UPDATE` on `sm_rules_agreements` to the game server database user. If the database becomes unreachable, the plugin fails open and alerts online admins.
 
 ## Configuring Rules
 

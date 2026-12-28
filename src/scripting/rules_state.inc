@@ -17,7 +17,7 @@
 #pragma newdecls required
 
 #include <sourcemod>
-#include <clientprefs>
+#include <dbi>
 
 #define MAX_RULE_LINES       10
 /**< Maximum number of translated rule lines supported per panel. */
@@ -54,6 +54,17 @@ enum KickReason
 };
 
 /**
+ * @brief Active SQL driver dialect for SteamID64 agreement persistence.
+ */
+enum StorageDriver
+{
+    Driver_None = 0,    /**< Storage backend not yet connected. */
+    Driver_SQLite,      /**< Local SQLite3 database (WAL mode, sidecar-sync friendly). */
+    Driver_MySQL,       /**< Remote MariaDB / MySQL server (least-privilege DML). */
+    Driver_PgSQL        /**< Remote PostgreSQL server (least-privilege DML). */
+};
+
+/**
  * @brief Per-client runtime state machine and input activity tracker.
  */
 enum struct PlayerRuleState
@@ -61,6 +72,7 @@ enum struct PlayerRuleState
     int index;                    /**< Client slot index (1 to MaxClients). */
     int userId;                   /**< Cached client UserID for fast validation. */
     int agreedTimestamp;          /**< Unix timestamp of last valid rules agreement (0 if none). */
+    char steamId64[32];           /**< Validated 64-bit SteamID64 string (7656119...). */
 
     RulePhase phase;              /**< Current state machine phase for this client slot. */
     KickReason kickReason;        /**< Active kick reason when phase == Phase_KickPending. */
@@ -76,7 +88,7 @@ enum struct PlayerRuleState
     float lastWeaponSelectTime;   /**< Engine time of the client's most recent weapon-select command. */
 
     bool adminChecked;            /**< True once OnClientPostAdminCheck has completed for the slot. */
-    bool cookiesCached;           /**< True once ClientPrefs cookies have finished caching. */
+    bool storageLoaded;           /**< True once SteamID64 agreement lookup completed (or failed open). */
     bool hasCompletedJoinCheck;   /**< True once initial join-rules evaluation ran this connection. */
     bool replacingPanel;          /**< True while panel.Send() replaces an open rules panel. */
     bool panelHadOptions;         /**< True if the last sent panel rendered Agree/Disagree options. */
@@ -85,7 +97,6 @@ enum struct PlayerRuleState
     bool hudChecked;              /**< True once cl_showtextmsg has been queried this cycle. */
     bool hudSuppressed;           /**< True when cl_showtextmsg is confirmed 0 on the client. */
     bool awaitingHudQuery;        /**< True while an in-flight QueryClientConVar is pending. */
-    bool hasSpawned;              /**< True once the client has spawned alive on an active team. */
     bool hasActed;                /**< True once the client sent confirmed input this round/life. */
     bool sessionActed;            /**< True once the client confirmed live presence this map. */
 
@@ -280,29 +291,37 @@ enum struct PlayerRuleState
 }
 
 /**
- * @brief Global cached ConVar settings, intermission latch, and ClientPrefs handle.
+ * @brief Global cached ConVar settings, intermission latch, and storage state.
  */
 enum struct PluginConfig
 {
-    bool enabled;            /**< Cached sm_showrules_enabled value. */
-    bool showOnJoin;         /**< Cached sm_showrules_showonjoin value. */
-    bool showToAdmins;       /**< Cached sm_showrules_showtoadmins value. */
-    bool displayFailureKick; /**< Cached sm_showrules_displayfailurekick value. */
-    bool showMenuOptions;    /**< Cached sm_showrules_showmenuoptions value. */
-    bool intermissionCalled; /**< True while the game is in round-end/map-end intermission. */
+    bool enabled;              /**< Cached sm_showrules_enabled value. */
+    bool showOnJoin;           /**< Cached sm_showrules_showonjoin value. */
+    bool showToAdmins;         /**< Cached sm_showrules_showtoadmins value. */
+    bool displayFailureKick;   /**< Cached sm_showrules_displayfailurekick value. */
+    bool showMenuOptions;      /**< Cached sm_showrules_showmenuoptions value. */
+    bool intermissionCalled;   /**< True while the game is in round-end/map-end intermission. */
+    bool dbReady;              /**< True once the active database handle passed schema/probe checks. */
+    bool storageDegraded;      /**< True when storage failed and plugin is operating fail-open. */
 
-    int menuTime;            /**< Cached sm_showrules_menutime duration in seconds. */
-    int displayAttempts;     /**< Cached sm_showrules_displayattempts retry threshold. */
-    int expiration;          /**< Cached agreement expiration window in seconds. */
+    int menuTime;              /**< Cached sm_showrules_menutime duration in seconds. */
+    int displayAttempts;       /**< Cached sm_showrules_displayattempts retry threshold. */
+    int expiration;            /**< Cached agreement expiration window in seconds. */
+    float lastStorageAlertTime;/**< Engine time of the most recent admin storage failure alert. */
 
-    Cookie cookie;           /**< ClientPrefs cookie handle storing agreement timestamps. */
+    char storageMode[16];      /**< Cached sm_showrules_storage backend ("sqlite" or "sql"). */
+    char sqliteDbName[64];     /**< Cached sm_showrules_sqlite_db filename stem. */
+    char dbConfigName[64];     /**< Cached sm_showrules_db_config entry in databases.cfg. */
+
+    StorageDriver dbDriver;    /**< Active SQL dialect (SQLite, MySQL/MariaDB, or PostgreSQL). */
+    Database db;               /**< Active Database handle for SteamID64 agreement storage. */
 
     /**
-     * Closes the ClientPrefs cookie handle and resets all global configuration fields.
+     * Closes the active Database handle and resets all global configuration fields.
      */
     void Reset()
     {
-        delete this.cookie;
+        delete this.db;
 
         PluginConfig def;
         this = def;

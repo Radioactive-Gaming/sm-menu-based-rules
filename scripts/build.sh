@@ -212,7 +212,7 @@ if [ -z "${RG_INC}" ]; then
     mkdir -p "${RG_INC}"
     RG_HOST="raw.githubusercontent.com"
     RG_PATH="Radioactive-Gaming/rg-sourcemod-libraries/main/src/scripting/include"
-    RG_LIBS=("rg_utf8.inc" "rg_client_cache.inc" "rg_command_utils.inc")
+    RG_LIBS=("rg_utf8.inc" "rg_command_utils.inc")
     for rg_lib in "${RG_LIBS[@]}"; do
         echo "==> Fetching ${rg_lib} from Radioactive-Gaming/rg-sourcemod-libraries..."
         fetch_url "https://${RG_HOST}/${RG_PATH}/${rg_lib}" "${RG_INC}/${rg_lib}"
@@ -239,6 +239,10 @@ fi
 echo "==> Cleaning previous build artifacts in ${BUILD_DIR}/..."
 rm -rf "${BUILD_DIR}"
 mkdir -p "${PKG_DIR}/addons/sourcemod/plugins" "${REL_DIR}"
+if [ -d "sql" ]; then
+    mkdir -p "${PKG_DIR}/addons/sourcemod/configs/sm-menu-based-rules"
+    cp sql/*.sql "${PKG_DIR}/addons/sourcemod/configs/sm-menu-based-rules/"
+fi
 
 # 1. Enforce strict Unix LF line endings across all repository text files.
 echo "==> Verifying Unix LF line endings..."
