@@ -7,6 +7,7 @@
 - **SteamID64 Pluggable Database Storage (`sqlite` & `sql`):** Replaced legacy `clientprefs` (`AuthId_Steam2`) cookies with a dedicated `SteamID64`-keyed persistence layer (`src/scripting/rules_storage.inc`) supporting local SQLite3 databases (with WAL mode and `busy_timeout=5000` for multi-instance sharing or sidecar replication) and direct remote MariaDB/MySQL or PostgreSQL servers via `databases.cfg`.
 - **Least-Privilege Remote SQL & Fail-Open Outage Protection:** Remote `sql` mode requires only `SELECT`, `INSERT`, and `UPDATE` privileges at runtime (never executing DDL statements) using standalone DBA schemas (`sql/schema_mysql.sql` and `sql/schema_pgsql.sql`), and automatically fails open with rate-limited administrator alerts if the database becomes unreachable.
 - **Console & Keybind Command (`sm_rules`):** Registered `RegConsoleCmd("sm_rules", ...)` alongside automatic `!rules` / `/rules` chat triggers while retaining passive `say` / `say_team` activity tracking.
+- **Full Source Engine / SourceMod Language Coverage (33 Languages):** Added localized `showrules.phrases.txt` and `showrulesdata.phrases.txt` files across all 32 non-English SourceMod language directories (`src/translations/<lang>/`) with `"en"` master files at the root.
 
 ### Changed
 

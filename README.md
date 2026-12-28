@@ -36,6 +36,7 @@ demand via chat and admin commands, persisting SteamID64-keyed agreement timesta
     - **Hidden HUD Text Warnings:** Checks if an active player — including active Spectators has disabled game HUD text `cl_showtextmsg 0` warns them once in chat to re-enable it or type `!rules`, and gives them a full retry cycle
       before enforcing a display-failure kick — resetting the warning if `cl_showtextmsg 1` is restored, and enforcing
       the configured failure policy across repeated timeouts if `cl_showtextmsg 0` remains disabled.
+- **Full SourceMod Language Coverage (33 Languages):** Ships localized phrase files in `src/translations/<lang>/` for every language supported by SourceMod 1.12 (`ar`, `bg`, `chi`, `cze`, `da`, `de`, `el`, `en`, `es`, `fi`, `fr`, `he`, `hu`, `it`, `jp`, `ko`, `las`, `lt`, `lv`, `nl`, `no`, `pl`, `pt`, `pt_p`, `ro`, `ru`, `sk`, `sv`, `th`, `tr`, `ua`, `vi`, `zho`).
 - **Admin Exemptions:** Automatically skips join prompts for admins — `ADMFLAG_GENERIC` or the `sm_showrules_bypass`
   override unless `sm_showrules_showtoadmins` is enabled.
 - **Audit Logs & Name Safety:** Logs forced prompts and rule kicks to SourceMod logs, prevents duplicate kicks,
@@ -111,7 +112,7 @@ demand via chat and admin commands, persisting SteamID64-keyed agreement timesta
 
 ## Configuring Rules
 
-Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` to define up to 10 rule lines — `Rule Line 1` through
+Edit `addons/sourcemod/translations/showrulesdata.phrases.txt` (and any per-language files under `addons/sourcemod/translations/<lang>/showrulesdata.phrases.txt`) to define up to 10 rule lines — `Rule Line 1` through
 `Rule Line 10`. Any line left blank `""` is automatically skipped when building the panel, and rule lists that exceed
 one radio panel page automatically paginate with **6. Back** and **7. Next**:
 
@@ -178,9 +179,8 @@ one radio panel page automatically paginate with **6. Back** and **7. Next**:
 ### 2. Join Flow, Cookies & Expiration
 
 1. **New Player Agreement `4. Yes`**
-    - **Steps:** Connect as a non-admin player with no `showrules` cookie, join a team, or Spectator, and press **4** **Yes**.
-    - **Expected Result:** Acceptance message displays in chat and the current Unix timestamp is saved to the
-      `showrules` cookie.
+    - **Steps:** Connect as a non-admin player with no saved `steamid64` agreement row, join a team, or Spectator, and press **4** **Yes**.
+    - **Expected Result:** Acceptance message displays in chat and the current Unix timestamp is saved to the database for their `SteamID64`.
 2. **Weapon-Switch Key Guard, `1`-`3`,**
     - **Steps:** Press number keys **1** **2** or **3** while the mandatory rules menu is displayed.
     - **Expected Result:** Keys `1`-`3` do not trigger agreement, disagreement, or panel dismissal.
@@ -197,9 +197,9 @@ one radio panel page automatically paginate with **6. Back** and **7. Next**:
     - **Steps:** Set `sm_showrules_expiration 0` and reconnect after previously accepting.
     - **Expected Result:** Player is exempted and the rules menu does not re-appear.
 6. **Corrupt / Future Timestamp & NTP Drift**
-    - **Steps:** Set a corrupt, `0` or non-numeric, or far-future timestamp in ClientPrefs and reconnect; separately
+    - **Steps:** Set a corrupt, `0` or non-numeric, or far-future timestamp in `sm_rules_agreements` and reconnect; separately
       test a timestamp within 300 seconds of server time.
-    - **Expected Result:** Timestamps within 300 seconds of server time are honored; corrupt or far-future cookies are
+    - **Expected Result:** Timestamps within 300 seconds of server time are honored; corrupt or far-future timestamps are
       rejected and the player is prompted again.
 7. **Admin Bypass**
     - **Steps:** Connect as an admin — `b` flag or `sm_showrules_bypass` override with `sm_showrules_showtoadmins 0`,
@@ -246,12 +246,12 @@ one radio panel page automatically paginate with **6. Back** and **7. Next**:
     - **Steps:** Set `sm_showrules_showmenuoptions 0` or `sm_showrules_showonjoin 0` while players are queued or viewing
       the menu, then press **4** **Close** or **9** **No**.
     - **Expected Result:** Queued enforcement clears immediately, pressing **9** does not kick, and pressing **4**
-      closes the panel without saving an agreement cookie.
+      closes the panel without saving a database agreement.
 7. **Viewing Rules on Demand — `!rules` / `/rules`**
     - **Steps:** Type `!rules` and `/rules` in chat both before and after accepting the rules — including while
       `sm_showrules_showonjoin 0`, and press **4** **Close** on the read-only panel.
     - **Expected Result:** Re-opens the mandatory **Yes** / **No** menu once ready if a prompt is still pending, or
-      opens the read-only **4. Close** panel without saving an agreement cookie when closed. Commands starting with `/`
+      opens the read-only **4. Close** panel without saving a database agreement when closed. Commands starting with `/`
       are hidden from public chat.
 8. **Admin Force Prompt `sm_showrules`**
     - **Steps:** Run `sm_showrules <target>` from console or chat on both a player who has already agreed to the rules
