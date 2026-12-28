@@ -9,7 +9,7 @@
 
 ### Fixed
 
-- **Off-Box Header Downloads & Documentation Builds:** Fixed a duplicate `raw.` subdomain prefix and ShellCheck array warnings in `scripts/build.sh`, and ensured `build/docs` exists before running Doxygen in CI workflows.
+- **Off-Box Header Downloads & Documentation Builds:** Fixed a duplicate `raw.` subdomain prefix and ShellCheck array warnings in `scripts/build.sh`, and ensured `build/docs` exists before running Doxygen in our build workflows.
 
 ### Security
 
