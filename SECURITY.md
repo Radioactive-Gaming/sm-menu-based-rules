@@ -8,7 +8,7 @@ fixes.
 | Version | Supported          |
 |---------|--------------------|
 | 2.4.x   | :white_check_mark: |
-| < 2.4.0 | :x:                |
+| < 2.4.2 | :x:                |
 
 ---
 
@@ -31,7 +31,7 @@ following methods:
 
 To help us investigate and resolve the issue quickly, please include:
 
-* **Plugin Version & SourceMod Version** (e.g., `sm-menu-based-rules v2.4.0` on SourceMod `1.12.X`).
+* **Plugin Version & SourceMod Version** (e.g., `sm-menu-based-rules v2.4.2` on SourceMod `1.12.X`).
 * **Game / Server Environment** (e.g., Team Fortress 2 on Debian 13.8).
 * **Description of the Vulnerability** and its potential impact.
 * **Step-by-Step Reproduction Instructions** or proof-of-concept configuration/commands.

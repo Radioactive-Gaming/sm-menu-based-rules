@@ -1,5 +1,20 @@
 # Change Log
 
+## v2.4.2 - 2026-12-27
+
+### Changed
+
+- **Cleaner Validation & Translation Scripts:** Broke down `scripts/lint_sourcepawn.py` and `scripts/validate_translations.py` into smaller, single-purpose helper functions and standardized formatting to 120-character lines.
+- **Repository Metadata:** Added `.rg-repo.toml` to define the public game-plugin profile for Bash, Python, and SourcePawn.
+
+### Fixed
+
+- **Off-Box Header Downloads & Documentation Builds:** Fixed a duplicate `raw.` subdomain prefix and ShellCheck array warnings in `scripts/build.sh`, and ensured `build/docs` exists before running Doxygen in CI workflows.
+
+### Security
+
+- **Hardened GitHub Actions Workflows:** Wrapped long workflow commands and aligned our compile and release workflows with repository security standards.
+
 ## v2.4.1 - 2026-12-21
 
 ### Changed
