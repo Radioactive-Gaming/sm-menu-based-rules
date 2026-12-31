@@ -103,6 +103,7 @@ class TestMenuBasedRulesRegressions(unittest.TestCase):
     """Verify upstream-grounded root-cause fixes and behavioral invariants."""
 
     def setUp(self) -> None:
+        """Docstring for setUp."""
         self.main_sp = (SCRIPTING_DIR / "sm-menu-based-rules.sp").read_text(encoding="utf-8")
         self.panel_inc = (SCRIPTING_DIR / "rules_panel.inc").read_text(encoding="utf-8")
         self.storage_inc = (SCRIPTING_DIR / "rules_storage.inc").read_text(encoding="utf-8")
@@ -225,6 +226,12 @@ class TestMenuBasedRulesRegressions(unittest.TestCase):
             3,
             "All MySQL CALL callbacks must explicitly drain trailing status result sets.",
         )
+        # Enforce non-blocking threaded SQL execution (Database.Connect / .Query / .Execute)
+        # so GameFrame() never stalls on synchronous network or disk I/O.
+        for sync_api in ("SQL_Connect(", "SQL_ConnectEx(", "SQL_ConnectCustom(", "SQL_Query(", "SQL_Execute("):
+            self.assertNotIn(sync_api, self.storage_inc)
+        self.assertIn("Database.Connect(Storage_OnSqlConnected", self.storage_inc)
+        self.assertIn("db.Execute(txn, Storage_OnSqliteSchemaReady", self.storage_inc)
 
     @staticmethod
     def _find_spcomp64() -> str | None:
