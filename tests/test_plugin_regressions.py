@@ -24,6 +24,7 @@ class SimulatedPlayerState:
     """Behavioral model of PlayerRuleState + CPanelHandler lifecycle in SourceMod 1.12.0.7268."""
 
     def __init__(self, team: int = 0, desired_class: int = 0, show_menu_options: bool = True) -> None:
+        """Initialize simulated client team, class, and menu option state."""
         self.team = team
         self.desired_class = desired_class
         self.show_menu_options = show_menu_options
@@ -35,13 +36,13 @@ class SimulatedPlayerState:
         self.agreed = False
 
     def is_ready_for_menu(self) -> bool:
+        """Return whether the simulated client has cleared MOTD and class selection."""
         if self.team <= 0:
             return False
-        if self.team > 1 and self.desired_class == 0:
-            return False
-        return True
+        return not (self.team > 1 and self.desired_class == 0)
 
     def admin_show_rules(self) -> str:
+        """Simulate sm_showrules targeting this player immediately or queuing until ready."""
         self.admin_forced = True
         self.current_page = 0
         if self.is_ready_for_menu():
@@ -51,6 +52,7 @@ class SimulatedPlayerState:
         return "queued"
 
     def show_rules_panel(self, voluntary: bool) -> None:
+        """Simulate rendering the rules panel and transitioning phase state."""
         show_options = self.show_menu_options and (not voluntary or self.admin_forced)
         if self.phase == "Phase_PanelOpen":
             self.replacing_panel = True
@@ -58,20 +60,27 @@ class SimulatedPlayerState:
             self.replacing_panel = False
         self.phase = "Phase_PanelOpen" if show_options else "Phase_Idle"
 
+    def _turn_page(self, item: int, voluntary: bool) -> None:
+        """Advance or rewind the active rules panel page."""
+        self.current_page += 1 if item == 7 else -1
+        self.show_rules_panel(voluntary=voluntary)
+
+    def _handle_voluntary_select(self, item: int) -> None:
+        """Handle panel selection when rules are open voluntarily."""
+        if item in (6, 7):
+            self._turn_page(item, voluntary=True)
+            return
+        self.admin_forced = False
+        self.current_page = 0
+
     def on_menu_select(self, item: int) -> None:
+        """Simulate CPanelHandler selection routing for voluntary and mandatory states."""
         is_mandatory_open = (self.phase == "Phase_PanelOpen") or self.admin_forced
         if not is_mandatory_open:
-            if item in (6, 7):
-                self.current_page += 1 if item == 7 else -1
-                self.show_rules_panel(voluntary=True)
-                return
-            self.admin_forced = False
-            self.current_page = 0
+            self._handle_voluntary_select(item)
             return
-
         if item in (6, 7):
-            self.current_page += 1 if item == 7 else -1
-            self.show_rules_panel(voluntary=False)
+            self._turn_page(item, voluntary=False)
             return
         if item == 1:
             self.agreed = True
@@ -79,6 +88,7 @@ class SimulatedPlayerState:
             self.phase = "Phase_Idle"
 
     def on_menu_cancel(self, reason: str) -> None:
+        """Simulate CPanelHandler cancellation and interruption handling."""
         is_mandatory_open = (self.phase == "Phase_PanelOpen") or self.admin_forced
         if not is_mandatory_open:
             self.admin_forced = False
@@ -171,6 +181,7 @@ class TestMenuBasedRulesRegressions(unittest.TestCase):
             re.DOTALL,
         )
         self.assertIsNotNone(admin_match)
+        assert admin_match is not None
         self.assertIn("IsClientReadyForMenu(target)", admin_match.group("body"))
 
         self.assertIn(
@@ -201,27 +212,49 @@ class TestMenuBasedRulesRegressions(unittest.TestCase):
         self.assertIn("Storage_Initialize();", self.main_sp)
         self.assertNotIn('FindConVar("hostip")', self.audit_inc)
         self.assertNotIn('FindConVar("hostport")', self.audit_inc)
+        # Upstream SourceMod 1.12.0.7268 DBI lacks OUT/INOUT parameter binding and
+        # multi-result iteration on DBStatement (IPreparedQuery).
+        self.assertIsNone(
+            re.search(r"\b(?:IN)?OUT\b", self.mysql_sql, re.IGNORECASE),
+            "schema_mysql.sql must not declare OUT or INOUT stored-procedure parameters.",
+        )
+        for forbidden_api in ("DBStatement", "SQL_PrepareQuery", "SQL_FastQuery"):
+            self.assertNotIn(forbidden_api, self.storage_inc)
+        self.assertGreaterEqual(
+            self.storage_inc.count("while (results.FetchMoreResults())"),
+            3,
+            "All MySQL CALL callbacks must explicitly drain trailing status result sets.",
+        )
+
+    @staticmethod
+    def _find_spcomp64() -> str | None:
+        """Locate the 64-bit SourcePawn compiler binary from env, PATH, or local cache."""
+        spcomp = os.environ.get("SPCOMP64") or shutil.which("spcomp64")
+        if spcomp:
+            return spcomp
+        if Path("/opt/sourcemod/scripting/spcomp64").is_file():
+            return "/opt/sourcemod/scripting/spcomp64"
+        cached = sorted(REPO_ROOT.glob(".sm-cache/sourcemod-1.12/*/addons/sourcemod/scripting/spcomp64"))
+        return str(cached[-1]) if cached else None
+
+    @staticmethod
+    def _find_rg_include_dir() -> str | None:
+        """Locate the Radioactive Gaming shared SourcePawn include directory."""
+        if env_dir := os.environ.get("RG_INCLUDE_DIR"):
+            return env_dir
+        candidates = (
+            REPO_ROOT.parent / "rg-sourcemod-libraries" / "src" / "scripting" / "include",
+            REPO_ROOT / ".sm-cache" / "rg-sourcemod-libraries" / "include",
+        )
+        for candidate in candidates:
+            if (candidate / "rg_utf8.inc").is_file() and (candidate / "rg_command_utils.inc").is_file():
+                return str(candidate)
+        return None
 
     def test_spcomp64_clean_compilation_if_installed(self) -> None:
         """Compile sm-menu-based-rules.sp with -E when spcomp64 and RG includes are available locally."""
-        spcomp = os.environ.get("SPCOMP64") or shutil.which("spcomp64")
-        if not spcomp and Path("/opt/sourcemod/scripting/spcomp64").is_file():
-            spcomp = "/opt/sourcemod/scripting/spcomp64"
-        if not spcomp:
-            cached_spcomp = sorted(REPO_ROOT.glob(".sm-cache/sourcemod-1.12/*/addons/sourcemod/scripting/spcomp64"))
-            if cached_spcomp:
-                spcomp = str(cached_spcomp[-1])
-
-        rg_inc = os.environ.get("RG_INCLUDE_DIR")
-        if not rg_inc:
-            for candidate in (
-                REPO_ROOT.parent / "rg-sourcemod-libraries" / "src" / "scripting" / "include",
-                REPO_ROOT / ".sm-cache" / "rg-sourcemod-libraries" / "include",
-            ):
-                if (candidate / "rg_utf8.inc").is_file() and (candidate / "rg_command_utils.inc").is_file():
-                    rg_inc = str(candidate)
-                    break
-
+        spcomp = self._find_spcomp64()
+        rg_inc = self._find_rg_include_dir()
         if not spcomp or not rg_inc:
             self.skipTest("spcomp64 or RG include cache not present in environment.")
 

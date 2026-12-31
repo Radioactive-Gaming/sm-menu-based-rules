@@ -299,6 +299,12 @@ public void Storage_OnRemoteProbeComplete(Database db, DBResultSet results, cons
         return;
     }
 
+    // Drain trailing MySQL status packets emitted by CALL before subsequent queries.
+    if (g_Plugin.dbDriver == Driver_MySQL)
+    {
+        while (results.FetchMoreResults()) {}
+    }
+
     g_Plugin.dbReady = true;
     Storage_MarkHealthy();
     Storage_LoadAllConnectedClients();
@@ -453,6 +459,12 @@ public void Storage_OnClientLoaded(Database db, DBResultSet results, const char[
         }
     }
 
+    // Drain trailing MySQL status packets emitted by CALL before subsequent queries.
+    if (g_Plugin.dbDriver == Driver_MySQL)
+    {
+        while (results.FetchMoreResults()) {}
+    }
+
     if (g_Player[client].adminChecked && !g_Player[client].hasCompletedJoinCheck)
     {
         EvaluateClientJoinRules(client);
@@ -543,6 +555,12 @@ public void Storage_OnAgreementSaved(Database db, DBResultSet results, const cha
     {
         Storage_ReportFailure("upsert query failed", error);
         return;
+    }
+
+    // Drain trailing MySQL status packets emitted by CALL before subsequent queries.
+    if (g_Plugin.dbDriver == Driver_MySQL)
+    {
+        while (results.FetchMoreResults()) {}
     }
 
     Storage_MarkHealthy();
