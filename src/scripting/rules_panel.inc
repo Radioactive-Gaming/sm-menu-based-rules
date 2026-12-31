@@ -168,7 +168,7 @@ void ShowRulesPanel(int client, bool voluntary = false)
     char optionNext[MAX_MENU_TEXT_LENGTH];
     char optionBack[MAX_MENU_TEXT_LENGTH];
 
-    bool showOptions = (g_Plugin.showMenuOptions && !voluntary);
+    bool showOptions = g_Player[client].adminForced || (g_Plugin.showMenuOptions && !voluntary);
 
     FormatEx(title, sizeof(title), "%T", "Rules menu title", client);
     FormatEx(optionNext, sizeof(optionNext), "%T", "Next", client);
@@ -314,7 +314,9 @@ void QueryClientHudTextMsg(int client)
 {
     g_Player[client].hudChecked       = false;
     g_Player[client].awaitingHudQuery = true;
-    if (QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg) == QUERYCOOKIE_FAILED)
+    QueryCookie cookie = QueryClientConVar(client, "cl_showtextmsg", OnQueryShowTextMsg);
+    g_Player[client].hudQueryCookie   = cookie;
+    if (cookie == QUERYCOOKIE_FAILED)
     {
         g_Player[client].awaitingHudQuery = false;
         g_Player[client].hudChecked       = true;
@@ -798,6 +800,12 @@ public void OnQueryShowTextMsg(QueryCookie cookie, int client, ConVarQueryResult
         return;
     }
 
+    if (cookie == QUERYCOOKIE_FAILED || cookie != g_Player[client].hudQueryCookie)
+    {
+        return;
+    }
+
+    g_Player[client].hudQueryCookie = QUERYCOOKIE_FAILED;
     if (!g_Player[client].awaitingHudQuery ||
         g_Player[client].HasValidAgreement(GetTime(), g_Plugin.expiration))
     {

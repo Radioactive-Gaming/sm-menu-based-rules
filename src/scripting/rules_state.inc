@@ -127,6 +127,7 @@ enum struct PlayerRuleState
     bool hasActed;                /**< True once the client sent confirmed input this round/life. */
     bool sessionActed;            /**< True once the client confirmed live presence this map. */
 
+    QueryCookie hudQueryCookie;   /**< Cookie fencing stale cl_showtextmsg QueryClientConVar replies. */
     int displayCount;             /**< Consecutive panel display failure attempts this cycle. */
     int chatDeferCount;           /**< Number of times recent chat deferred enforcement this cycle. */
     int exitDismissCount;         /**< Number of times slot 0 / invalid keys dismissed the prompt. */
@@ -144,6 +145,7 @@ enum struct PlayerRuleState
         PlayerRuleState def;
         this = def;
         this.index = savedIndex;
+        this.hudQueryCookie = QUERYCOOKIE_FAILED;
     }
 
     /**
@@ -155,6 +157,7 @@ enum struct PlayerRuleState
         this.hudChecked       = false;
         this.hudSuppressed    = false;
         this.awaitingHudQuery = false;
+        this.hudQueryCookie   = QUERYCOOKIE_FAILED;
     }
 
     /**
@@ -331,7 +334,6 @@ enum struct PluginConfig
     bool dbReady;              /**< True once the active database handle passed schema/probe checks. */
     bool storageDegraded;      /**< True when storage failed and plugin is operating fail-open. */
 
-    int storageGeneration;     /**< Monotonic generation counter fencing stale async DB callbacks. */
     int menuTime;              /**< Cached sm_showrules_menutime duration in seconds. */
     int displayAttempts;       /**< Cached sm_showrules_displayattempts retry threshold. */
     int expiration;            /**< Cached agreement expiration window in seconds. */

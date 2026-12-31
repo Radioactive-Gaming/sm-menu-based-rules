@@ -45,7 +45,7 @@ void Audit_EscapeJsonString(const char[] src, char[] dest, int maxlen)
         }
         // SourcePawn VM LODB.I 1 zero-extends char bytes to 0..255 (vm/interpreter.cpp),
         // so UTF-8 bytes 0x80..0xFF remain >= 128 and pass through untouched.
-        else if (c == '\n' || c == '\r' || c == '\t' || view_as<int>(c) < 0x20)
+        else if (c == '\n' || c == '\r' || c == '\t' || view_as<int>(c) < 0x20 || view_as<int>(c) == 0x7F)
         {
             if (out + 2 >= maxlen)
             {

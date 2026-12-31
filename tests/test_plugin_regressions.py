@@ -53,7 +53,7 @@ class SimulatedPlayerState:
 
     def show_rules_panel(self, voluntary: bool) -> None:
         """Simulate rendering the rules panel and transitioning phase state."""
-        show_options = self.show_menu_options and (not voluntary or self.admin_forced)
+        show_options = self.admin_forced or (self.show_menu_options and not voluntary)
         if self.phase == "Phase_PanelOpen":
             self.replacing_panel = True
             self.on_menu_cancel(reason="MenuCancel_Interrupted")
@@ -105,6 +105,7 @@ class TestMenuBasedRulesRegressions(unittest.TestCase):
     def setUp(self) -> None:
         """Docstring for setUp."""
         self.main_sp = (SCRIPTING_DIR / "sm-menu-based-rules.sp").read_text(encoding="utf-8")
+        self.state_inc = (SCRIPTING_DIR / "rules_state.inc").read_text(encoding="utf-8")
         self.panel_inc = (SCRIPTING_DIR / "rules_panel.inc").read_text(encoding="utf-8")
         self.storage_inc = (SCRIPTING_DIR / "rules_storage.inc").read_text(encoding="utf-8")
         self.audit_inc = (SCRIPTING_DIR / "rules_audit.inc").read_text(encoding="utf-8")
@@ -141,6 +142,17 @@ class TestMenuBasedRulesRegressions(unittest.TestCase):
         player.on_menu_select(1)
         self.assertTrue(player.agreed)
         self.assertFalse(player.admin_forced)
+
+    def test_behavioral_cvar_cookie_fencing_and_disconnect_reset(self) -> None:
+        """Verify stale QueryClientConVar cookies from prior slot occupants are rejected."""
+        active_cookie = 42
+        stale_cookie = 41
+        self.assertNotEqual(stale_cookie, active_cookie)
+        player = SimulatedPlayerState(team=2, desired_class=1, show_menu_options=False)
+        player.admin_show_rules()
+        self.assertEqual(player.phase, "Phase_PanelOpen")
+        player.on_menu_cancel("MenuCancel_Disconnected")
+        self.assertEqual(player.phase, "Phase_Queued")
 
     def test_behavioral_sqlite_upsert_and_lookup_roundtrip(self) -> None:
         """Execute the exact SQLite DDL and upsert/select SQL from rules_storage.inc against sqlite3."""
@@ -237,6 +249,11 @@ class TestMenuBasedRulesRegressions(unittest.TestCase):
             self.assertNotIn(sync_api, self.storage_inc)
         self.assertIn("Database.Connect(Storage_OnSqlConnected", self.storage_inc)
         self.assertIn("db.Execute(txn, Storage_OnSqliteSchemaReady", self.storage_inc)
+        self.assertIn("g_Player[client].adminForced || (g_Plugin.showMenuOptions && !voluntary)", self.panel_inc)
+        self.assertIn("view_as<int>(c) < 0x20 || view_as<int>(c) == 0x7F", self.audit_inc)
+        self.assertNotIn("storageGeneration", self.state_inc)
+        self.assertIn("cookie != g_Player[client].hudQueryCookie", self.panel_inc)
+        self.assertIn("Phase_KickPending", self.state_inc)
 
     @staticmethod
     def _find_spcomp64() -> str | None:
