@@ -118,7 +118,12 @@ void Storage_MarkHealthy()
 /**
  * Initializes the configured storage backend ("sqlite" or "sql").
  * Local SQLite3 initializes WAL mode and its table automatically; remote SQL
- * runs a read-only SELECT probe without requesting DDL privileges.
+ * invokes the stored procedure/function probe without direct table access.
+ */
+/**
+ * Initializes the configured storage backend ("sqlite" or "sql") once per map
+ * from OnConfigsExecuted() after all server/plugin .cfg files finish executing
+ * (matching SourceMod's SM_ExecuteAllConfigs -> OnConfigsExecuted lifecycle).
  */
 void Storage_Initialize()
 {
@@ -258,15 +263,24 @@ public void Storage_OnSqlConnected(Database db, const char[] error, any data)
     }
 
     g_Plugin.db = db;
-    db.Query(Storage_OnRemoteProbeComplete, "SELECT 1 FROM sm_rules_agreements LIMIT 1;", 0);
+    char probeQuery[128];
+    if (g_Plugin.dbDriver == Driver_MySQL)
+    {
+        strcopy(probeQuery, sizeof(probeQuery), "CALL sp_rules_get_agreement('00000000000000000');");
+    }
+    else
+    {
+        strcopy(probeQuery, sizeof(probeQuery), "SELECT agreed_at FROM fn_rules_get_agreement('00000000000000000');");
+    }
+    db.Query(Storage_OnRemoteProbeComplete, probeQuery, 0);
 }
 
 /**
- * Read-only SELECT probe callback verifying that sm_rules_agreements exists
- * and the remote SQL user holds SELECT permission before enabling enforcement.
+ * Stored-procedure probe callback verifying that sp_rules_* / fn_rules_*
+ * exist and the remote SQL user holds EXECUTE permission before enforcement.
  *
  * @param db       Cloned database handle.
- * @param results  Probe result set, or null if table/permissions are missing.
+ * @param results  Probe result set, or null if routine/permissions are missing.
  * @param error    Database error message if probe failed.
  * @param data     Callback user data.
  */
@@ -367,12 +381,34 @@ void Storage_LoadClient(int client)
     }
 
     char query[192];
-    g_Plugin.db.Format(
-        query,
-        sizeof(query),
-        "SELECT agreed_at FROM sm_rules_agreements WHERE steamid64 = '%s' LIMIT 1;",
-        g_Player[client].steamId64
-    );
+    if (g_Plugin.dbDriver == Driver_MySQL)
+    {
+        g_Plugin.db.Format(
+            query,
+            sizeof(query),
+            "CALL sp_rules_get_agreement('%s');",
+            g_Player[client].steamId64
+        );
+    }
+    else if (g_Plugin.dbDriver == Driver_PgSQL)
+    {
+        g_Plugin.db.Format(
+            query,
+            sizeof(query),
+            "SELECT agreed_at FROM fn_rules_get_agreement('%s');",
+            g_Player[client].steamId64
+        );
+    }
+    else
+    {
+        g_Plugin.db.Format(
+            query,
+            sizeof(query),
+            "SELECT agreed_at FROM sm_rules_agreements WHERE steamid64 = '%s' LIMIT 1;",
+            g_Player[client].steamId64
+        );
+    }
+    // SourceMod's TQueryOp retains a refcounted Database handle across async worker execution.
     g_Plugin.db.Query(Storage_OnClientLoaded, query, g_Player[client].EnsureUserId());
 }
 
@@ -424,8 +460,8 @@ public void Storage_OnClientLoaded(Database db, DBResultSet results, const char[
 }
 
 /**
- * Persists a client's rules agreement timestamp keyed on SteamID64 using
- * least-privilege INSERT/UPDATE statements (no DELETE or DDL required).
+ * Persists a client's rules agreement timestamp keyed on SteamID64 via
+ * stored procedures/functions in SQL mode or parameterized SQLite upsert.
  *
  * @param client     Client index.
  * @param timestamp  Unix timestamp of acceptance.
@@ -464,7 +500,17 @@ void Storage_SaveAgreement(int client, int timestamp)
         g_Plugin.db.Format(
             query,
             sizeof(query),
-            "INSERT INTO sm_rules_agreements (steamid64, agreed_at) VALUES ('%s', %d) ON DUPLICATE KEY UPDATE agreed_at = VALUES(agreed_at);",
+            "CALL sp_rules_upsert_agreement('%s', %d);",
+            g_Player[client].steamId64,
+            timestamp
+        );
+    }
+    else if (g_Plugin.dbDriver == Driver_PgSQL)
+    {
+        g_Plugin.db.Format(
+            query,
+            sizeof(query),
+            "SELECT fn_rules_upsert_agreement('%s', %d);",
             g_Player[client].steamId64,
             timestamp
         );

@@ -331,6 +331,7 @@ enum struct PluginConfig
     bool dbReady;              /**< True once the active database handle passed schema/probe checks. */
     bool storageDegraded;      /**< True when storage failed and plugin is operating fail-open. */
 
+    int storageGeneration;     /**< Monotonic generation counter fencing stale async DB callbacks. */
     int menuTime;              /**< Cached sm_showrules_menutime duration in seconds. */
     int displayAttempts;       /**< Cached sm_showrules_displayattempts retry threshold. */
     int expiration;            /**< Cached agreement expiration window in seconds. */

@@ -495,7 +495,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         return 0;
     }
 
-    bool isMandatoryOpen = (g_Player[param1].phase == Phase_PanelOpen);
+    bool isMandatoryOpen = (g_Player[param1].phase == Phase_PanelOpen || g_Player[param1].adminForced);
 
     if (!isMandatoryOpen && action == MenuAction_Select && (param2 == 6 || param2 == 7))
     {

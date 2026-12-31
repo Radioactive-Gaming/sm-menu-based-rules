@@ -67,6 +67,8 @@ ConVar g_cvSqliteDb;           /**< SQLite3 database filename stem in addons/sou
 ConVar g_cvDbConfig;           /**< Named database entry in addons/sourcemod/configs/databases.cfg. */
 ConVar g_cvServerId;           /**< Optional server identifier override (defaults to server SteamID64). */
 ConVar g_cvAuditLog;           /**< Relative path under addons/sourcemod/ for NDJSON sidecar audit log. */
+ConVar g_cvHostIp;             /**< Cached engine hostip ConVar handle. */
+ConVar g_cvHostPort;           /**< Cached engine hostport ConVar handle. */
 
 PlayerRuleState g_Player[MAXPLAYERS + 1]; /**< Per-client state machine and activity tracking. */
 PluginConfig g_Plugin; /**< Global cached ConVar settings and runtime state. */
@@ -127,6 +129,11 @@ public void OnPluginStart()
     g_cvExpiration.AddChangeHook(OnConVarChanged);
     g_cvServerId.AddChangeHook(OnConVarChanged);
     g_cvAuditLog.AddChangeHook(OnConVarChanged);
+    // Storage ConVars (sm_showrules_storage, sm_showrules_sqlite_db, sm_showrules_db_config) are intentionally
+    // applied in OnConfigsExecuted() on map start so multi-ConVar changes never spawn duplicate connections.
+
+    g_cvHostIp   = FindConVar("hostip");
+    g_cvHostPort = FindConVar("hostport");
 
     RegAdminCmd("sm_showrules", Command_AdminShowRules, ADMFLAG_KICK, "sm_showrules <#userid|name>");
     RegConsoleCmd("sm_rules", Command_ConsoleShowRules, "View the server rules.");
@@ -724,6 +731,12 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     int prevAttempts = g_Plugin.displayAttempts;
     SyncConVarCache();
 
+    if (convar == g_cvStorageMode || convar == g_cvSqliteDb || convar == g_cvDbConfig)
+    {
+        Storage_Initialize();
+        return;
+    }
+
     if (convar == g_cvDisplayAttempts)
     {
         if (g_Plugin.displayAttempts < prevAttempts)
@@ -802,6 +815,28 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
                 {
                     g_Player[i].QueuePrompt(0.0, true);
                 }
+            }
+        }
+        return;
+    }
+
+    if (convar == g_cvExpiration)
+    {
+        int nowUnix = GetTime();
+        for (int i = 1; i <= MaxClients; i++)
+        {
+            if (!IsClientInGame(i) || !IsValidHumanClient(i) || !g_Player[i].storageLoaded)
+            {
+                continue;
+            }
+
+            if (!g_Player[i].adminForced && g_Player[i].HasValidAgreement(nowUnix, g_Plugin.expiration))
+            {
+                g_Player[i].ResetPrompt();
+            }
+            else if (g_Player[i].phase == Phase_Idle && g_Player[i].adminChecked)
+            {
+                EvaluateClientJoinRules(i);
             }
         }
         return;
@@ -1073,7 +1108,7 @@ public Action Command_AdminShowRules(int client, int args)
         g_Player[target].ClearHudState();
         g_Player[target].CancelKick();
 
-        if (GetClientMenu(target) == MenuSource_None || g_Player[target].phase == Phase_PanelOpen)
+        if (IsClientReadyForMenu(target) && (GetClientMenu(target) == MenuSource_None || g_Player[target].phase == Phase_PanelOpen))
         {
             ShowRulesPanel(target, false);
         }

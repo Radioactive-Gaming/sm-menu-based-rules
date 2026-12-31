@@ -43,6 +43,8 @@ void Audit_EscapeJsonString(const char[] src, char[] dest, int maxlen)
             dest[out++] = '\\';
             dest[out++] = c;
         }
+        // SourcePawn VM LODB.I 1 zero-extends char bytes to 0..255 (vm/interpreter.cpp),
+        // so UTF-8 bytes 0x80..0xFF remain >= 128 and pass through untouched.
         else if (c == '\n' || c == '\r' || c == '\t' || view_as<int>(c) < 0x20)
         {
             if (out + 2 >= maxlen)
@@ -85,10 +87,8 @@ void Audit_ResolveServerId(char[] outServerId, int maxlen)
         return;
     }
 
-    ConVar cvHostIp   = FindConVar("hostip");
-    ConVar cvHostPort = FindConVar("hostport");
-    int ip            = (cvHostIp != null) ? cvHostIp.IntValue : 0;
-    int port          = (cvHostPort != null) ? cvHostPort.IntValue : 27015;
+    int ip   = (g_cvHostIp != null) ? g_cvHostIp.IntValue : 0;
+    int port = (g_cvHostPort != null) ? g_cvHostPort.IntValue : 27015;
     FormatEx(
         outServerId,
         maxlen,
@@ -138,6 +138,7 @@ void Audit_LogPlayerAction(int client, const char[] action, const char[] source)
     char isoTime[32];
     FormatTime(isoTime, sizeof(isoTime), "%Y-%m-%dT%H:%M:%SZ", nowUnix);
 
+    // sm_showrules_audit_log is a server-only ConVar (FCVAR_NONE); resolve directly beneath addons/sourcemod/.
     char resolvedPath[PLATFORM_MAX_PATH];
     BuildPath(Path_SM, resolvedPath, sizeof(resolvedPath), "%s", g_Plugin.auditLogPath);
 

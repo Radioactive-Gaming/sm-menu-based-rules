@@ -48,10 +48,37 @@
 
 set -euo pipefail
 
+# Report exact script path, line number, and failing command on any unexpected error.
+trap 'echo "Error: ${BASH_SOURCE[0]}:${LINENO}: command \`${BASH_COMMAND}\` failed with exit code $?" >&2' ERR
+
 # Resolve repository root relative to this script so it works from any working directory or CLion task.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${REPO_ROOT}"
+
+# Download a remote file atomically using curl or wget so minimal Debian 13.8 hosts work without extra tools.
+fetch_url() {
+    local url="$1"
+    local dest="$2"
+    local tmp_dest="${dest}.tmp.$$"
+
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL "${url}" -o "${tmp_dest}"
+    elif command -v wget >/dev/null 2>&1; then
+        wget -qO "${tmp_dest}" "${url}"
+    else
+        echo "Error: Neither curl nor wget is available to download ${url}." >&2
+        return 1
+    fi
+
+    if [ ! -s "${tmp_dest}" ]; then
+        rm -f "${tmp_dest}"
+        echo "Error: Downloaded file from ${url} is empty." >&2
+        return 1
+    fi
+
+    mv -f "${tmp_dest}" "${dest}"
+}
 
 # Parse optional named CLI flags (--spcomp64, --rg-inc-dir, -h, --help).
 CLI_SPCOMP=""
@@ -118,20 +145,6 @@ fi
 if [ -z "${SPCOMP}" ]; then
     SM_CACHE_DIR="${REPO_ROOT}/.sm-cache/sourcemod-1.12"
     mkdir -p "${SM_CACHE_DIR}"
-
-    # Helper using curl or wget so the script works on minimal Debian 13.8 environments without extra dependencies.
-    fetch_url() {
-        local url="$1"
-        local dest="$2"
-        if command -v curl >/dev/null 2>&1; then
-            curl -fsSL "${url}" -o "${dest}"
-        elif command -v wget >/dev/null 2>&1; then
-            wget -qO "${dest}" "${url}"
-        else
-            echo "Error: Neither curl nor wget is available to download SourceMod 1.12." >&2
-            return 1
-        fi
-    }
 
     echo "==> spcomp64 not found locally; resolving latest SourceMod 1.12 Linux release..."
     # Query GitHub's latest release redirect URL for alliedmodders/sourcemod to extract the 1.12.0.XXXX tag.
@@ -203,16 +216,26 @@ if [ ! -d "${SM_INC}" ]; then
 fi
 
 # Resolve shared RG include libraries from --rg-inc-dir, RG_INCLUDE_DIR, sibling checkout, or GitHub cache.
+RG_LIBS=("rg_utf8.inc" "rg_command_utils.inc")
 RG_INC="${CLI_RG_INC:-${RG_INCLUDE_DIR:-}}"
-if [ -z "${RG_INC}" ] && [ -d "${REPO_ROOT}/../rg-sourcemod-libraries/src/scripting/include" ]; then
-    RG_INC="${REPO_ROOT}/../rg-sourcemod-libraries/src/scripting/include"
+SIBLING_RG_INC="${REPO_ROOT}/../rg-sourcemod-libraries/src/scripting/include"
+if [ -z "${RG_INC}" ] && [ -d "${SIBLING_RG_INC}" ]; then
+    SIBLING_COMPLETE=1
+    for rg_lib in "${RG_LIBS[@]}"; do
+        if [ ! -s "${SIBLING_RG_INC}/${rg_lib}" ]; then
+            SIBLING_COMPLETE=0
+            break
+        fi
+    done
+    if [ "${SIBLING_COMPLETE}" -eq 1 ]; then
+        RG_INC="${SIBLING_RG_INC}"
+    fi
 fi
 if [ -z "${RG_INC}" ]; then
     RG_INC="${REPO_ROOT}/.sm-cache/rg-sourcemod-libraries/include"
     mkdir -p "${RG_INC}"
     RG_HOST="raw.githubusercontent.com"
     RG_PATH="Radioactive-Gaming/rg-sourcemod-libraries/main/src/scripting/include"
-    RG_LIBS=("rg_utf8.inc" "rg_command_utils.inc")
     for rg_lib in "${RG_LIBS[@]}"; do
         echo "==> Fetching ${rg_lib} from Radioactive-Gaming/rg-sourcemod-libraries..."
         fetch_url "https://${RG_HOST}/${RG_PATH}/${rg_lib}" "${RG_INC}/${rg_lib}"
@@ -223,6 +246,14 @@ if [ ! -d "${RG_INC}" ]; then
     echo "Error: RG include directory not found at ${RG_INC}." >&2
     exit 1
 fi
+
+# Verify every required shared header exists and is non-empty before invoking spcomp64.
+for rg_lib in "${RG_LIBS[@]}"; do
+    if [ ! -s "${RG_INC}/${rg_lib}" ]; then
+        echo "Error: Required RG include file missing or empty: ${RG_INC}/${rg_lib}" >&2
+        exit 1
+    fi
+done
 
 LOCAL_INC="src/scripting/include"
 BUILD_DIR="build"
@@ -281,6 +312,12 @@ fi
 # 3. Audit SourcePawn 1.12 syntax, Doxygen docblocks, and anti-patterns via Python 3.13+ linter.
 echo "==> Auditing SourcePawn 1.12 compliance and Doxygen comments..."
 python3 scripts/lint_sourcepawn.py src/scripting
+
+# 3b. Execute plugin-specific regression tests before compiling.
+if [ -d "tests" ]; then
+    echo "==> Running plugin regression tests..."
+    python3 -m unittest discover -s tests -p "test_*.py" -v
+fi
 
 # 4. Generate and verify Doxygen HTML documentation if doxygen is installed locally.
 if command -v doxygen >/dev/null 2>&1; then
