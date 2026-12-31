@@ -731,12 +731,6 @@ public void OnConVarChanged(ConVar convar, const char[] oldValue, const char[] n
     int prevAttempts = g_Plugin.displayAttempts;
     SyncConVarCache();
 
-    if (convar == g_cvStorageMode || convar == g_cvSqliteDb || convar == g_cvDbConfig)
-    {
-        Storage_Initialize();
-        return;
-    }
-
     if (convar == g_cvDisplayAttempts)
     {
         if (g_Plugin.displayAttempts < prevAttempts)

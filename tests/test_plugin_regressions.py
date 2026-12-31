@@ -211,6 +211,11 @@ class TestMenuBasedRulesRegressions(unittest.TestCase):
         for cv_name in ("g_cvStorageMode", "g_cvSqliteDb", "g_cvDbConfig"):
             self.assertNotIn(f"{cv_name}.AddChangeHook(OnConVarChanged);", self.main_sp)
         self.assertIn("Storage_Initialize();", self.main_sp)
+        self.assertEqual(
+            self.main_sp.count("Storage_Initialize();"),
+            1,
+            "Storage_Initialize() must only be called once inside OnConfigsExecuted().",
+        )
         self.assertNotIn('FindConVar("hostip")', self.audit_inc)
         self.assertNotIn('FindConVar("hostport")', self.audit_inc)
         # Upstream SourceMod 1.12.0.7268 DBI lacks OUT/INOUT parameter binding and
