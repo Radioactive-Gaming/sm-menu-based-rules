@@ -1,5 +1,11 @@
 # Change Log
 
+## v2.4.3 - 2026-12-31
+
+### Fixed
+
+- **Paginated `!rules` Navigation (`Back` / `Next`):** Deferred `ShowRulesMenu()` page transitions to the next frame (`Timer_RenderRulesPage`) instead of calling `panel.Send()` re-entrantly inside `MenuAction_Select`, preventing SourceMod's `MenuManager` from cancelling and closing the panel when pressing `7` (`Next`) or `6` (`Back`).
+
 ## v2.4.2 - 2026-12-27
 
 ### Changed

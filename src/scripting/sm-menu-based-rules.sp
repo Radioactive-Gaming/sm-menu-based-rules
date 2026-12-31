@@ -32,7 +32,7 @@
  * joining a server or on demand via chat/admin commands, persisting agreement
  * timestamps via ClientPrefs cookies.
  *
- * @version     2.4.0
+ * @version     2.4.3
  * @copyright   Radioactive Gaming
  * License:     GPL-3.0-or-later
  */
@@ -63,7 +63,7 @@
 /**< Display name of the plugin. */
 #define PLUGIN_URL           "https://github.com/Radioactive-Gaming/sm-menu-based-rules"
 /**< Repository URL for plugin metadata. */
-#define PLUGIN_VERSION       "2.4.2"
+#define PLUGIN_VERSION       "2.4.3"
 /**< Semantic version of the plugin. */
 
 /* ============================================================================
@@ -2274,7 +2274,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
         {
             g_Player[param1].currentPage = MAX_PANEL_PAGES - 1;
         }
-        ShowRulesMenu(param1, true);
+        ScheduleDeferredPageRender(param1, true);
         return 0;
     }
 
@@ -2336,7 +2336,7 @@ public int MenuHandler_RulesPanel(Menu menu, MenuAction action, int param1, int 
                 g_Player[param1].currentPage = MAX_PANEL_PAGES - 1;
             }
             g_Player[param1].displayCount = 0;
-            ShowRulesMenu(param1, false);
+            ScheduleDeferredPageRender(param1, false);
             return 0;
         }
 
@@ -3007,7 +3007,7 @@ public Action Timer_KickPlayer(Handle timer, DataPack pack)
 
             LogAction(0, client, "Kicked \"%L\" (rules agreement declined or timed out)", client);
             KickClient(client, "%t", "Player disagrees to rules");
-            LogMessage("%t %s", "Log kick message", safeClientName);
+            LogMessage("%T %s", "Log kick message", LANG_SERVER, safeClientName);
         }
     }
 
@@ -3060,4 +3060,40 @@ void EvaluateClientJoinRules(int client)
     g_Player[client].adminForced = false;
     g_Player[client].currentPage = 0;
     g_Player[client].StartRetryTimer();
+}
+
+/**
+ * Schedules a next-frame rules panel render so page navigation (Back/Next) does
+ * not call panel.Send() re-entrantly inside MenuAction_Select.
+ *
+ * @param client    Target client index.
+ * @param voluntary True for voluntary !rules display; false for mandatory prompt.
+ */
+void ScheduleDeferredPageRender(int client, bool voluntary)
+{
+    DataPack pack;
+    CreateDataTimer(0.0, Timer_RenderRulesPage, pack, TIMER_FLAG_NO_MAPCHANGE);
+    pack.WriteCell(g_Player[client].EnsureUserId());
+    pack.WriteCell(voluntary ? 1 : 0);
+}
+
+/**
+ * Timer callback that renders the requested rules panel page after MenuAction_Select unwinds.
+ *
+ * @param timer One-shot timer handle.
+ * @param pack  DataPack containing client UserID and voluntary flag.
+ * @return      Plugin_Stop.
+ */
+public Action Timer_RenderRulesPage(Handle timer, DataPack pack)
+{
+    pack.Reset();
+    int client = GetClientOfUserId(pack.ReadCell());
+    bool voluntary = (pack.ReadCell() != 0);
+
+    if (client > 0 && IsClientInGame(client) && g_PluginState.enabled && !g_PluginState.intermissionCalled)
+    {
+        ShowRulesMenu(client, voluntary);
+    }
+
+    return Plugin_Stop;
 }
